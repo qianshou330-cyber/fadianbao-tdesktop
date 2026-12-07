@@ -45,18 +45,19 @@ jobs:
           mkdir %userprofile%\TBuild\Libraries\win64
           mkdir %userprofile%\TBuild\ThirdParty
           mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
-          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          mklink /J C:\tb %userprofile%\TBuild
+          echo TBUILD=C:\tb>>%GITHUB_ENV%
 
       - name: Checkout FaDianBao tdesktop with submodules
         uses: actions/checkout@v4
         with:
-          path: TBuild\fadianbao-tdesktop
+          path: TBuild\fdb
           submodules: recursive
 
       - name: Resolve release version & SDK
         shell: bash
         run: |
-          DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
+          DOCPATH="$TBUILD/fdb/docs/building-win.md"
           SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
           echo "SDK=$SDK" >> "$GITHUB_ENV"
           VER="${{ inputs.version }}"
@@ -123,7 +124,7 @@ jobs:
         run: |
           where cl
           where ninja
-          cd /d %TBUILD%\fadianbao-tdesktop\Telegram
+          cd /d %TBUILD%\fdb\Telegram
           call configure.bat -G "Ninja Multi-Config" ^
             -D TDESKTOP_API_ID=2040 ^
             -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
@@ -140,14 +141,14 @@ jobs:
 
       - name: Compile Release FaDianBao.exe, Updater.exe & Packer.exe
         run: |
-          cd /d %TBUILD%\fadianbao-tdesktop
+          cd /d %TBUILD%\fdb
           cmake --build out --config Release --target Telegram Updater Packer -- -j 3
 
       - name: Stage binaries, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $outRel = "$env:TBUILD\fadianbao-tdesktop\out\Release"
+          $outRel = "$env:TBUILD\fdb\out\Release"
           $stage = "$env:TBUILD\release_stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
@@ -176,7 +177,7 @@ jobs:
             "-version", $env:APP_VERSION_INT,
             "-target", "win64",
             "-channel", "stable",
-            "-keys-loc", "$env:TBUILD\fadianbao-tdesktop\Telegram\Resources\update",
+            "-keys-loc", "$env:TBUILD\fdb\Telegram\Resources\update",
             "-local-key", "$env:TBUILD\fdb_update_release.pem",
             "-local-key-id", "fdb-2026a"
           )
@@ -202,7 +203,7 @@ jobs:
             "/DMyAppVersionFull=$env:RELEASE_VERSION" `
             "/DMyBuildTarget=win64" `
             "/DReleasePath=$stage" `
-            "$env:TBUILD\fadianbao-tdesktop\Telegram\build\setup.iss"
+            "$env:TBUILD\fdb\Telegram\build\setup.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
 
           # Create Portable ZIP
@@ -262,7 +263,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          cd "$TBUILD/fadianbao-tdesktop"
+          cd "$TBUILD/fdb"
           TAG="v${RELEASE_VERSION}"
           STAGE="$TBUILD/release_stage"
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
