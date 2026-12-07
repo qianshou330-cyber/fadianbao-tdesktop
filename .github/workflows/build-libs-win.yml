@@ -41,14 +41,15 @@ jobs:
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
 
-      - name: Checkout repository (no heavy submodules needed for prepare.py)
+      - name: Checkout repository & cmake submodule
         uses: actions/checkout@v4
         with:
           path: TBuild\fadianbao-tdesktop
 
-      - name: Detect Windows SDK & compute cache key
+      - name: Detect Windows SDK, init cmake submodule & compute cache key
         shell: bash
         run: |
+          git -C "$TBUILD/fadianbao-tdesktop" submodule update --init --depth 1 cmake
           DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
           SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
           echo "SDK=$SDK" >> "$GITHUB_ENV"
@@ -149,9 +150,10 @@ jobs:
         with:
           path: TBuild\fadianbao-tdesktop
 
-      - name: Detect Windows SDK & compute cache key
+      - name: Detect Windows SDK, init cmake submodule & compute cache key
         shell: bash
         run: |
+          git -C "$TBUILD/fadianbao-tdesktop" submodule update --init --depth 1 cmake
           DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
           SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
           echo "SDK=$SDK" >> "$GITHUB_ENV"
