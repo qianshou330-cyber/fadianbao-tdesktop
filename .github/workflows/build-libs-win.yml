@@ -210,6 +210,12 @@ jobs:
           rm -rf "$LibrariesPath"/qt_6.* || true
           du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
 
+      - name: Save Part 2 full pruned cache (safety net)
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win64-libs-p2-${{ env.CACHE_KEY }}
+
       - name: Archive & split prebuilt bundles (<1.5GB parts)
         shell: bash
         run: |
@@ -225,11 +231,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REL_TAG: ${{ inputs.release_tag || 'prebuilt-libs-win64-v7.5.1' }}
+          REPO: ${{ github.repository }}
         run: |
-          if gh release view "$REL_TAG" >/dev/null 2>&1; then
-            gh release delete "$REL_TAG" --yes --cleanup-tag || true
+          cd "$TBUILD/fadianbao-tdesktop"
+          if gh release view "$REL_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release delete "$REL_TAG" --repo "$REPO" --yes --cleanup-tag || true
           fi
           gh release create "$REL_TAG" "$TBUILD"/prebuilt_out/* \
+            --repo "$REPO" \
+            --target main \
             --title "Prebuilt Windows x64 Release Libraries (tdesktop v7.5.1)" \
             --notes "Permanent prebuilt x64 Release libraries (Qt6, FFmpeg, OpenSSL3, tg_owt, tde2e, tlottie/tdesktop_rust, OpenAL, ANGLE, codecs) for rapid FaDianBao.exe builds (~25 min incremental)." \
             --prerelease

@@ -82,9 +82,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p "$TBUILD/prebuilt_dl"
-          gh release download "$LIBS_TAG" --dir "$TBUILD/prebuilt_dl"
+          gh release download "$LIBS_TAG" --repo "$REPO" --dir "$TBUILD/prebuilt_dl"
           ls -lh "$TBUILD/prebuilt_dl/"
           echo "Extracting ThirdParty..."
           cat "$TBUILD"/prebuilt_dl/thirdparty-win64.tar.gz.part.* | tar -xz -C "$TBUILD"
@@ -252,11 +253,13 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
+          cd "$TBUILD/fadianbao-tdesktop"
           TAG="v${RELEASE_VERSION}"
           STAGE="$TBUILD/release_stage"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release delete "$TAG" --yes --cleanup-tag || true
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo "$REPO" --yes --cleanup-tag || true
           fi
           ASSETS=(
             "$STAGE/FaDianBao-Setup-${RELEASE_VERSION}.exe"
@@ -267,6 +270,8 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           gh release create "$TAG" "${ASSETS[@]}" \
+            --repo "$REPO" \
+            --target main \
             --title "发电报 FaDianBao v${RELEASE_VERSION} (原生 C++/Qt 6 桌面版)" \
             --notes "基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端：
 - 100% 保留原生聊天区空白处按住鼠标拖动多选消息 + 顶部「转发/删除」操作栏
