@@ -84,15 +84,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          mkdir -p "$TBUILD/prebuilt_dl"
-          gh release download "$LIBS_TAG" --repo "$REPO" --dir "$TBUILD/prebuilt_dl"
-          ls -lh "$TBUILD/prebuilt_dl/"
+          TBUILD_POSIX="$(cygpath -u "$TBUILD")"
+          mkdir -p "$TBUILD_POSIX/prebuilt_dl"
+          gh release download "$LIBS_TAG" --repo "$REPO" --dir "$TBUILD_POSIX/prebuilt_dl"
+          ls -lh "$TBUILD_POSIX/prebuilt_dl/"
           echo "Extracting ThirdParty..."
-          cat "$TBUILD"/prebuilt_dl/thirdparty-win64.tar.gz.part.* | tar -xz -C "$TBUILD"
+          (cd "$TBUILD_POSIX" && cat prebuilt_dl/thirdparty-win64.tar.gz.part.* | gzip -dc | tar -xf -)
           echo "Extracting Libraries/win64..."
-          cat "$TBUILD"/prebuilt_dl/libs-win64.tar.gz.part.* | tar -xz -C "$TBUILD"
-          rm -rf "$TBUILD/prebuilt_dl"
-          ls -la "$TBUILD/Libraries/win64"
+          (cd "$TBUILD_POSIX" && cat prebuilt_dl/libs-win64.tar.gz.part.* | gzip -dc | tar -xf -)
+          rm -rf "$TBUILD_POSIX/prebuilt_dl"
+          ls -la "$TBUILD_POSIX/Libraries/win64"
 
       - uses: Eden-CI/msvc-dev-cmd@master
         name: Native Tools Command Prompt (x64)
