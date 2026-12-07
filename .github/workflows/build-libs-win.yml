@@ -89,6 +89,7 @@ jobs:
       - name: Build Part 1 libraries (through tg_angle, Release-only)
         run: |
           set CARGO_INCREMENTAL=0
+          set SKIP_DUMPSYMS=1
           %TBUILD%\fadianbao-tdesktop\Telegram\build\prepare\win.bat only-release silent stop-after=tg_angle
 
       - name: Prune intermediate object files in Part 1 libraries
@@ -192,6 +193,7 @@ jobs:
       - name: Build Part 2 libraries (Qt6, tg_owt, tde2e, tdesktop_rust, Release-only)
         run: |
           set CARGO_INCREMENTAL=0
+          set SKIP_DUMPSYMS=1
           %TBUILD%\fadianbao-tdesktop\Telegram\build\prepare\win.bat only-release silent
 
       - name: Prune Libraries for minimal permanent bundle
@@ -202,7 +204,8 @@ jobs:
             -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' \
             -o -name '*.prl' -o -name '*.json' -o -name '*.patch' \
             -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' \
-            -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+            -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' \
+            -o -path '*/tlottie/src/*' -o -path '*/wallet-engine/src/*'
           # Remove bulky Qt build directory (installed prefix Libraries/win64/Qt-* is all we need!)
           rm -rf "$LibrariesPath"/qt_6.* || true
           du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
