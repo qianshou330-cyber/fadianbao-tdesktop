@@ -115,14 +115,16 @@ jobs:
           test -s "$TBUILD/fdb_rsa_pub.pem"
           test -s "$TBUILD/fdb_update_release.pem"
 
-      - name: Configure CMake (Release x64)
+      - name: Configure CMake (Release x64 via Ninja Multi-Config)
         env:
           FDB_MTPROTO_HOST: ${{ secrets.FDB_MTPROTO_HOST }}
           FDB_MTPROTO_PORT: ${{ secrets.FDB_MTPROTO_PORT }}
           FDB_UPDATE_URL_PREFIX: ${{ secrets.FDB_UPDATE_URL_PREFIX }}
         run: |
+          where cl
+          where ninja
           cd /d %TBUILD%\fadianbao-tdesktop\Telegram
-          call configure.bat x64 ^
+          call configure.bat -G "Ninja Multi-Config" ^
             -D TDESKTOP_API_ID=2040 ^
             -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
@@ -139,7 +141,7 @@ jobs:
       - name: Compile Release FaDianBao.exe, Updater.exe & Packer.exe
         run: |
           cd /d %TBUILD%\fadianbao-tdesktop
-          cmake --build out --config Release --target Telegram Updater Packer -- /m:2 /p:CL_MPCount=2
+          cmake --build out --config Release --target Telegram Updater Packer -- -j 3
 
       - name: Stage binaries, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP
         shell: pwsh
