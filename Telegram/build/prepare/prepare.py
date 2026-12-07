@@ -1757,8 +1757,7 @@ win:
     configure -prefix "%LIBS_DIR%\\Qt-%QT%" ^
         %CONFIGURATIONS% ^
         %ASSERTS% ^
-        -force-debug-info ^
-        -opensource ^
+        """ + ('' if 'only-release' in options else '-force-debug-info ^\n        ') + """-opensource ^
         -confirm-license ^
         -static ^
         -static-runtime ^
@@ -1804,8 +1803,7 @@ win_debug:
     cmake --build . --config Debug
     cmake --install . --config Debug
 win:
-    cmake --build . --config Release
-    cmake --install . --config Release
+    """ + ('cmake --build .\n    cmake --install .' if 'only-release' in options else 'cmake --build . --config Release\n    cmake --install . --config Release') + """
 """)
 
 stage('tg_owt', """
