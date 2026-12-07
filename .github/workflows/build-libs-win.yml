@@ -1,0 +1,230 @@
+name: Stage 1 - Build Prebuilt Windows x64 Release Libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Permanent GitHub Release tag storing prebuilt Windows x64 libraries'
+        required: false
+        default: 'prebuilt-libs-win64-v7.5.1'
+
+permissions:
+  contents: write
+
+jobs:
+  libs-part1:
+    name: Part 1 - Toolchains, Codecs, OpenSSL, FFmpeg, ANGLE
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Clean up preinstalled software to free disk space
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare TBuild directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries\win64
+          mkdir %userprofile%\TBuild\ThirdParty
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Checkout repository (no heavy submodules needed for prepare.py)
+        uses: actions/checkout@v4
+        with:
+          path: TBuild\fadianbao-tdesktop
+
+      - name: Detect Windows SDK & compute cache key
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
+          SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          echo "Detected SDK: $SDK"
+          PREP_HASH="$(sha256sum "$TBUILD/fadianbao-tdesktop/Telegram/build/prepare/prepare.py" | awk '{print $1}')"
+          echo "CACHE_KEY=${PREP_HASH:0:16}-${SDK}-relonly-v1" >> "$GITHUB_ENV"
+          git config --global user.email "ci@fadianbao.local"
+          git config --global user.name "FaDianBao CI"
+          git config --global core.autocrlf false
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt (x64)
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: Configure NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore Part 1 ThirdParty cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
+          restore-keys: win64-thirdparty-p1-
+
+      - name: Restore Part 1 Libraries cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win64-libs-p1-${{ env.CACHE_KEY }}
+          restore-keys: win64-libs-p1-
+
+      - name: Build Part 1 libraries (through tg_angle, Release-only)
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\fadianbao-tdesktop\Telegram\build\prepare\win.bat only-release silent stop-after=tg_angle
+
+      - name: Prune intermediate object files in Part 1 libraries
+        shell: bash
+        run: |
+          bash "$TBUILD/fadianbao-tdesktop/Telegram/build/prune_libraries.sh" "$LibrariesPath" tdesktop_rust/out \
+            -name '*.lib' -o -name '*.a' -o -name '*.dll' -o -name '*.exe' \
+            -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' \
+            -o -name '*.prl' -o -name '*.json' -o -name '*.patch' \
+            -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' \
+            -o -path '*/patches/*' -o -path '*/qt6_windows7/*' -o -path '*/libwebp/src/*' \
+            -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+          du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
+
+      - name: Save Part 1 ThirdParty cache
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
+
+      - name: Save Part 1 Libraries cache
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win64-libs-p1-${{ env.CACHE_KEY }}
+
+  libs-part2:
+    name: Part 2 - Qt6, tg_owt, tde2e, Rust & Permanent Release Archive
+    needs: libs-part1
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Clean up preinstalled software to free disk space
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare TBuild directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries\win64
+          mkdir %userprofile%\TBuild\ThirdParty
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: TBuild\fadianbao-tdesktop
+
+      - name: Detect Windows SDK & compute cache key
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
+          SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          PREP_HASH="$(sha256sum "$TBUILD/fadianbao-tdesktop/Telegram/build/prepare/prepare.py" | awk '{print $1}')"
+          echo "CACHE_KEY=${PREP_HASH:0:16}-${SDK}-relonly-v1" >> "$GITHUB_ENV"
+          git config --global user.email "ci@fadianbao.local"
+          git config --global user.name "FaDianBao CI"
+          git config --global core.autocrlf false
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt (x64)
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: Configure NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore Part 1 ThirdParty cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
+          restore-keys: win64-thirdparty-p1-
+
+      - name: Restore Part 1 Libraries cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win64-libs-p1-${{ env.CACHE_KEY }}
+          restore-keys: win64-libs-p1-
+
+      - name: Build Part 2 libraries (Qt6, tg_owt, tde2e, tdesktop_rust, Release-only)
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\fadianbao-tdesktop\Telegram\build\prepare\win.bat only-release silent
+
+      - name: Prune Libraries for minimal permanent bundle
+        shell: bash
+        run: |
+          bash "$TBUILD/fadianbao-tdesktop/Telegram/build/prune_libraries.sh" "$LibrariesPath" tdesktop_rust/out \
+            -name '*.lib' -o -name '*.a' -o -name '*.dll' -o -name '*.exe' \
+            -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' \
+            -o -name '*.prl' -o -name '*.json' -o -name '*.patch' \
+            -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' \
+            -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*'
+          # Remove bulky Qt build directory (installed prefix Libraries/win64/Qt-* is all we need!)
+          rm -rf "$LibrariesPath"/qt_6.* || true
+          du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
+
+      - name: Archive & split prebuilt bundles (<1.5GB parts)
+        shell: bash
+        run: |
+          mkdir -p "$TBUILD/prebuilt_out"
+          echo "Archiving ThirdParty..."
+          tar -C "$TBUILD" -cf - ThirdParty | gzip -1 | split -b 1400M - "$TBUILD/prebuilt_out/thirdparty-win64.tar.gz.part."
+          echo "Archiving Libraries/win64..."
+          tar -C "$TBUILD" -cf - Libraries/win64 | gzip -1 | split -b 1400M - "$TBUILD/prebuilt_out/libs-win64.tar.gz.part."
+          ls -lh "$TBUILD/prebuilt_out/"
+
+      - name: Publish permanent Prebuilt Libraries GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REL_TAG: ${{ inputs.release_tag || 'prebuilt-libs-win64-v7.5.1' }}
+        run: |
+          if gh release view "$REL_TAG" >/dev/null 2>&1; then
+            gh release delete "$REL_TAG" --yes --cleanup-tag || true
+          fi
+          gh release create "$REL_TAG" "$TBUILD"/prebuilt_out/* \
+            --title "Prebuilt Windows x64 Release Libraries (tdesktop v7.5.1)" \
+            --notes "Permanent prebuilt x64 Release libraries (Qt6, FFmpeg, OpenSSL3, tg_owt, tde2e, tlottie/tdesktop_rust, OpenAL, ANGLE, codecs) for rapid FaDianBao.exe builds (~25 min incremental)." \
+            --prerelease
