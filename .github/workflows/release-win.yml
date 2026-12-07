@@ -93,7 +93,7 @@ jobs:
           cat "$TBUILD_POSIX"/prebuilt_dl/thirdparty-win64.tar.gz.part.* | /c/Windows/System32/tar.exe -xzf - -C "$TBUILD_WIN"
           echo "Extracting Libraries/win64 into $TBUILD_WIN with Windows native bsdtar..."
           cat "$TBUILD_POSIX"/prebuilt_dl/libs-win64.tar.gz.part.* | /c/Windows/System32/tar.exe -xzf - -C "$TBUILD_WIN"
-          rm -rf "$TBUILD_POSIX/prebuilt_dl" "$TBUILD_POSIX/ThirdParty/rust"
+          rm -rf "$TBUILD_POSIX/prebuilt_dl"
           df -h /c || true
           ls -la "$TBUILD_POSIX/Libraries/win64"
 
