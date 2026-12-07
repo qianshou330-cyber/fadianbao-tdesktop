@@ -31,12 +31,7 @@ jobs:
         shell: pwsh
         run: |
           $before = (Get-PSDrive C).Free / 1GB
-          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
-          wsl --shutdown 2> $null
-          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
-          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\Android", "C:\Program Files\dotnet", "C:\Miniconda", "C:\Program Files\LLVM", "C:\ghcup", "C:\cabal", "C:\vcpkg" -Recurse -Force -ErrorAction SilentlyContinue
           Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
           exit 0
 
@@ -88,10 +83,10 @@ jobs:
           mkdir -p "$TBUILD_POSIX/prebuilt_dl"
           gh release download "$LIBS_TAG" --repo "$REPO" --dir "$TBUILD_POSIX/prebuilt_dl"
           ls -lh "$TBUILD_POSIX/prebuilt_dl/"
-          echo "Extracting ThirdParty..."
-          (cd "$TBUILD_POSIX" && cat prebuilt_dl/thirdparty-win64.tar.gz.part.* | gzip -dc | tar -xf -)
-          echo "Extracting Libraries/win64..."
-          (cd "$TBUILD_POSIX" && cat prebuilt_dl/libs-win64.tar.gz.part.* | gzip -dc | tar -xf -)
+          echo "Extracting ThirdParty with Windows native bsdtar..."
+          cat "$TBUILD_POSIX"/prebuilt_dl/thirdparty-win64.tar.gz.part.* | /c/Windows/System32/tar.exe -xzf - -C "$TBUILD"
+          echo "Extracting Libraries/win64 with Windows native bsdtar..."
+          cat "$TBUILD_POSIX"/prebuilt_dl/libs-win64.tar.gz.part.* | /c/Windows/System32/tar.exe -xzf - -C "$TBUILD"
           rm -rf "$TBUILD_POSIX/prebuilt_dl"
           ls -la "$TBUILD_POSIX/Libraries/win64"
 
