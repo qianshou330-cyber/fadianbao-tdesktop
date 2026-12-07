@@ -121,7 +121,9 @@ jobs:
           call configure.bat x64 ^
             -D TDESKTOP_API_ID=2040 ^
             -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
+            -D CMAKE_CONFIGURATION_TYPES=Release ^
             -D DESKTOP_APP_SPECIAL_TARGET=win64 ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF ^
             -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
             -D FDB_MTPROTO_HOST=%FDB_MTPROTO_HOST% ^
             -D FDB_MTPROTO_PORT=%FDB_MTPROTO_PORT% ^
@@ -152,24 +154,35 @@ jobs:
           New-Item -ItemType Directory -Force -Path $updStage | Out-Null
           Copy-Item "$stage\FaDianBao.exe" "$updStage\FaDianBao.exe"
           Copy-Item "$stage\Updater.exe" "$updStage\Updater.exe"
+          $packArgs = @(
+            "-path", "$updStage\FaDianBao.exe",
+            "-path", "$updStage\Updater.exe"
+          )
           if (Test-Path "$stage\modules") {
             Copy-Item "$stage\modules" "$updStage\modules" -Recurse -Force
+            if (Test-Path "$updStage\modules\x64\TelegramWidgetHelper.exe") {
+              $packArgs += @("-path", "$updStage\modules\x64\TelegramWidgetHelper.exe")
+            }
           }
+          $packArgs += @(
+            "-version", $env:APP_VERSION_INT,
+            "-target", "win64",
+            "-channel", "stable",
+            "-keys-loc", "$env:TBUILD\fadianbao-tdesktop\Telegram\Resources\update",
+            "-local-key", "$env:TBUILD\fdb_update_release.pem",
+            "-local-key-id", "fdb-2026a"
+          )
           Push-Location $updStage
-          & "$outRel\Packer.exe" `
-            -path "$updStage\FaDianBao.exe" `
-            -path "$updStage\Updater.exe" `
-            -version $env:APP_VERSION_INT `
-            -target win64 `
-            -channel stable `
-            -local-key "$env:TBUILD\fdb_update_release.pem" `
-            -local-key-id fdb-2026a
+          & "$outRel\Packer.exe" @packArgs
+          if ($LASTEXITCODE -ne 0) { throw "Packer.exe failed with exit code $LASTEXITCODE" }
           Pop-Location
           Remove-Item "$env:TBUILD\fdb_update_release.pem" -Force -ErrorAction SilentlyContinue
           Remove-Item "$env:TBUILD\fdb_rsa_pub.pem" -Force -ErrorAction SilentlyContinue
 
-          # Copy signed update archive if created
-          Get-ChildItem $updStage -Filter "tx64upd*" | Copy-Item -Destination $stage -Force
+          # Copy signed V2 update archive (td-update-win-x64-*) to release stage
+          $updFiles = Get-ChildItem $updStage -File | Where-Object { $_.Name -match '^(td-update-|tx64upd)' }
+          if (-not $updFiles) { throw "No signed update archive produced by Packer.exe!" }
+          $updFiles | Copy-Item -Destination $stage -Force
 
           # Build Inno Setup installer FaDianBao-Setup-<version>.exe
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -182,6 +195,7 @@ jobs:
             "/DMyBuildTarget=win64" `
             "/DReleasePath=$stage" `
             "$env:TBUILD\fadianbao-tdesktop\Telegram\build\setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed with exit code $LASTEXITCODE" }
 
           # Create Portable ZIP
           $portDir = "$env:TBUILD\portable_pkg"
@@ -194,7 +208,7 @@ jobs:
           Compress-Archive -Path "$portDir\*" -DestinationPath "$stage\FaDianBao-Portable-$env:RELEASE_VERSION-win64.zip" -Force
 
           # Generate SHA256SUMS.txt
-          $artifacts = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(FaDianBao-Setup-|FaDianBao-Portable-|tx64upd)' }
+          $artifacts = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(FaDianBao-Setup-|FaDianBao-Portable-|td-update-|tx64upd)' }
           $lines = @()
           foreach ($f in $artifacts) {
             $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
@@ -244,10 +258,18 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag || true
           fi
-          gh release create "$TAG" \
-            "$STAGE/FaDianBao-Setup-${RELEASE_VERSION}.exe" \
-            "$STAGE/FaDianBao-Portable-${RELEASE_VERSION}-win64.zip" \
-            "$STAGE/SHA256SUMS.txt" \
-            "$STAGE"/tx64upd* \
+          ASSETS=(
+            "$STAGE/FaDianBao-Setup-${RELEASE_VERSION}.exe"
+            "$STAGE/FaDianBao-Portable-${RELEASE_VERSION}-win64.zip"
+            "$STAGE/SHA256SUMS.txt"
+          )
+          for f in "$STAGE"/td-update-* "$STAGE"/tx64upd*; do
+            [ -f "$f" ] && ASSETS+=("$f")
+          done
+          gh release create "$TAG" "${ASSETS[@]}" \
             --title "发电报 FaDianBao v${RELEASE_VERSION} (原生 C++/Qt 6 桌面版)" \
-            --notes "基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端：\n- 100% 保留原生聊天区空白处按住鼠标拖动多选消息 + 顶部「转发/删除」操作栏\n- 原生 C++/Qt 极速渲染、60fps 贴纸动画与流畅语音播放\n- 账号密码登录 + 管理员专属 6 位邀请码注册（自动互加好友并实时打招呼）\n- 内置独立 Ed25519 签名原生自动更新（Updater.exe）"
+            --notes "基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端：
+- 100% 保留原生聊天区空白处按住鼠标拖动多选消息 + 顶部「转发/删除」操作栏
+- 原生 C++/Qt 极速渲染、60fps 贴纸动画与流畅语音播放
+- 账号密码登录 + 管理员专属 6 位邀请码注册（自动互加好友并实时打招呼）
+- 内置独立 Ed25519 签名原生自动更新（Updater.exe）"
