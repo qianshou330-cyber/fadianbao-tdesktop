@@ -10,9 +10,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "intro/intro_step.h"
 
 namespace Ui {
-class RoundButton;
 class InputField;
-class UserpicButton;
+class PasswordInput;
+class LinkButton;
 } // namespace Ui
 
 namespace Intro {
@@ -32,25 +32,24 @@ public:
 	void submit() override;
 	rpl::producer<QString> nextButtonText() const override;
 
+	bool hasBack() const override {
+		return true;
+	}
+
 protected:
 	void resizeEvent(QResizeEvent *e) override;
 
 private:
-	void refreshLang();
 	void updateControlsGeometry();
+	void signupSubmitDone(const MTPauth_Authorization &result);
+	void signupSubmitFail(const MTP::Error &error);
 
-	void nameSubmitDone(const MTPauth_Authorization &result);
-	void nameSubmitFail(const MTP::Error &error);
-
-	object_ptr<Ui::UserpicButton> _photo;
-	object_ptr<Ui::InputField> _first;
-	object_ptr<Ui::InputField> _last;
-	QString _firstName, _lastName;
+	object_ptr<Ui::InputField> _username;
+	object_ptr<Ui::InputField> _nickname;
+	object_ptr<Ui::PasswordInput> _password;
+	object_ptr<Ui::InputField> _inviteCode;
+	QPointer<Ui::LinkButton> _toLogin;
 	mtpRequestId _sentRequest = 0;
-
-	bool _invertOrder = false;
-
-	bool _termsAccepted = false;
 
 };
 

@@ -3578,14 +3578,26 @@ void SessionController::applyActiveChatsFilter(FilterId id) {
 }
 
 void SessionController::showAddContact() {
+	if (!session().appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
+		showToast(u"管理员已关闭手动添加好友功能"_q);
+		return;
+	}
 	_window->show(Box<AddContactBox>(&session()));
 }
 
 void SessionController::showNewGroup() {
+	if (!session().appConfig().get<bool>(u"fdb_allow_create_group"_q, true)) {
+		showToast(u"管理员已关闭创建群组功能"_q);
+		return;
+	}
 	_window->show(Box<GroupInfoBox>(this, GroupInfoBox::Type::Group));
 }
 
 void SessionController::showNewChannel() {
+	if (!session().appConfig().get<bool>(u"fdb_allow_create_group"_q, true)) {
+		showToast(u"管理员已关闭创建频道/群组功能"_q);
+		return;
+	}
 	_window->show(Box<GroupInfoBox>(this, GroupInfoBox::Type::Channel));
 }
 

@@ -7,15 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/timer.h"
 #include "intro/intro_step.h"
-#include "ui/countryinput.h"
 
 namespace Ui {
-class PhonePartInput;
-class CountryCodeInput;
-class RoundButton;
-class FlatLabel;
+class InputField;
+class PasswordInput;
+class LinkButton;
 } // namespace Ui
 
 namespace Intro {
@@ -37,6 +34,7 @@ public:
 	void finished() override;
 	void cancelled() override;
 	void submit() override;
+	rpl::producer<QString> nextButtonText() const override;
 
 	bool hasBack() const override {
 		return true;
@@ -46,30 +44,15 @@ protected:
 	void resizeEvent(QResizeEvent *e) override;
 
 private:
-	void setupQrLogin();
-	void phoneChanged();
-	void checkRequest();
-	void countryChanged();
+	void setupSignupLink();
+	void loginSubmitDone(const MTPauth_Authorization &result);
+	void loginSubmitFail(const MTP::Error &error);
 
-	void phoneSubmitDone(const MTPauth_SentCode &result);
-	void phoneSubmitFail(const MTP::Error &error);
+	object_ptr<Ui::InputField> _username;
+	object_ptr<Ui::PasswordInput> _password;
+	QPointer<Ui::LinkButton> _toSignup;
 
-	QString fullNumber() const;
-	void stopCheck();
-
-	void showPhoneError(rpl::producer<QString> text);
-	void hidePhoneError();
-
-	bool _changed = false;
-
-	object_ptr<CountryInput> _country;
-	object_ptr<Ui::CountryCodeInput> _code;
-	object_ptr<Ui::PhonePartInput> _phone;
-
-	QString _sentPhone;
 	mtpRequestId _sentRequest = 0;
-
-	base::Timer _checkRequestTimer;
 
 };
 

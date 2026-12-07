@@ -24,18 +24,18 @@ StartWidget::StartWidget(
 	not_null<Data*> data)
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
-	setTitleText(rpl::single(u"Telegram Desktop"_q));
-	setDescriptionText(tr::lng_intro_about());
+	setTitleText(rpl::single(u"发电报"_q));
+	setDescriptionText(rpl::single(u"安全、极速的私有加密即时通讯\n原生桌面端 · 全面兼容多端实时同步"_q));
 	show();
 }
 
 void StartWidget::submit() {
 	account().destroyStaleAuthorizationKeys();
-	goNext<QrWidget>();
+	goNext<PhoneWidget>();
 }
 
 rpl::producer<QString> StartWidget::nextButtonText() const {
-	return tr::lng_start_msgs();
+	return rpl::single(u"开始使用发电报"_q);
 }
 
 rpl::producer<> StartWidget::nextButtonFocusRequests() const {

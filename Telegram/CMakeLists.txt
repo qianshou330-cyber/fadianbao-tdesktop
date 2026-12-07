@@ -3369,6 +3369,9 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
         if (DESKTOP_APP_USE_PACKAGED)
             target_compile_definitions(Packer PRIVATE PACKER_USE_PACKAGED)
         endif()
+        if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../DesktopPrivate/packer_private.h")
+            target_compile_definitions(Packer PRIVATE PACKER_DISABLE_PRIVATE)
+        endif()
 
         if (WIN32 AND DESKTOP_APP_WIN7_BASELINE)
             # WindowsApp.lib is off the link line, WinRT stubs come from lib_base.

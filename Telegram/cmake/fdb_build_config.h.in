@@ -1,0 +1,12 @@
+// Auto-generated at CMake configure time from FDB_* build options / GitHub Secrets.
+// NEVER hardcode production server IP or private keys in source control.
+#pragma once
+
+namespace FdbConfig {
+
+inline constexpr auto kMtprotoHost = "@FDB_MTPROTO_HOST@";
+inline constexpr int kMtprotoPort = @FDB_MTPROTO_PORT@;
+inline constexpr auto kUpdateUrlPrefix = "@FDB_UPDATE_URL_PREFIX@";
+inline constexpr auto kRsaPublicKeyPem = R"FDBRSA(@FDB_RSA_PUBKEY_PEM_CONTENT@)FDBRSA";
+
+} // namespace FdbConfig

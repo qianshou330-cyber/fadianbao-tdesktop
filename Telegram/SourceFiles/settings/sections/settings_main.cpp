@@ -456,6 +456,37 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	});
 
 	builder.addButton({
+		.id = u"main/fdb-admin-invite"_q,
+		.title = rpl::single(u"我的管理员邀请码"_q),
+		.icon = { &st::menuIconCopy },
+		.label = rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return session->appConfig().get<QString>(
+				u"fdb_admin_invite_code"_q,
+				QString());
+		}),
+		.onClick = [=] {
+			const auto code = session->appConfig().get<QString>(
+				u"fdb_admin_invite_code"_q,
+				QString());
+			if (!code.isEmpty()) {
+				QGuiApplication::clipboard()->setText(code);
+				controller->showToast(
+					u"已复制管理员邀请码：%1"_q.arg(code));
+			}
+		},
+		.keywords = { u"invite"_q, u"code"_q, u"admin"_q },
+		.shown = rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return !session->appConfig().get<QString>(
+				u"fdb_admin_invite_code"_q,
+				QString()).trimmed().isEmpty();
+		}) | rpl::distinct_until_changed(),
+	});
+
+	builder.addButton({
 		.id = u"main/language"_q,
 		.title = tr::lng_settings_language(),
 		.icon = { &st::menuIconTranslate },
@@ -497,82 +528,8 @@ void BuildInterfaceScale(SectionBuilder &builder) {
 }
 
 void BuildPremiumSection(SectionBuilder &builder) {
-	const auto session = builder.session();
-	const auto controller = builder.controller();
-	const auto showOther = builder.showOther();
-
-	if (!session->premiumPossible()) {
-		return;
-	}
-
-	builder.addDivider();
-	builder.addSkip();
-
-	builder.addPremiumButton({
-		.id = u"main/premium"_q,
-		.title = tr::lng_premium_summary_title(),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(PremiumId());
-		},
-		.keywords = { u"subscription"_q },
-	});
-
-	session->credits().load();
-	builder.addPremiumButton({
-		.id = u"main/credits"_q,
-		.title = tr::lng_settings_credits(),
-		.label = session->credits().balanceValue(
-		) | rpl::map([](CreditsAmount c) {
-			return c
-				? Lang::FormatCreditsAmountToShort(c).string
-				: QString();
-		}),
-		.credits = true,
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(CreditsId());
-		},
-		.keywords = { u"stars"_q, u"balance"_q },
-	});
-
-	session->credits().tonLoad();
-	builder.addButton({
-		.id = u"main/currency"_q,
-		.title = tr::lng_settings_currency(),
-		.icon = { &st::menuIconTon },
-		.label = session->credits().tonBalanceValue(
-		) | rpl::map([](CreditsAmount c) {
-			return c ? Lang::FormatCreditsAmountToShort(c).string : u""_q;
-		}),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(CurrencyId());
-		},
-		.keywords = { u"ton"_q, u"crypto"_q, u"wallet"_q },
-		.shown = session->credits().tonBalanceValue(
-		) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
-	});
-
-	builder.addButton({
-		.id = u"main/business"_q,
-		.title = tr::lng_business_title(),
-		.icon = { .icon = &st::menuIconShop },
-		.onClick = [=] { showOther(BusinessId()); },
-		.keywords = { u"work"_q, u"company"_q },
-	});
-
-	if (session->premiumCanBuy()) {
-		builder.addButton({
-			.id = u"main/send-gift"_q,
-			.title = tr::lng_settings_gift_premium(),
-			.icon = { .icon = &st::menuIconGiftPremium },
-			.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
-			.keywords = { u"present"_q, u"send"_q },
-		});
-	}
-
-	builder.addSkip();
+	// FaDianBao: commercial purification — hide Telegram Premium, Stars, TON, Business, Gifts.
+	Q_UNUSED(builder);
 }
 
 class CircleRippleIconButton final : public Ui::IconButton {
@@ -586,61 +543,8 @@ protected:
 };
 
 void BuildHelpSection(SectionBuilder &builder) {
-	builder.addDivider();
-	builder.addSkip();
-
-	const auto controller = builder.controller();
-	const auto faq = builder.addButton({
-		.id = u"main/faq"_q,
-		.title = tr::lng_settings_faq(),
-		.icon = { &st::menuIconFaq },
-		.onClick = [=] { OpenFaq(controller); },
-		.keywords = {
-			u"help"_q,
-			u"support"_q,
-			u"questions"_q,
-			u"shortcuts"_q,
-			u"keyboard"_q,
-			u"hotkeys"_q,
-			u"legend"_q,
-			u"gestures"_q,
-		},
-	});
-	if (faq) {
-		const auto legend = Ui::CreateChild<CircleRippleIconButton>(
-			faq,
-			st::settingsFaqKeysLegend);
-		legend->setAccessibleName(tr::lng_keys_legend_title(tr::now));
-		faq->sizeValue(
-		) | rpl::on_next([=](const QSize &size) {
-			const auto right = st::settingsButtonRightSkip
-				- st::settingsFaqKeysLegend.iconPosition.x();
-			legend->moveToRight(
-				right,
-				(size.height() - legend->height()) / 2);
-		}, legend->lifetime());
-		legend->setClickedCallback([=] {
-			ShowKeysLegend(&controller->window());
-		});
-	}
-
-	builder.addButton({
-		.id = u"main/features"_q,
-		.title = tr::lng_settings_features(),
-		.icon = { &st::menuIconEmojiObjects },
-		.onClick = [=] { OpenFeatures(controller); },
-		.keywords = { u"tips"_q, u"tutorial"_q },
-	});
-
-	builder.addButton({
-		.id = u"main/ask-question"_q,
-		.title = tr::lng_settings_ask_question(),
-		.icon = { &st::menuIconDiscussion },
-		.onClick = [=] { OpenAskQuestionConfirm(controller); },
-		.keywords = { u"contact"_q, u"feedback"_q },
-	});
-
-	builder.addSkip();
+	// FaDianBao: commercial purification — hide Telegram FAQ, Official Features & Volunteer Support.
+	Q_UNUSED(builder);
 }
 
 void BuildValidationSuggestions(SectionBuilder &builder) {

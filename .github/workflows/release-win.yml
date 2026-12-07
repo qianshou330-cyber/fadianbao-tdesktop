@@ -1,0 +1,253 @@
+name: Stage 2 - Build & Release FaDianBao Native Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release semver (e.g. 4.0.0)'
+        required: false
+        default: '4.0.0'
+      libs_release_tag:
+        description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
+        required: false
+        default: 'prebuilt-libs-win64-v7.5.1'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-win64:
+    name: Build FaDianBao-Setup (Native C++/Qt 6 x64)
+    runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Free disk space on Windows runner
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare TBuild directory layout
+        run: |
+          mkdir %userprofile%\TBuild\Libraries\win64
+          mkdir %userprofile%\TBuild\ThirdParty
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Checkout FaDianBao tdesktop with submodules
+        uses: actions/checkout@v4
+        with:
+          path: TBuild\fadianbao-tdesktop
+          submodules: recursive
+
+      - name: Resolve release version & SDK
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/fadianbao-tdesktop/docs/building-win.md"
+          SDK="$(grep 'SDK version' "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          VER="${{ inputs.version }}"
+          if [ -z "$VER" ]; then
+            if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+              VER="${GITHUB_REF_NAME#v}"
+            else
+              VER="4.0.0"
+            fi
+          fi
+          LIBS_TAG="${{ inputs.libs_release_tag }}"
+          if [ -z "$LIBS_TAG" ]; then
+            LIBS_TAG="prebuilt-libs-win64-v7.5.1"
+          fi
+          echo "RELEASE_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "LIBS_TAG=$LIBS_TAG" >> "$GITHUB_ENV"
+          IFS='.' read -r VMAJ VMIN VPATCH <<< "$VER"
+          VNUM=$((VMAJ * 1000000 + VMIN * 1000 + VPATCH))
+          echo "APP_VERSION_INT=$VNUM" >> "$GITHUB_ENV"
+          echo "Building FaDianBao v$VER (int=$VNUM) with SDK=$SDK libs=$LIBS_TAG"
+
+      - name: Download & extract prebuilt Windows x64 Release libraries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$TBUILD/prebuilt_dl"
+          gh release download "$LIBS_TAG" --dir "$TBUILD/prebuilt_dl"
+          ls -lh "$TBUILD/prebuilt_dl/"
+          echo "Extracting ThirdParty..."
+          cat "$TBUILD"/prebuilt_dl/thirdparty-win64.tar.gz.part.* | tar -xz -C "$TBUILD"
+          echo "Extracting Libraries/win64..."
+          cat "$TBUILD"/prebuilt_dl/libs-win64.tar.gz.part.* | tar -xz -C "$TBUILD"
+          rm -rf "$TBUILD/prebuilt_dl"
+          ls -la "$TBUILD/Libraries/win64"
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt (x64)
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: Materialize build-time secrets (RSA pubkey & Ed25519 update key, never logged)
+        shell: bash
+        env:
+          FDB_RSA_PUBKEY_PEM: ${{ secrets.FDB_RSA_PUBKEY_PEM }}
+          FDB_UPDATE_RELEASE_PRIVKEY_PEM: ${{ secrets.FDB_UPDATE_RELEASE_PRIVKEY_PEM }}
+        run: |
+          printf '%s\n' "$FDB_RSA_PUBKEY_PEM" > "$TBUILD/fdb_rsa_pub.pem"
+          printf '%s\n' "$FDB_UPDATE_RELEASE_PRIVKEY_PEM" > "$TBUILD/fdb_update_release.pem"
+          test -s "$TBUILD/fdb_rsa_pub.pem"
+          test -s "$TBUILD/fdb_update_release.pem"
+
+      - name: Configure CMake (Release x64)
+        env:
+          FDB_MTPROTO_HOST: ${{ secrets.FDB_MTPROTO_HOST }}
+          FDB_MTPROTO_PORT: ${{ secrets.FDB_MTPROTO_PORT }}
+          FDB_UPDATE_URL_PREFIX: ${{ secrets.FDB_UPDATE_URL_PREFIX }}
+        run: |
+          cd /d %TBUILD%\fadianbao-tdesktop\Telegram
+          call configure.bat x64 ^
+            -D TDESKTOP_API_ID=2040 ^
+            -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
+            -D DESKTOP_APP_SPECIAL_TARGET=win64 ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
+            -D FDB_MTPROTO_HOST=%FDB_MTPROTO_HOST% ^
+            -D FDB_MTPROTO_PORT=%FDB_MTPROTO_PORT% ^
+            -D FDB_UPDATE_URL_PREFIX=%FDB_UPDATE_URL_PREFIX% ^
+            -D FDB_RSA_PUBKEY_FILE=%TBUILD%\fdb_rsa_pub.pem
+
+      - name: Compile Release FaDianBao.exe, Updater.exe & Packer.exe
+        run: |
+          cd /d %TBUILD%\fadianbao-tdesktop
+          cmake --build out --config Release --target Telegram Updater Packer --parallel
+
+      - name: Stage binaries, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outRel = "$env:TBUILD\fadianbao-tdesktop\out\Release"
+          $stage = "$env:TBUILD\release_stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "$outRel\Telegram.exe" "$stage\FaDianBao.exe"
+          Copy-Item "$outRel\Updater.exe" "$stage\Updater.exe"
+          if (Test-Path "$outRel\modules") {
+            Copy-Item "$outRel\modules" "$stage\modules" -Recurse -Force
+          }
+
+          # Pack Ed25519 V2 signed auto-update archive using Packer.exe
+          $updStage = "$env:TBUILD\update_stage"
+          New-Item -ItemType Directory -Force -Path $updStage | Out-Null
+          Copy-Item "$stage\FaDianBao.exe" "$updStage\FaDianBao.exe"
+          Copy-Item "$stage\Updater.exe" "$updStage\Updater.exe"
+          if (Test-Path "$stage\modules") {
+            Copy-Item "$stage\modules" "$updStage\modules" -Recurse -Force
+          }
+          Push-Location $updStage
+          & "$outRel\Packer.exe" `
+            -path "$updStage\FaDianBao.exe" `
+            -path "$updStage\Updater.exe" `
+            -version $env:APP_VERSION_INT `
+            -target win64 `
+            -channel stable `
+            -local-key "$env:TBUILD\fdb_update_release.pem" `
+            -local-key-id fdb-2026a
+          Pop-Location
+          Remove-Item "$env:TBUILD\fdb_update_release.pem" -Force -ErrorAction SilentlyContinue
+          Remove-Item "$env:TBUILD\fdb_rsa_pub.pem" -Force -ErrorAction SilentlyContinue
+
+          # Copy signed update archive if created
+          Get-ChildItem $updStage -Filter "tx64upd*" | Copy-Item -Destination $stage -Force
+
+          # Build Inno Setup installer FaDianBao-Setup-<version>.exe
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc `
+            "/DMyAppVersion=$env:RELEASE_VERSION" `
+            "/DMyAppVersionFull=$env:RELEASE_VERSION" `
+            "/DMyBuildTarget=win64" `
+            "/DReleasePath=$stage" `
+            "$env:TBUILD\fadianbao-tdesktop\Telegram\build\setup.iss"
+
+          # Create Portable ZIP
+          $portDir = "$env:TBUILD\portable_pkg"
+          New-Item -ItemType Directory -Force -Path $portDir | Out-Null
+          Copy-Item "$stage\FaDianBao.exe" "$portDir\"
+          Copy-Item "$stage\Updater.exe" "$portDir\"
+          if (Test-Path "$stage\modules") {
+            Copy-Item "$stage\modules" "$portDir\modules" -Recurse -Force
+          }
+          Compress-Archive -Path "$portDir\*" -DestinationPath "$stage\FaDianBao-Portable-$env:RELEASE_VERSION-win64.zip" -Force
+
+          # Generate SHA256SUMS.txt
+          $artifacts = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(FaDianBao-Setup-|FaDianBao-Portable-|tx64upd)' }
+          $lines = @()
+          foreach ($f in $artifacts) {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $lines += "$h  $($f.Name)"
+          }
+          $lines | Out-File -Encoding ascii "$stage\SHA256SUMS.txt"
+          Get-Content "$stage\SHA256SUMS.txt"
+
+      - name: Windows Silent Install, Launch & Clean Uninstall Smoke Test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = "$env:TBUILD\release_stage"
+          $setup = "$stage\FaDianBao-Setup-$env:RELEASE_VERSION.exe"
+          $installDir = "$env:APPDATA\FaDianBao"
+
+          Write-Host "Running silent install of $setup..."
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
+
+          if (-not (Test-Path "$installDir\FaDianBao.exe")) { throw "Missing installed FaDianBao.exe" }
+          if (-not (Test-Path "$installDir\Updater.exe")) { throw "Missing installed Updater.exe" }
+          Write-Host "Installed size: $((Get-Item "$installDir\FaDianBao.exe").Length / 1MB) MB"
+
+          Write-Host "Launching FaDianBao.exe for startup DLL/crash smoke test..."
+          $app = Start-Process -FilePath "$installDir\FaDianBao.exe" -WorkingDirectory $installDir -PassThru
+          Start-Sleep -Seconds 6
+          if ($app.HasExited) {
+            throw "FaDianBao.exe exited prematurely with code $($app.ExitCode)"
+          }
+          Write-Host "FaDianBao.exe stayed healthy and running (PID $($app.Id))!"
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+
+          Write-Host "Running silent uninstall..."
+          $unins = Start-Process -FilePath "$installDir\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($unins.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($unins.ExitCode)" }
+          Write-Host "Windows E2E installer & launch smoke test PASSED!"
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${RELEASE_VERSION}"
+          STAGE="$TBUILD/release_stage"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag || true
+          fi
+          gh release create "$TAG" \
+            "$STAGE/FaDianBao-Setup-${RELEASE_VERSION}.exe" \
+            "$STAGE/FaDianBao-Portable-${RELEASE_VERSION}-win64.zip" \
+            "$STAGE/SHA256SUMS.txt" \
+            "$STAGE"/tx64upd* \
+            --title "发电报 FaDianBao v${RELEASE_VERSION} (原生 C++/Qt 6 桌面版)" \
+            --notes "基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端：\n- 100% 保留原生聊天区空白处按住鼠标拖动多选消息 + 顶部「转发/删除」操作栏\n- 原生 C++/Qt 极速渲染、60fps 贴纸动画与流畅语音播放\n- 账号密码登录 + 管理员专属 6 位邀请码注册（自动互加好友并实时打招呼）\n- 内置独立 Ed25519 签名原生自动更新（Updater.exe）"

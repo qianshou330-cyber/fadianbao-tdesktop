@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/localstorage.h"
 
+#include "fdb_build_config.h"
 #include "base/platform/base_platform_info.h"
 #include "base/random.h"
 #include "core/application.h"
@@ -556,7 +557,7 @@ const QString &readAutoupdatePrefixRaw() {
 			return AutoupdatePrefix(value);
 		}
 	}
-	return AutoupdatePrefix("https://td.telegram.org");
+	return AutoupdatePrefix(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
 }
 
 void writeAutoupdatePrefix(const QString &prefix) {

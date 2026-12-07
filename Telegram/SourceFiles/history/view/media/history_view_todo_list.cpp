@@ -364,9 +364,6 @@ void TodoList::toggleCompletion(int id) {
 				tr::bold(_parent->data()->from()->shortName()),
 				tr::rich), [] {});
 		return;
-	} else if (!_parent->history()->session().premium()) {
-		Window::PeerMenuTodoWantsPremium(Window::TodoWantsPremium::Mark);
-		return;
 	}
 	const auto i = ranges::find(
 		_tasks,

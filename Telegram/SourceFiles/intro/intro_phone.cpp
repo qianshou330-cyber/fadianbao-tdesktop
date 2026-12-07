@@ -7,296 +7,163 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
 
-#include "boxes/abstract_box.h"
-#include "boxes/phone_banned_box.h"
 #include "core/application.h"
-#include "countries/countries_instance.h" // Countries::Groups
-#include "data/data_user.h"
-#include "intro/intro_code.h"
-#include "intro/intro_email.h"
-#include "intro/intro_qr.h"
+#include "intro/intro_signup.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
-#include "main/main_app_config.h"
-#include "main/main_domain.h"
-#include "main/main_session.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/widgets/fields/special_fields.h"
+#include "mtproto/mtp_instance.h"
 #include "ui/widgets/buttons.h"
-#include "ui/widgets/labels.h"
-#include "ui/wrap/fade_wrap.h"
-#include "window/window_controller.h"
-#include "window/window_session_controller.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/fields/password_input.h"
 
 #include "styles/style_intro.h"
 
 namespace Intro {
 namespace details {
-namespace {
-
-[[nodiscard]] bool AllowPhoneAttempt(const QString &phone) {
-	const auto digits = ranges::count_if(
-		phone,
-		[](QChar ch) { return ch.isNumber(); });
-	return (digits > 1);
-}
-
-[[nodiscard]] QString DigitsOnly(QString value) {
-	static const auto RegExp = QRegularExpression("[^0-9]");
-	return value.replace(RegExp, QString());
-}
-
-} // namespace
 
 PhoneWidget::PhoneWidget(
 	QWidget *parent,
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
 : Step(parent, account, data)
-, _country(
-	this,
-	getData()->controller->uiShow(),
-	st::introCountry)
-, _code(this, st::introCountryCode)
-, _phone(
-	this,
-	st::introPhone,
-	[](const QString &s) { return Countries::Groups(s); })
-, _checkRequestTimer([=] { checkRequest(); }) {
-	_code->setAccessibleName(tr::lng_country_code(tr::now));
-	_phone->setAccessibleName(tr::lng_phone_number(tr::now));
-	_phone->frontBackspaceEvent(
-	) | rpl::on_next([=](not_null<QKeyEvent*> e) {
-		_code->startErasing(e);
-	}, _code->lifetime());
+, _username(this, st::introName, rpl::single(u"账号 / 用户名"_q))
+, _password(this, st::introPassword, rpl::single(u"密码"_q)) {
+	_username->setAccessibleName(u"账号 / 用户名"_q);
+	_password->setAccessibleName(u"密码"_q);
 
-	_country->codeChanged(
-	) | rpl::on_next([=](const QString &code) {
-		_code->codeSelected(code);
-		_phone->chooseCode(code);
-	}, _country->lifetime());
-	_code->codeChanged(
-	) | rpl::on_next([=](const QString &code) {
-		_country->onChooseCode(code);
-		_phone->chooseCode(code);
-	}, _code->lifetime());
-	_code->addedToNumber(
-	) | rpl::on_next([=](const QString &added) {
-		_phone->addedToNumber(added);
-	}, _phone->lifetime());
-	_code->spacePressed() | rpl::on_next([=] {
-		submit();
-	}, _code->lifetime());
-	connect(_phone, &Ui::PhonePartInput::changed, [=] { phoneChanged(); });
-	connect(_code, &Ui::CountryCodeInput::changed, [=] { phoneChanged(); });
-
-	setTitleText(tr::lng_phone_title());
-	setDescriptionText(tr::lng_phone_desc());
-	getData()->updated.events(
+	_username->changes(
 	) | rpl::on_next([=] {
-		countryChanged();
-	}, lifetime());
-	setErrorCentered(true);
-	setupQrLogin();
+		hideError();
+	}, _username->lifetime());
+	_username->submits(
+	) | rpl::on_next([=] {
+		if (_password->getLastText().isEmpty()) {
+			_password->setFocus();
+		} else {
+			submit();
+		}
+	}, _username->lifetime());
 
-	if (!_country->chooseCountry(getData()->country)) {
-		_country->chooseCountry(u"US"_q);
-	}
-	_changed = false;
+	connect(_password, &Ui::PasswordInput::changed, [=] { hideError(); });
+	connect(_password, &Ui::PasswordInput::submitted, [=] { submit(); });
+
+	setTabOrder(_username, _password);
+
+	setTitleText(rpl::single(u"登录发电报"_q));
+	setDescriptionText(rpl::single(
+		u"请输入您的发电报账号与密码登录"_q));
+	setErrorCentered(true);
+	setupSignupLink();
 }
 
 QString PhoneWidget::accessibilityName() {
-	return tr::lng_phone_title(tr::now);
+	return u"登录发电报"_q;
 }
 
-void PhoneWidget::setupQrLogin() {
-	const auto qrLogin = Ui::CreateChild<Ui::LinkButton>(
-		this,
-		tr::lng_phone_to_qr(tr::now));
-	qrLogin->show();
+rpl::producer<QString> PhoneWidget::nextButtonText() const {
+	return rpl::single(u"登录"_q);
+}
 
-	DEBUG_LOG(("PhoneWidget.qrLogin link created and shown."));
+void PhoneWidget::setupSignupLink() {
+	const auto toSignup = Ui::CreateChild<Ui::LinkButton>(
+		this,
+		u"没有账号？使用管理员邀请码注册"_q);
+	_toSignup = toSignup;
+	toSignup->show();
 
 	rpl::combine(
 		sizeValue(),
-		qrLogin->widthValue()
-	) | rpl::on_next([=](QSize size, int qrLoginWidth) {
-		qrLogin->moveToLeft(
-			(size.width() - qrLoginWidth) / 2,
-			contentTop() + st::introQrLoginLinkTop);
-	}, qrLogin->lifetime());
+		toSignup->widthValue()
+	) | rpl::on_next([=](QSize size, int linkWidth) {
+		toSignup->moveToLeft(
+			(size.width() - linkWidth) / 2,
+			contentTop() + st::introNextTop + st::introNextButton.height + 18);
+	}, toSignup->lifetime());
 
-	qrLogin->setClickedCallback([=] {
-		goNextOrBack<QrWidget>();
+	toSignup->setClickedCallback([=] {
+		goNext<SignupWidget>();
 	});
 }
 
 void PhoneWidget::resizeEvent(QResizeEvent *e) {
 	Step::resizeEvent(e);
-	_country->moveToLeft(contentLeft(), contentTop() + st::introStepFieldTop);
-	auto phoneTop = _country->y() + _country->height() + st::introPhoneTop;
-	_code->moveToLeft(contentLeft(), phoneTop);
-	_phone->moveToLeft(contentLeft() + _country->width() - st::introPhone.width, phoneTop);
-}
-
-void PhoneWidget::showPhoneError(rpl::producer<QString> text) {
-	_phone->showError();
-	showError(std::move(text));
-}
-
-void PhoneWidget::hidePhoneError() {
-	hideError();
-}
-
-void PhoneWidget::countryChanged() {
-	if (!_changed) {
-		selectCountry(getData()->country);
-	}
-}
-
-void PhoneWidget::phoneChanged() {
-	_changed = true;
-	hidePhoneError();
+	const auto firstTop = contentTop() + st::introStepFieldTop - 8;
+	const auto secondTop = firstTop + st::introName.heightMin + st::introPhoneTop + 2;
+	_username->moveToLeft(contentLeft(), firstTop);
+	_password->moveToLeft(contentLeft(), secondTop);
 }
 
 void PhoneWidget::submit() {
 	if (_sentRequest || isHidden()) {
 		return;
 	}
-
-	{
-		const auto hasCodeButWaitingPhone = _code->hasFocus()
-			&& (_code->getLastText().size() > 1)
-			&& _phone->getLastText().isEmpty();
-		if (hasCodeButWaitingPhone) {
-			_phone->hideError();
-			_phone->setFocus();
-			return;
-		}
+	const auto username = _username->getLastText().trimmed();
+	const auto password = _password->getLastText();
+	if (username.isEmpty()) {
+		_username->showError();
+		showError(rpl::single(u"请输入账号 / 用户名"_q));
+		_username->setFocus();
+		return;
 	}
-	const auto phone = fullNumber();
-	if (!AllowPhoneAttempt(phone)) {
-		showPhoneError(tr::lng_bad_phone());
-		_phone->setFocus();
+	if (password.isEmpty()) {
+		_password->showError();
+		showError(rpl::single(u"请输入密码"_q));
+		_password->setFocus();
 		return;
 	}
 
 	cancelNearestDcRequest();
+	hideError();
 
-	// Check if such account is authorized already.
-	const auto phoneDigits = DigitsOnly(phone);
-	for (const auto &[index, existing] : Core::App().domain().accounts()) {
-		const auto raw = existing.get();
-		if (const auto session = raw->maybeSession()) {
-			if (raw->mtp().environment() == account().mtp().environment()
-				&& DigitsOnly(session->user()->phone()) == phoneDigits) {
-				crl::on_main(raw, [=] {
-					Core::App().domain().activate(raw);
-				});
-				return;
-			}
-		}
-	}
-
-	hidePhoneError();
-
-	_checkRequestTimer.callEach(1000);
-
-	_sentPhone = phone;
-	api().instance().setUserPhone(_sentPhone);
-	_sentRequest = api().request(MTPauth_SendCode(
-		MTP_string(_sentPhone),
-		MTP_int(ApiId),
-		MTP_string(ApiHash),
-		MTP_codeSettings(
-			MTP_flags(0),
-			MTPVector<MTPbytes>(),
-			MTPstring(),
-			MTPBool())
-	)).done([=](const MTPauth_SentCode &result) {
-		phoneSubmitDone(result);
+	api().instance().setUserPhone(username);
+	_sentRequest = api().request(MTPauth_SignIn(
+		MTP_flags(MTPauth_SignIn::Flag::f_phone_code),
+		MTP_string(username),
+		MTP_string(u"fdb-login"_q),
+		MTP_string(password),
+		MTP_emailVerificationCode(MTP_string(QString()))
+	)).done([=](const MTPauth_Authorization &result) {
+		loginSubmitDone(result);
 	}).fail([=](const MTP::Error &error) {
-		phoneSubmitFail(error);
+		loginSubmitFail(error);
 	}).handleFloodErrors().send();
 }
 
-void PhoneWidget::stopCheck() {
-	_checkRequestTimer.cancel();
-}
-
-void PhoneWidget::checkRequest() {
-	auto status = api().instance().state(_sentRequest);
-	if (status < 0) {
-		auto leftms = -status;
-		if (leftms >= 1000) {
-			api().request(base::take(_sentRequest)).cancel();
-		}
-	}
-	if (!_sentRequest && status == MTP::RequestSent) {
-		stopCheck();
-	}
-}
-
-void PhoneWidget::phoneSubmitDone(const MTPauth_SentCode &result) {
-	stopCheck();
+void PhoneWidget::loginSubmitDone(const MTPauth_Authorization &result) {
 	_sentRequest = 0;
-
-	result.match([&](const MTPDauth_sentCode &data) {
-		fillSentCodeData(data);
-		getData()->phone = DigitsOnly(_sentPhone);
-		getData()->phoneHash = qba(data.vphone_code_hash());
-		if (getData()->emailStatus == EmailStatus::SetupRequired) {
-			return goNext<EmailWidget>();
-		}
-		const auto next = data.vnext_type();
-		if (next && next->type() == mtpc_auth_codeTypeCall) {
-			getData()->callStatus = CallStatus::Waiting;
-			getData()->callTimeout = data.vtimeout().value_or(60);
-		} else {
-			getData()->callStatus = CallStatus::Disabled;
-			getData()->callTimeout = 0;
-		}
-		goNext<CodeWidget>();
-	}, [&](const MTPDauth_sentCodeSuccess &data) {
-		finish(data.vauthorization());
-	}, [](const MTPDauth_sentCodePaymentRequired &) {
-		LOG(("API Error: Unexpected auth.sentCodePaymentRequired "
-			"(PhoneWidget::phoneSubmitDone)."));
-	});
+	finish(result);
 }
 
-void PhoneWidget::phoneSubmitFail(const MTP::Error &error) {
-	if (MTP::IsFloodError(error)) {
-		stopCheck();
-		_sentRequest = 0;
-		showPhoneError(tr::lng_flood_error());
-		return;
-	}
-
-	stopCheck();
+void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 	_sentRequest = 0;
 	const auto &err = error.type();
-	if (err == u"PHONE_NUMBER_FLOOD"_q) {
-		Ui::show(Ui::MakeInformBox(tr::lng_error_phone_flood()));
-	} else if (err == u"PHONE_NUMBER_INVALID"_q) { // show error
-		showPhoneError(tr::lng_bad_phone());
-	} else if (err == u"PHONE_NUMBER_BANNED"_q) {
-		Ui::ShowPhoneBannedError(getData()->controller, _sentPhone);
+	if (err == u"PHONE_CODE_INVALID"_q || err == u"PASSWORD_HASH_INVALID"_q) {
+		_password->showError();
+		showError(rpl::single(u"账号或密码错误，请重新输入"_q));
+		_password->setFocus();
+	} else if (err == u"PHONE_NUMBER_BANNED"_q || err == u"USER_DEACTIVATED_BAN"_q) {
+		showError(rpl::single(u"该账号已被管理员禁用"_q));
+	} else if (err == u"PHONE_NUMBER_UNOCCUPIED"_q) {
+		_username->showError();
+		showError(rpl::single(u"账号不存在，请先使用管理员邀请码注册"_q));
+		_username->setFocus();
+	} else if (MTP::IsFloodError(error)) {
+		showError(rpl::single(u"请求过于频繁，请稍后再试"_q));
 	} else if (!MTP::IgnoreError(error)) {
-		showPhoneError(rpl::single(err));
+		showError(rpl::single(err));
 	}
-}
-
-QString PhoneWidget::fullNumber() const {
-	return _code->getLastText() + _phone->getLastText();
 }
 
 void PhoneWidget::selectCountry(const QString &country) {
-	_country->chooseCountry(country);
+	Q_UNUSED(country);
 }
 
 void PhoneWidget::setInnerFocus() {
-	_phone->setFocusFast();
+	if (_username->getLastText().isEmpty()) {
+		_username->setFocusFast();
+	} else {
+		_password->setFocusFast();
+	}
 }
 
 void PhoneWidget::activate() {
@@ -307,9 +174,7 @@ void PhoneWidget::activate() {
 
 void PhoneWidget::finished() {
 	Step::finished();
-	_checkRequestTimer.cancel();
 	apiClear();
-
 	cancelled();
 }
 

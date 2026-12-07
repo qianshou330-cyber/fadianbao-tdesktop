@@ -1,31 +1,30 @@
-#define MyAppShortName "Telegram"
-#define MyAppName "Telegram Desktop"
-#define MyAppPublisher "Telegram FZ-LLC"
-#define MyAppURL "https://desktop.telegram.org"
-#define MyAppExeName "Telegram.exe"
-#define MyAppId "53F49750-6209-4FBF-9CA8-7A333C87D1ED"
+#define MyAppShortName "发电报"
+#define MyAppName "FaDianBao"
+#define MyAppPublisher "FaDianBao IM"
+#define MyAppURL "https://github.com/qianshou330-cyber/fadianbao-im"
+#define MyAppExeName "FaDianBao.exe"
+#define MyAppId "8F4E2D91-7B3A-4C62-9A1E-FDB400000001"
 #define CurrentYear GetDateTimeString('yyyy','','')
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application.
-; Do not use the same AppId value in installers for other applications.
-; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
+; Isolated from official Telegram Desktop so both can coexist side by side.
 AppId={{{#MyAppId}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppCopyright={#MyAppPublisher} 2014-{#CurrentYear}
+AppCopyright={#MyAppPublisher} 2024-{#CurrentYear}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 DefaultDirName={userappdata}\{#MyAppName}
-DefaultGroupName={#MyAppName}
+DefaultGroupName={#MyAppShortName}
 AllowNoIcons=yes
 OutputDir={#ReleasePath}
 SetupIconFile={#SourcePath}..\Resources\art\icon256.ico
-UninstallDisplayName={#MyAppName}
-UninstallDisplayIcon={app}\Telegram.exe
-Compression=lzma
+UninstallDisplayName={#MyAppShortName} ({#MyAppName})
+UninstallDisplayIcon={app}\{#MyAppExeName}
+Compression=lzma2/normal
 SolidCompression=yes
 DisableStartupPrompt=yes
 PrivilegesRequired=lowest
@@ -34,15 +33,17 @@ CloseApplications=force
 DisableDirPage=no
 DisableProgramGroupPage=no
 WizardStyle=modern
-SignTool=sha256
+#ifdef MySignTool
+SignTool={#MySignTool}
+#endif
 
 #ifndef MyOutputBaseFilename
   #if MyBuildTarget == "winarm"
-    #define MyOutputBaseFilename "tsetup-arm64." + MyAppVersionFull
+    #define MyOutputBaseFilename "FaDianBao-Setup-arm64-" + MyAppVersionFull
   #elif MyBuildTarget == "win64"
-    #define MyOutputBaseFilename "tsetup-x64." + MyAppVersionFull
+    #define MyOutputBaseFilename "FaDianBao-Setup-" + MyAppVersionFull
   #else
-    #define MyOutputBaseFilename "tsetup." + MyAppVersionFull
+    #define MyOutputBaseFilename "FaDianBao-Setup-x86-" + MyAppVersionFull
   #endif
 #endif
 OutputBaseFilename={#MyOutputBaseFilename}
@@ -50,39 +51,35 @@ OutputBaseFilename={#MyOutputBaseFilename}
 #if MyBuildTarget == "winarm"
   ArchitecturesAllowed="arm64"
   #define ArchModulesFolder "arm64"
-  AppVerName={#MyAppName} {#MyAppVersion} arm64
+  AppVerName={#MyAppShortName} {#MyAppVersion} arm64
 #elif MyBuildTarget == "win64"
   ArchitecturesAllowed="x64compatible"
   ArchitecturesInstallIn64BitMode="x64compatible"
   #define ArchModulesFolder "x64"
-  AppVerName={#MyAppName} {#MyAppVersion} 64bit
+  AppVerName={#MyAppShortName} {#MyAppVersion} 64位
 #else
   #define ArchModulesFolder "x86"
-  AppVerName={#MyAppName} {#MyAppVersion} 32bit
+  AppVerName={#MyAppShortName} {#MyAppVersion} 32位
 #endif
 
 #define ModulesFolder "modules\" + ArchModulesFolder
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "it";      MessagesFile: "compiler:Languages\Italian.isl"
-Name: "es";      MessagesFile: "compiler:Languages\Spanish.isl"
-Name: "de";      MessagesFile: "compiler:Languages\German.isl"
-Name: "nl";      MessagesFile: "compiler:Languages\Dutch.isl"
-Name: "pt_BR";   MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
-Name: "ru";      MessagesFile: "compiler:Languages\Russian.isl"
-Name: "fr";      MessagesFile: "compiler:Languages\French.isl"
-Name: "ua";      MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#ReleasePath}\Telegram.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+#ifexist ReleasePath + "\" + ModulesFolder + "\TelegramWidgetHelper.exe"
 Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion
+#endif
 #if MyBuildTarget != "winarm"
+#ifexist ReleasePath + "\" + ModulesFolder + "\d3d\d3dcompiler_47.dll"
 Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion
+#endif
 #endif
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 

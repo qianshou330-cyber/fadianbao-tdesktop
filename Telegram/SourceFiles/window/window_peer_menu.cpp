@@ -2538,10 +2538,7 @@ void PeerMenuCreateTodoList(
 			replyTo.messageId)) {
 		return;
 	}
-	if (!peer->session().premium()) {
-		PeerMenuTodoWantsPremium(TodoWantsPremium::Create);
-		return;
-	}
+	// FaDianBao: checklists/todo lists are unlocked for all members without Premium.
 	auto starsRequired = peer->session().changes().peerFlagsValue(
 		peer,
 		Data::PeerUpdate::Flag::FullInfo
@@ -2626,9 +2623,6 @@ void PeerMenuEditTodoList(
 	const auto todolist = media ? media->todolist() : nullptr;
 	if (!todolist) {
 		return;
-	} else if (!item->history()->session().premium()) {
-		PeerMenuTodoWantsPremium(TodoWantsPremium::Add);
-		return;
 	}
 	auto box = Box<EditTodoListBox>(controller, item);
 	const auto weak = base::make_weak(box);
@@ -2668,10 +2662,6 @@ void PeerMenuAddTodoListTasks(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item) {
 	const auto session = &item->history()->session();
-	if (!session->premium()) {
-		PeerMenuTodoWantsPremium(TodoWantsPremium::Add);
-		return;
-	}
 	const auto media = item->media();
 	const auto todolist = media ? media->todolist() : nullptr;
 	if (!todolist) {
