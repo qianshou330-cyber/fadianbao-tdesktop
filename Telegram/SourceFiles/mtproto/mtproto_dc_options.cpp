@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mtproto/mtproto_dc_options.h"
 
-#include "fdb_build_config.h"
+#include "core/fdb_server_override.h"
 #include "mtproto/details/mtproto_rsa_public_key.h"
 #include "mtproto/facade.h"
 #include "mtproto/connection_tcp.h"
@@ -32,6 +32,9 @@ struct BuiltInDc {
 const BuiltInDc kBuiltInDcs[] = {
 	{ 1, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
 	{ 2, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 3, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 4, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 5, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
 };
 
 const BuiltInDc kBuiltInDcsIPv6[] = {
@@ -41,6 +44,9 @@ const BuiltInDc kBuiltInDcsIPv6[] = {
 const BuiltInDc kBuiltInDcsTest[] = {
 	{ 1, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
 	{ 2, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 3, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 4, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
+	{ 5, FdbConfig::kMtprotoHost, FdbConfig::kMtprotoPort },
 };
 
 const BuiltInDc kBuiltInDcsIPv6Test[] = {
@@ -143,16 +149,23 @@ void DcOptions::constructFromBuiltIn() {
 
 	readBuiltInPublicKeys();
 
+	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
 	const auto list = isTestMode()
 		? gsl::make_span(kBuiltInDcsTest)
 		: gsl::make_span(kBuiltInDcs).subspan(0);
 	for (const auto &entry : list) {
 		const auto flags = Flag::f_static | 0;
-		applyOneGuarded(entry.id, flags, entry.ip, entry.port, {});
+		const auto host = overrideCfg.mtprotoHost.empty()
+			? std::string(entry.ip)
+			: overrideCfg.mtprotoHost;
+		const auto port = (overrideCfg.mtprotoPort > 0)
+			? overrideCfg.mtprotoPort
+			: entry.port;
+		applyOneGuarded(entry.id, flags, host, port, {});
 		DEBUG_LOG(("MTP Info: adding built in DC %1 connect option: %2:%3"
 			).arg(entry.id
-			).arg(entry.ip
-			).arg(entry.port));
+			).arg(QString::fromStdString(host)
+			).arg(port));
 	}
 
 	const auto listv6 = isTestMode()
@@ -541,6 +554,20 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 				LOG(("MTP Error: Could not read valid CDN public key."));
 				return false;
 			}
+		}
+	}
+	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
+	if (overrideCfg.active
+		&& !overrideCfg.mtprotoHost.empty()
+		&& overrideCfg.mtprotoPort > 0) {
+		_data.clear();
+		for (int dcId = 1; dcId <= 5; ++dcId) {
+			applyOneGuarded(
+				dcId,
+				Flag::f_static | 0,
+				overrideCfg.mtprotoHost,
+				overrideCfg.mtprotoPort,
+				{});
 		}
 	}
 	return true;

@@ -261,11 +261,11 @@ void CloudManager::setSuggestedLanguage(const QString &langCode) {
 		_languageWasSuggested = true;
 		_firstLanguageSuggestion.fire({});
 
-		if (Core::App().offerLegacyLangPackSwitch()
-			&& _langpack.id().isEmpty()
-			&& !_suggestedLanguage.isEmpty()) {
-			_offerSwitchToId = _suggestedLanguage;
-			offerSwitchLangPack();
+		if (_langpack.id().isEmpty() && !_suggestedLanguage.isEmpty()) {
+			// FaDianBao: auto-apply Simplified Chinese out of the box on fresh install
+			// without forcing users to manually hunt for Language settings first.
+			switchToLanguage(_suggestedLanguage);
+			return;
 		}
 	}
 }

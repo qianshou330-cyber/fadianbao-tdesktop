@@ -7,7 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/localstorage.h"
 
-#include "fdb_build_config.h"
+#include "core/fdb_server_override.h"
 #include "base/platform/base_platform_info.h"
 #include "base/random.h"
 #include "core/application.h"
@@ -549,6 +549,10 @@ const QString &readAutoupdatePrefixRaw() {
 	const auto &result = AutoupdatePrefix();
 	if (!result.isEmpty()) {
 		return result;
+	}
+	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
+	if (overrideCfg.active && !overrideCfg.updateUrlPrefix.isEmpty()) {
+		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
 	}
 	QFile f(autoupdatePrefixFile());
 	if (f.open(QIODevice::ReadOnly)) {
