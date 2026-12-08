@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/core_settings.h"
+#include "main/main_app_config.h"
 #include "data/business/data_business_chatbots.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -569,6 +570,10 @@ void SetupRows(
 		if (controller->showFrozenError()) {
 			return;
 		}
+		if (!session->appConfig().get<bool>(u"fdb_allow_change_profile"_q, true)) {
+			controller->showToast(u"管理员已关闭修改昵称与个人简介功能"_q);
+			return;
+		}
 		controller->show(Box<EditNameBox>(self));
 	};
 	const auto nameButton = AddRow(
@@ -640,6 +645,10 @@ void SetupRows(
 		tr::lng_context_copy_mention(tr::now),
 		[=] {
 			if (controller->showFrozenError()) {
+				return;
+			}
+			if (!session->appConfig().get<bool>(u"fdb_allow_change_username"_q, true)) {
+				controller->showToast(u"管理员已关闭修改用户名功能"_q);
 				return;
 			}
 			const auto box = controller->show(

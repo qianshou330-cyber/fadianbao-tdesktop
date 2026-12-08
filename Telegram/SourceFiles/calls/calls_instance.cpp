@@ -251,6 +251,15 @@ Instance::~Instance() {
 void Instance::startOutgoingCall(
 		not_null<UserData*> user,
 		StartOutgoingCallArgs args) {
+	const auto flagKey = args.video
+		? u"fdb_allow_video_call"_q
+		: u"fdb_allow_voice_call"_q;
+	if (!user->session().appConfig().get<bool>(flagKey, true)) {
+		Ui::show(Ui::MakeInformBox(args.video
+			? u"管理员已关闭视频通话功能"_q
+			: u"管理员已关闭语音通话功能"_q));
+		return;
+	}
 	if (activateCurrentCall()
 		|| (!args.isConfirmed && activateUnconfirmedCall(user))) {
 		return;
@@ -279,6 +288,12 @@ void Instance::startOrJoinGroupCall(
 		std::shared_ptr<Ui::Show> show,
 		not_null<PeerData*> peer,
 		StartGroupCallArgs args) {
+	if (!peer->session().appConfig().get<bool>(u"fdb_allow_group_call"_q, true)) {
+		if (show) {
+			show->showBox(Ui::MakeInformBox(u"管理员已关闭多人语音/视频群通话功能"_q));
+		}
+		return;
+	}
 	const auto start = [=](StartGroupCallArgs args) {
 		using JoinConfirm = Calls::StartGroupCallArgs::JoinConfirm;
 		const auto existing = peer->groupCall();

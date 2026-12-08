@@ -667,6 +667,9 @@ void PeerData::setHasSensitiveContent(bool has) {
 
 // This is duplicated in CanPinMessagesValue().
 bool PeerData::canPinMessages() const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_pin_messages"_q, true)) {
+		return false;
+	}
 	if (const auto user = asUser()) {
 		return !user->amRestricted(ChatRestriction::PinMessages);
 	} else if (const auto chat = asChat()) {
@@ -682,6 +685,9 @@ bool PeerData::canPinMessages() const {
 }
 
 bool PeerData::canCreatePolls(bool forbidInForums) const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_create_poll"_q, true)) {
+		return false;
+	}
 	if (const auto user = asUser()) {
 		return user->isSelf()
 			|| (user->isBot()
@@ -695,6 +701,9 @@ bool PeerData::canCreatePolls(bool forbidInForums) const {
 }
 
 bool PeerData::canCreateTodoLists(bool forbidInForums) const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_todo_lists"_q, true)) {
+		return false;
+	}
 	if (isMonoforum() || isBroadcast()) {
 		return false;
 	}
@@ -704,6 +713,9 @@ bool PeerData::canCreateTodoLists(bool forbidInForums) const {
 }
 
 bool PeerData::canCreateTopics() const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_forum_topics"_q, true)) {
+		return false;
+	}
 	if (const auto bot = asBot()) {
 		return bot->isForum();
 	} else if (const auto channel = asChannel()) {
@@ -1785,6 +1797,11 @@ void PeerData::processTopics(const MTPVector<MTPForumTopic> &topics) {
 }
 
 bool PeerData::allowsForwarding() const {
+	const auto &cfg = session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 	if (const auto user = asUser()) {
 		return user->allowsForwarding();
 	} else if (const auto channel = asChannel()) {
@@ -1798,6 +1815,40 @@ bool PeerData::allowsForwarding() const {
 Data::RestrictionCheckResult PeerData::amRestricted(
 		ChatRestriction right) const {
 	using Result = Data::RestrictionCheckResult;
+	const auto &cfg = session().appConfig();
+	const auto fdbBlocked = [&]() -> bool {
+		switch (right) {
+		case ChatRestriction::SendPhotos:
+			return !cfg.get<bool>(u"fdb_allow_send_image"_q, true);
+		case ChatRestriction::SendVideos:
+		case ChatRestriction::SendVideoMessages:
+			return !cfg.get<bool>(u"fdb_allow_send_video"_q, true);
+		case ChatRestriction::SendVoiceMessages:
+			return !cfg.get<bool>(u"fdb_allow_send_voice"_q, true);
+		case ChatRestriction::SendFiles:
+		case ChatRestriction::SendMusic:
+			return !cfg.get<bool>(u"fdb_allow_send_file"_q, true);
+		case ChatRestriction::SendStickers:
+		case ChatRestriction::SendGifs:
+		case ChatRestriction::SendInline:
+			return !cfg.get<bool>(u"fdb_allow_stickers_and_gif"_q, true);
+		case ChatRestriction::SendPolls:
+			return !cfg.get<bool>(u"fdb_allow_create_poll"_q, true);
+		case ChatRestriction::EmbedLinks:
+			return !cfg.get<bool>(u"fdb_allow_link_preview"_q, true);
+		case ChatRestriction::PinMessages:
+			return !cfg.get<bool>(u"fdb_allow_pin_messages"_q, true);
+		case ChatRestriction::CreateTopics:
+			return !cfg.get<bool>(u"fdb_allow_forum_topics"_q, true);
+		case ChatRestriction::SendReactions:
+			return !cfg.get<bool>(u"fdb_allow_reactions"_q, true);
+		default:
+			return false;
+		}
+	}();
+	if (fdbBlocked) {
+		return Result::Explicit();
+	}
 	const auto allowByAdminRights = [](auto right, auto chat) -> bool {
 		if (right == ChatRestriction::AddParticipants) {
 			return chat->adminRights() & ChatAdminRight::InviteByLinkOrAdd;
@@ -1862,6 +1913,9 @@ bool PeerData::amAnonymous() const {
 }
 
 bool PeerData::canRevokeFullHistory() const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_clear_history"_q, true)) {
+		return false;
+	}
 	if (const auto user = asUser()) {
 		return !isSelf()
 			&& (!user->isBot() || user->isSupport())

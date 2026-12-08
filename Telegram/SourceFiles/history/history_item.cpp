@@ -3430,6 +3430,9 @@ void HistoryItem::setRealId(MsgId newId) {
 }
 
 bool HistoryItem::canPin() const {
+	if (!_history->session().appConfig().get<bool>(u"fdb_allow_pin_messages"_q, true)) {
+		return false;
+	}
 	if (!isRegular() || isService()) {
 		return false;
 	} else if (const auto m = media(); m && m->call()) {
@@ -3452,6 +3455,11 @@ bool HistoryItem::allowsReschedule() const {
 }
 
 bool HistoryItem::allowsForward() const {
+	const auto &cfg = _history->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 	return !isService()
 		&& (isRegular() || isEphemeral())
 		&& !forbidsForward()
@@ -3467,6 +3475,9 @@ bool HistoryItem::isTooOldForEdit(TimeId now) const {
 }
 
 bool HistoryItem::allowsEdit(TimeId now) const {
+	if (!_history->session().appConfig().get<bool>(u"fdb_allow_message_edit"_q, true)) {
+		return false;
+	}
 	const auto richPageSource = Get<HistoryMessageRichPageSource>();
 	const auto richPage = BestRichPage(richPageSource);
 	return !isService()
@@ -3481,6 +3492,9 @@ bool HistoryItem::allowsEdit(TimeId now) const {
 }
 
 bool HistoryItem::allowsEditMedia() const {
+	if (!_history->session().appConfig().get<bool>(u"fdb_allow_message_edit"_q, true)) {
+		return false;
+	}
 	return !awaitingVideoProcessing()
 		&& !richPage()
 		&& (!_media || _media->allowsEditMedia() || _media->webpage())
@@ -3526,10 +3540,20 @@ bool HistoryItem::canStopPoll() const {
 }
 
 bool HistoryItem::forbidsForward() const {
+	const auto &cfg = _history->session().appConfig();
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)
+		|| !cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)) {
+		return true;
+	}
 	return (_flags & MessageFlag::NoForwards);
 }
 
 bool HistoryItem::forbidsSaving() const {
+	const auto &cfg = _history->session().appConfig();
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)
+		|| !cfg.get<bool>(u"fdb_allow_media_download"_q, true)) {
+		return true;
+	}
 	if (forbidsForward()) {
 		return true;
 	} else if (_media && _media->ttlSeconds()) {
@@ -3541,12 +3565,20 @@ bool HistoryItem::forbidsSaving() const {
 }
 
 bool HistoryItem::allowsMediaDownloadControls() const {
+	const auto &cfg = _history->session().appConfig();
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)
+		|| !cfg.get<bool>(u"fdb_allow_media_download"_q, true)) {
+		return false;
+	}
 	return !forbidsSaving()
 		&& _history->peer->allowsForwarding()
 		&& (!_media || _media->allowsForward());
 }
 
 bool HistoryItem::canDelete() const {
+	if (!_history->session().appConfig().get<bool>(u"fdb_allow_message_recall"_q, true)) {
+		return false;
+	}
 	if (isSponsored()) {
 		return false;
 	} else if (isEphemeral()) {

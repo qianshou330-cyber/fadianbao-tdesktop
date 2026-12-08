@@ -3594,8 +3594,8 @@ void SessionController::showNewGroup() {
 }
 
 void SessionController::showNewChannel() {
-	if (!session().appConfig().get<bool>(u"fdb_allow_create_group"_q, true)) {
-		showToast(u"管理员已关闭创建频道/群组功能"_q);
+	if (!session().appConfig().get<bool>(u"fdb_allow_create_channel"_q, true)) {
+		showToast(u"管理员已关闭创建频道功能"_q);
 		return;
 	}
 	_window->show(Box<GroupInfoBox>(this, GroupInfoBox::Type::Channel));
