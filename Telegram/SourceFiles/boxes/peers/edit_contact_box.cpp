@@ -95,8 +95,8 @@ void SendRequest(
 		&& !user->session().appConfig().get<bool>(
 			u"fdb_allow_add_contact"_q,
 			true)) {
-		if (const auto strong = box.data()) {
-			strong->uiShow()->showToast(u"管理员已关闭添加联系人功能"_q);
+		if (box) {
+			box->showToast(u"管理员已关闭添加联系人功能"_q);
 		}
 		return;
 	}
