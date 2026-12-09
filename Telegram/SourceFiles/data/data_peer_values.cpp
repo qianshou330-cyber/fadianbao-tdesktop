@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_chat_participant_status.h"
 #include "data/data_forum_topic.h"
 #include "data/data_message_reactions.h"
 #include "data/data_session.h"
@@ -22,6 +23,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Data {
 namespace {
+
+[[nodiscard]] rpl::producer<bool> FdbAppConfigFlagValue(
+		not_null<PeerData*> peer,
+		Fn<bool(const Main::AppConfig&)> predicate) {
+	const auto session = &peer->session();
+	return rpl::single(rpl::empty)
+		| rpl::then(session->appConfig().refreshed())
+		| rpl::map([session, predicate = std::move(predicate)] {
+			return predicate(session->appConfig());
+		})
+		| rpl::distinct_until_changed();
+}
 
 constexpr auto kMinOnlineChangeTimeout = crl::time(1000);
 constexpr auto kMaxOnlineChangeTimeout = 86400 * crl::time(1000);
@@ -209,8 +222,9 @@ inline auto DefaultRestrictionValue(
 	return CanSendAnyOfValue(thread->peer(), rights, forbidInForums);
 }
 
-// Duplicated in CanSendAnyOf().
-[[nodiscard]] rpl::producer<bool> CanSendAnyOfValue(
+namespace {
+
+[[nodiscard]] rpl::producer<bool> CanSendAnyOfBaseValue(
 		not_null<PeerData*> peer,
 		ChatRestrictions rights,
 		bool forbidInForums) {
@@ -311,8 +325,8 @@ inline auto DefaultRestrictionValue(
 	Unexpected("Peer type in Data::CanSendAnyOfValue.");
 }
 
-// This is duplicated in PeerData::canPinMessages().
-rpl::producer<bool> CanPinMessagesValue(not_null<PeerData*> peer) {
+[[nodiscard]] rpl::producer<bool> CanPinMessagesBaseValue(
+		not_null<PeerData*> peer) {
 	using namespace rpl::mappers;
 	if (const auto user = peer->asUser()) {
 		return PeerFlagsValue(
@@ -372,7 +386,8 @@ rpl::producer<bool> CanPinMessagesValue(not_null<PeerData*> peer) {
 	Unexpected("Peer type in CanPinMessagesValue.");
 }
 
-rpl::producer<bool> AllowsForwardingValue(not_null<PeerData*> peer) {
+[[nodiscard]] rpl::producer<bool> AllowsForwardingBaseValue(
+		not_null<PeerData*> peer) {
 	if (const auto user = peer->asUser()) {
 		return rpl::combine(
 			PeerFlagValue(user, UserDataFlag::NoForwardsMyEnabled),
@@ -392,6 +407,43 @@ rpl::producer<bool> AllowsForwardingValue(not_null<PeerData*> peer) {
 		) | rpl::map(!rpl::mappers::_1);
 	}
 	return rpl::single(true);
+}
+
+} // namespace
+
+// Duplicated in CanSendAnyOf().
+[[nodiscard]] rpl::producer<bool> CanSendAnyOfValue(
+		not_null<PeerData*> peer,
+		ChatRestrictions rights,
+		bool forbidInForums) {
+	return rpl::combine(
+		CanSendAnyOfBaseValue(peer, rights, forbidInForums),
+		rpl::single(rpl::empty) | rpl::then(peer->session().appConfig().refreshed())
+	) | rpl::map([=](bool baseAllowed, rpl::empty_value) {
+		return baseAllowed && Data::CanSendAnyOf(peer, rights, forbidInForums);
+	}) | rpl::distinct_until_changed();
+}
+
+// This is duplicated in PeerData::canPinMessages().
+rpl::producer<bool> CanPinMessagesValue(not_null<PeerData*> peer) {
+	return rpl::combine(
+		CanPinMessagesBaseValue(peer),
+		FdbAppConfigFlagValue(peer, [](const Main::AppConfig &cfg) {
+			return cfg.get<bool>(u"fdb_allow_pin_messages"_q, true);
+		}),
+		rpl::mappers::_1 && rpl::mappers::_2
+	) | rpl::distinct_until_changed();
+}
+
+rpl::producer<bool> AllowsForwardingValue(not_null<PeerData*> peer) {
+	return rpl::combine(
+		AllowsForwardingBaseValue(peer),
+		FdbAppConfigFlagValue(peer, [](const Main::AppConfig &cfg) {
+			return cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+				&& !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
+		}),
+		rpl::mappers::_1 && rpl::mappers::_2
+	) | rpl::distinct_until_changed();
 }
 
 rpl::producer<bool> CanManageGroupCallValue(not_null<PeerData*> peer) {

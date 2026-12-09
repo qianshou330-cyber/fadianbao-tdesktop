@@ -16,12 +16,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
 #include "base/call_delayed.h"
+#include "boxes/about_box.h"
 #include "boxes/keys_legend.h"
 #include "boxes/language_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/username_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/fdb_server_override.h"
 #include "data/components/credits.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_chat_filters.h"
@@ -196,23 +198,38 @@ Cover::Cover(
 	setupChildGeometry();
 
 	_userpic->setVideoAllowed(true);
-	_userpic->switchChangePhotoOverlay(_user->isSelf(), [=](
-			Ui::UserpicButton::ChosenImage chosen) {
-		auto &image = chosen.image;
-		_userpic->showCustom(base::duplicate(image));
-		const auto isMarkup = (chosen.markup.documentId != 0);
-		_user->session().api().peerPhoto().upload(
-			_user,
-			{
-				.image = std::move(image),
-				.markupDocumentId = chosen.markup.documentId,
-				.markupColors = chosen.markup.colors,
-				.video = std::move(chosen.video),
-			});
-		if (!isMarkup) {
-			_userpic->showUploadProgress();
-		}
-	});
+	const auto updateAvatarOverlay = [=] {
+		const auto allowAvatar = _user->isSelf()
+			&& _user->session().appConfig().get<bool>(
+				u"fdb_allow_change_avatar"_q,
+				true);
+		_userpic->switchChangePhotoOverlay(allowAvatar, [=](
+				Ui::UserpicButton::ChosenImage chosen) {
+			if (!_user->session().appConfig().get<bool>(
+					u"fdb_allow_change_avatar"_q,
+					true)) {
+				_controller->showToast(u"管理员已关闭修改头像功能"_q);
+				return;
+			}
+			auto &image = chosen.image;
+			_userpic->showCustom(base::duplicate(image));
+			const auto isMarkup = (chosen.markup.documentId != 0);
+			_user->session().api().peerPhoto().upload(
+				_user,
+				{
+					.image = std::move(image),
+					.markupDocumentId = chosen.markup.documentId,
+					.markupColors = chosen.markup.colors,
+					.video = std::move(chosen.video),
+				});
+			if (!isMarkup) {
+				_userpic->showUploadProgress();
+			}
+		});
+	};
+	updateAvatarOverlay();
+	_user->session().appConfig().refreshed(
+	) | rpl::on_next(updateAvatarOverlay, lifetime());
 
 	_badge.setPremiumClickCallback([=] {
 		_emojiStatusPanel.show(
@@ -224,12 +241,9 @@ Cover::Cover(
 		refreshNameGeometry(width());
 	}, _name->lifetime());
 
+	// FaDianBao: omit official https://t.me/ QR code button in private deployments.
 	_qrButton.create(this, st::infoProfileLabeledButtonQr);
-	_qrButton->setAccessibleName(tr::lng_group_invite_context_qr(tr::now));
-	_qrButton->setClickedCallback([=, show = controller->uiShow()] {
-		Ui::DefaultShowFillPeerQrBoxCallback(show, _user);
-	});
-	_qrButton->show();
+	_qrButton->hide();
 	refreshNameGeometry(width());
 	refreshQrButtonGeometry(width());
 }
@@ -286,10 +300,15 @@ void Cover::initViewers() {
 		}
 		const auto username = _user->username();
 		if (username.isEmpty()) {
+			if (!_user->session().appConfig().get<bool>(
+					u"fdb_allow_change_username"_q,
+					true)) {
+				_controller->showToast(u"管理员已关闭修改用户名功能"_q);
+				return;
+			}
 			_controller->show(Box(UsernamesBox, _user));
 		} else {
-			QGuiApplication::clipboard()->setText(
-				_user->session().createInternalLinkFull(username));
+			QGuiApplication::clipboard()->setText(u"@"_q + username);
 			_controller->showToast({
 				.text = { tr::lng_username_copied(tr::now) },
 				.iconLottie = u"toast/voip_invite"_q,
@@ -484,6 +503,17 @@ void BuildSectionButtons(SectionBuilder &builder) {
 				u"fdb_admin_invite_code"_q,
 				QString()).trimmed().isEmpty();
 		}) | rpl::distinct_until_changed(),
+	});
+
+	builder.addButton({
+		.id = u"main/fdb-server-settings"_q,
+		.title = rpl::single(u"私有服务器设置"_q),
+		.icon = { &st::menuIconManage },
+		.label = rpl::single(FdbConfig::DisplayEndpoint()),
+		.onClick = [=] {
+			controller->show(Box(FdbServerSettingsBox));
+		},
+		.keywords = { u"server"_q, u"host"_q, u"node"_q, u"endpoint"_q },
 	});
 
 	builder.addButton({

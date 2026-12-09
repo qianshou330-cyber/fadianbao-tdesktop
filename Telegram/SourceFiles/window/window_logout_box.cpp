@@ -3,6 +3,7 @@
 #include "core/application.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -99,7 +100,10 @@ void ShowLogoutOptions(
 			}));
 		};
 		const auto &domain = session->domain();
-		if (domain.accounts().size() < domain.maxAccounts()) {
+		const auto allowMulti = session->appConfig().get<bool>(
+			u"fdb_allow_multi_account"_q,
+			true);
+		if (allowMulti && domain.accounts().size() < domain.maxAccounts()) {
 			addRow(
 				tr::lng_menu_add_account(),
 				tr::lng_logout_add_account_about(),

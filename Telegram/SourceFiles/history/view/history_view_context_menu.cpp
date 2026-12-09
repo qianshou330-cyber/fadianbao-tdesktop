@@ -1238,7 +1238,10 @@ void AddReportAction(
 		return;
 	} else if (!item
 		|| !item->suggestReport()
-		|| item->history()->peer->isRepliesChat()) {
+		|| item->history()->peer->isRepliesChat()
+		|| !item->history()->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
 		return;
 	}
 	const auto owner = &item->history()->owner();
@@ -1828,6 +1831,9 @@ void FillContextMenuItems(
 	}
 	if (request.overSelection
 		&& view
+		&& view->history()->session().appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true)
 		&& !Ui::SkipTranslate(list->getSelectedText().rich)) {
 		const auto owner = &view->history()->owner();
 		result->addAction(tr::lng_context_translate_selected(tr::now), [=] {
@@ -1931,6 +1937,9 @@ void FillContextMenuItems(
 					.append(item->originalText()))
 				: item->originalText();
 			if ((!item->translation() || !item->history()->translatedTo())
+				&& item->history()->session().appConfig().get<bool>(
+					u"fdb_allow_message_translate"_q,
+					true)
 				&& !translate.text.isEmpty()
 				&& !Ui::SkipTranslate(translate)) {
 				result->addAction(tr::lng_context_translate(tr::now), [=] {
@@ -2396,7 +2405,10 @@ void AddPollActions(
 		for (const auto &answer : poll->answers) {
 			text.append('\n').append(radio).append(answer.text);
 		}
-		if (!Ui::SkipTranslate(text)) {
+		if (item->history()->session().appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)
+			&& !Ui::SkipTranslate(text)) {
 			menu->addAction(tr::lng_context_translate(tr::now), [=] {
 				if (const auto item = poll->owner().message(itemId)) {
 					controller->show(Box(
@@ -3035,7 +3047,8 @@ void AddEphemeralMessageActions(
 	if (!anchored && !item->isEphemeral()) {
 		return;
 	}
-	if (!item->out()) {
+	if (!item->out()
+		&& session->appConfig().get<bool>(u"fdb_allow_user_reports"_q, true)) {
 		menu->addAction(tr::lng_context_report_msg(tr::now), [=] {
 			if (const auto item = owner->message(itemId)) {
 				ShowReportEphemeralBox(show, item);

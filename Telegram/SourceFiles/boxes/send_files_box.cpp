@@ -2224,10 +2224,18 @@ void SendFilesBox::setupSendWayControls() {
 		groupFilesFirst,
 		_st.files.checkbox,
 		_st.files.check);
+	const auto allowOriginalImage = _show->session().appConfig().get<bool>(
+		u"fdb_allow_send_original_image"_q,
+		true);
+	if (!allowOriginalImage && !_sendWay.current().sendImagesAsPhotos()) {
+		auto forcedWay = _sendWay.current();
+		forcedWay.setSendImagesAsPhotos(true);
+		_sendWay = forcedWay;
+	}
 	_sendImagesAsPhotos.create(
 		this,
 		tr::lng_send_as_documents(tr::now),
-		!_sendWay.current().sendImagesAsPhotos(),
+		allowOriginalImage && !_sendWay.current().sendImagesAsPhotos(),
 		_st.files.checkbox,
 		_st.files.check);
 
@@ -2255,6 +2263,16 @@ void SendFilesBox::setupSendWayControls() {
 
 	_sendImagesAsPhotos->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
+		if (checked
+			&& !_show->session().appConfig().get<bool>(
+				u"fdb_allow_send_original_image"_q,
+				true)) {
+			_show->showToast(u"管理员已关闭发送原图功能"_q);
+			Ui::PostponeCall(_sendImagesAsPhotos.data(), [=] {
+				_sendImagesAsPhotos->setChecked(false);
+			});
+			return;
+		}
 		auto sendWay = _sendWay.current();
 		if (sendWay.sendImagesAsPhotos() == !checked) {
 			return;
@@ -2315,9 +2333,12 @@ bool SendFilesBox::checkWith(
 
 void SendFilesBox::updateSendWayControls() {
 	const auto onlyOne = (_limits & SendFilesAllow::OnlyOne);
+	const auto allowOriginalImage = _show->session().appConfig().get<bool>(
+		u"fdb_allow_send_original_image"_q,
+		true);
 	_groupFiles->setVisible(_list.hasGroupOption(onlyOne));
 	_sendImagesAsPhotos->setVisible(
-		_list.hasSendImagesAsPhotosOption(onlyOne));
+		allowOriginalImage && _list.hasSendImagesAsPhotosOption(onlyOne));
 	_sendImagesAsPhotos->setText((_list.files.size() > 1)
 		? tr::lng_send_as_documents(tr::now)
 		: tr::lng_send_as_documents_one(tr::now));

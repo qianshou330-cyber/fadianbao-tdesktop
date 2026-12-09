@@ -1,7 +1,6 @@
 #define MyAppShortName "发电报"
 #define MyAppName "FaDianBao"
 #define MyAppPublisher "FaDianBao IM"
-#define MyAppURL "https://github.com/qianshou330-cyber/fadianbao-im"
 #define MyAppExeName "FaDianBao.exe"
 #define MyAppId "8F4E2D91-7B3A-4C62-9A1E-FDB400000001"
 #define CurrentYear GetDateTimeString('yyyy','','')
@@ -14,9 +13,6 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppCopyright={#MyAppPublisher} 2024-{#CurrentYear}
 AppPublisher={#MyAppPublisher}
-AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}
-AppUpdatesURL={#MyAppURL}
 DefaultDirName={userappdata}\{#MyAppName}
 DefaultGroupName={#MyAppShortName}
 AllowNoIcons=yes

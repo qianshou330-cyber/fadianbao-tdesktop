@@ -557,16 +557,20 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 		}
 	}
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
-	if (overrideCfg.active
-		&& !overrideCfg.mtprotoHost.empty()
-		&& overrideCfg.mtprotoPort > 0) {
+	const auto effectiveHost = overrideCfg.mtprotoHost.empty()
+		? std::string(FdbConfig::kMtprotoHost)
+		: overrideCfg.mtprotoHost;
+	const auto effectivePort = (overrideCfg.mtprotoPort > 0)
+		? overrideCfg.mtprotoPort
+		: FdbConfig::kMtprotoPort;
+	if (!effectiveHost.empty() && effectivePort > 0) {
 		_data.clear();
 		for (int dcId = 1; dcId <= 5; ++dcId) {
 			applyOneGuarded(
 				dcId,
 				Flag::f_static | 0,
-				overrideCfg.mtprotoHost,
-				overrideCfg.mtprotoPort,
+				effectiveHost,
+				effectivePort,
 				{});
 		}
 	}

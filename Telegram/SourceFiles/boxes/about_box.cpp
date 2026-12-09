@@ -9,14 +9,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/platform/base_platform_info.h"
 #include "core/application.h"
+#include "core/fdb_server_override.h"
 #include "core/file_utilities.h"
 #include "core/update_channel.h"
 #include "core/update_checker.h"
 #include "core/version.h"
 #include "lang/lang_keys.h"
+#include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
@@ -34,121 +38,151 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 
-namespace {
-
-rpl::producer<TextWithEntities> Text1() {
-	return tr::lng_about_text1(
-		lt_api_link,
-		tr::lng_about_text1_api(tr::url(u"https://core.telegram.org/api"_q)),
-		tr::marked);
-}
-
-rpl::producer<TextWithEntities> Text2() {
-	return tr::lng_about_text2(
-		lt_gpl_link,
-		rpl::single(tr::link(
-			"GNU GPL",
-			"https://github.com/telegramdesktop/tdesktop/blob/master/LICENSE")),
-		lt_github_link,
-		rpl::single(tr::link(
-			"GitHub",
-			"https://github.com/telegramdesktop/tdesktop")),
-		tr::marked);
-}
-
-rpl::producer<TextWithEntities> Text3() {
-	return tr::lng_about_text3(
-		lt_faq_link,
-		tr::lng_about_text3_faq(tr::url(telegramFaqLink())),
-		tr::marked);
-}
-
-} // namespace
-
 void AboutBox(not_null<Ui::GenericBox*> box) {
-	box->setTitle(u"Telegram Desktop"_q);
+	box->setTitle(rpl::single(u"关于发电报"_q));
 
 	auto layout = box->verticalLayout();
 
-	const auto version = layout->add(
-		object_ptr<Ui::LinkButton>(
+	const auto versionText = u"版本 %1"_q.arg(currentVersionText());
+	const auto endpointText = FdbConfig::DisplayEndpoint();
+
+	layout->add(
+		object_ptr<Ui::FlatLabel>(
 			box,
-			tr::lng_about_version(
-				tr::now,
-				lt_version,
-				currentVersionText()),
-			st::aboutVersionLink),
+			rpl::single(versionText),
+			st::aboutLabel),
 		QMargins(
 			st::boxRowPadding.left(),
-			-st::lineWidth * 3,
+			0,
 			st::boxRowPadding.right(),
 			st::boxRowPadding.bottom()));
-	version->setClickedCallback([=] {
-		if (cRealAlphaVersion()) {
-			auto url = u"https://tdesktop.com/"_q;
-			if (Platform::IsWindows32Bit()) {
-				url += u"win/%1.zip"_q;
-			} else if (Platform::IsWindows64Bit()) {
-				url += u"win64/%1.zip"_q;
-			} else if (Platform::IsWindowsARM64()) {
-				url += u"winarm/%1.zip"_q;
-			} else if (Platform::IsMac()) {
-				url += u"mac/%1.zip"_q;
-			} else if (Platform::IsLinux()) {
-				url += u"linux/%1.tar.xz"_q;
-			} else {
-				Unexpected("Platform value.");
-			}
-			url = url.arg(u"talpha%1_%2"_q
-				.arg(cRealAlphaVersion())
-				.arg(Core::countAlphaVersionSignature(cRealAlphaVersion())));
-
-			QGuiApplication::clipboard()->setText(url);
-
-			box->getDelegate()->show(
-				Ui::MakeInformBox(
-					"The link to the current private alpha "
-					"version of Telegram Desktop was copied "
-					"to the clipboard."));
-		} else {
-			File::OpenUrl(Core::App().changelogLink());
-		}
-	});
 
 	Ui::AddSkip(layout, st::aboutTopSkip);
 
-	const auto addText = [&](rpl::producer<TextWithEntities> text) {
-		const auto label = layout->add(
-			object_ptr<Ui::FlatLabel>(box, std::move(text), st::aboutLabel),
+	const auto addText = [&](const QString &text) {
+		layout->add(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				rpl::single(text),
+				st::aboutLabel),
 			st::boxRowPadding);
-		label->setLinksTrusted();
 		Ui::AddSkip(layout, st::aboutSkip);
 	};
 
-	addText(Text1());
-	addText(Text2());
-	addText(Text3());
+	addText(u"发电报（FaDianBao）是一款私有部署、全链路加密的高性能即时通讯客户端，支持 Windows、Android、iOS 与 Web 端实时消息同步。"_q);
+	addText(u"当前连接节点：%1"_q.arg(endpointText));
+	addText(u"媒体自动下载默认关闭「文件」格式，企业功能策略由管理后台实时下发控制。"_q);
 
+	box->addLeftButton(rpl::single(u"复制版本信息"_q), [=] {
+		QGuiApplication::clipboard()->setText(
+			u"发电报桌面端 %1 | 节点 %2"_q
+				.arg(currentVersionText())
+				.arg(endpointText));
+		box->uiShow()->showToast(u"已复制版本与节点信息"_q);
+	});
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 
 	box->setWidth(st::aboutWidth);
 }
 
-QString telegramFaqLink() {
-	const auto result = u"https://telegram.org/faq"_q;
-	const auto langpacked = [&](const char *language) {
-		return result + '/' + language;
-	};
-	const auto current = Lang::Id();
-	for (const auto language : { "de", "es", "it", "ko" }) {
-		if (current.startsWith(QLatin1String(language))) {
-			return langpacked(language);
+void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
+	box->setTitle(rpl::single(u"私有服务器设置"_q));
+	box->setWidth(st::boxWideWidth);
+
+	const auto layout = box->verticalLayout();
+	const auto &cfg = FdbConfig::LoadRuntimeOverride();
+	const auto currentHost = cfg.mtprotoHost.empty()
+		? QString::fromUtf8(FdbConfig::kMtprotoHost)
+		: QString::fromStdString(cfg.mtprotoHost);
+	const auto currentPort = (cfg.mtprotoPort > 0)
+		? cfg.mtprotoPort
+		: FdbConfig::kMtprotoPort;
+	const auto currentUpdate = cfg.updateUrlPrefix.isEmpty()
+		? QString::fromUtf8(FdbConfig::kUpdateUrlPrefix)
+		: cfg.updateUrlPrefix;
+
+	layout->add(
+		object_ptr<Ui::FlatLabel>(
+			box,
+			rpl::single(
+				u"修改私有服务器地址后会自动写入 fdb_server.json，保存后需重启发电报以生效。"_q),
+			st::boxLabel),
+		st::boxRowPadding);
+	Ui::AddSkip(layout);
+
+	const auto hostField = layout->add(
+		object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			rpl::single(u"服务器 IP 或域名"_q),
+			currentHost),
+		st::boxRowPadding);
+	Ui::AddSkip(layout);
+
+	const auto portField = layout->add(
+		object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			rpl::single(u"MTProto 端口（默认 18802）"_q),
+			QString::number(currentPort)),
+		st::boxRowPadding);
+	Ui::AddSkip(layout);
+
+	const auto updateField = layout->add(
+		object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			rpl::single(u"更新源前缀（选填，例如 http://IP:18800/downloads/tdesktop）"_q),
+			currentUpdate),
+		st::boxRowPadding);
+	Ui::AddSkip(layout);
+
+	const auto saveAndRestart = [=] {
+		const auto host = hostField->getLastText().trimmed();
+		auto okPort = false;
+		const auto port = portField->getLastText().trimmed().toInt(&okPort);
+		const auto updatePrefix = updateField->getLastText().trimmed();
+
+		if (host.isEmpty()) {
+			hostField->showError();
+			hostField->setFocus();
+			box->uiShow()->showToast(u"请输入服务器 IP 或域名"_q);
+			return;
 		}
-	}
-	if (current.startsWith(u"pt-br"_q)) {
-		return langpacked("br");
-	}
-	return result;
+		if (!okPort || port <= 0 || port > 65535) {
+			portField->showError();
+			portField->setFocus();
+			box->uiShow()->showToast(u"请输入 1 - 65535 之间的有效端口号"_q);
+			return;
+		}
+		if (!FdbConfig::SaveRuntimeOverride(host, port, updatePrefix)) {
+			box->uiShow()->showToast(u"保存配置文件失败，请检查目录写入权限"_q);
+			return;
+		}
+		if (!updatePrefix.isEmpty()) {
+			Local::writeAutoupdatePrefix(updatePrefix);
+		}
+		box->closeBox();
+		Core::Restart();
+	};
+
+	box->addLeftButton(rpl::single(u"恢复默认"_q), [=] {
+		FdbConfig::ResetRuntimeOverride();
+		Local::writeAutoupdatePrefix(
+			QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+		box->closeBox();
+		Core::Restart();
+	});
+	box->addButton(rpl::single(u"保存并重启"_q), saveAndRestart);
+	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+
+	box->setFocusCallback([=] {
+		hostField->setFocusFast();
+	});
+}
+
+QString telegramFaqLink() {
+	return Local::readAutoupdatePrefix();
 }
 
 namespace {

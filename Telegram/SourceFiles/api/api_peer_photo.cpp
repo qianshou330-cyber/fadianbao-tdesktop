@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "data/data_user_photos.h"
 #include "history/history.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/media_video_encode.h"
 #include "storage/file_upload.h"
@@ -334,6 +335,12 @@ void PeerPhoto::upload(
 		UploadType type,
 		Fn<void()> done) {
 	peer = peer->migrateToOrMe();
+	if (peer->isSelf()
+		&& !_session->appConfig().get<bool>(
+			u"fdb_allow_change_avatar"_q,
+			true)) {
+		return;
+	}
 	if (photo.video) {
 		uploadWithVideo(peer, std::move(photo), type, std::move(done));
 		return;

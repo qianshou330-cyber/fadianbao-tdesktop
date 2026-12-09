@@ -620,7 +620,7 @@ void SetupRows(
 		tr::lng_settings_username_label(),
 		std::move(empty)
 	) | rpl::map([](const QString &label, bool empty) {
-		return empty ? "t.me/username" : label;
+		return empty ? u"@username"_q : label;
 	});
 	auto usernameValue = rpl::combine(
 		std::move(username),
@@ -696,6 +696,16 @@ void SetupBio(
 		targets->bio = bio;
 	}
 
+	const auto updateBioEditable = [=] {
+		const auto allow = self->session().appConfig().get<bool>(
+			u"fdb_allow_change_profile"_q,
+			true);
+		bio->setEnabled(allow);
+	};
+	updateBioEditable();
+	self->session().appConfig().refreshed(
+	) | rpl::on_next(updateBioEditable, bio->lifetime());
+
 	const auto countdown = Ui::CreateChild<Ui::FlatLabel>(
 		container.get(),
 		QString(),
@@ -731,6 +741,11 @@ void SetupBio(
 			countLeft < 0 ? st::boxTextFgError->c : std::optional<QColor>());
 	};
 	const auto save = [=] {
+		if (!self->session().appConfig().get<bool>(
+				u"fdb_allow_change_profile"_q,
+				true)) {
+			return;
+		}
 		self->session().api().saveSelfBio(
 			TextUtilities::PrepareForSending(bio->getLastText()));
 	};
@@ -999,6 +1014,11 @@ void AccountsList::setup() {
 		}
 		rebuild();
 	}, _outer->lifetime());
+
+	_controller->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		rebuild();
+	}, _outer->lifetime());
 }
 
 
@@ -1019,6 +1039,12 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AccountsList::setupAdd() {
 
 	using Environment = MTP::Environment;
 	const auto add = [=](Environment environment, bool newWindow = false) {
+		if (!_controller->session().appConfig().get<bool>(
+				u"fdb_allow_multi_account"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭多账号切换功能"_q);
+			return;
+		}
 		auto &domain = _controller->session().domain();
 		domain.removeRedundantAccounts();
 
@@ -1162,8 +1188,11 @@ void AccountsList::rebuild() {
 		premiumLimit,
 		std::max(1, count - premiumLimit));
 
+	const auto allowMulti = _controller->session().appConfig().get<bool>(
+		u"fdb_allow_multi_account"_q,
+		true);
 	_addAccount->toggle(
-		(count < ::Main::Domain::kPremiumMaxAccounts),
+		allowMulti && (count < ::Main::Domain::kPremiumMaxAccounts),
 		anim::type::instant);
 
 	_reorder->start();

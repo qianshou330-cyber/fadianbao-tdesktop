@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/attach/attach_prepare.h"
@@ -230,11 +231,117 @@ bool CanSendAnyOf(
 		&& (!topic || !topic->closed() || topic->canToggleClosed());
 }
 
+[[nodiscard]] ChatRestrictions FdbBlockedRestrictions(
+		const Main::AppConfig &cfg) {
+	using Flag = ChatRestriction;
+	auto mask = ChatRestrictions();
+	if (!cfg.get<bool>(u"fdb_allow_send_image"_q, true)) {
+		mask |= Flag::SendPhotos;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_send_video"_q, true)) {
+		mask |= Flag::SendVideos | Flag::SendVideoMessages;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_send_voice"_q, true)) {
+		mask |= Flag::SendVoiceMessages;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_send_file"_q, true)) {
+		mask |= Flag::SendFiles | Flag::SendMusic;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_stickers_and_gif"_q, true)) {
+		mask |= Flag::SendStickers | Flag::SendGifs | Flag::SendInline;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_create_poll"_q, true)) {
+		mask |= Flag::SendPolls;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_link_preview"_q, true)) {
+		mask |= Flag::EmbedLinks;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_pin_messages"_q, true)) {
+		mask |= Flag::PinMessages;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_forum_topics"_q, true)) {
+		mask |= Flag::CreateTopics;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_reactions"_q, true)) {
+		mask |= Flag::SendReactions;
+	}
+	return mask;
+}
+
+[[nodiscard]] SendError FdbRestrictionError(
+		const Main::AppConfig &cfg,
+		ChatRestriction right) {
+	using Flag = ChatRestriction;
+	switch (right) {
+	case Flag::SendPhotos:
+		if (!cfg.get<bool>(u"fdb_allow_send_image"_q, true)) {
+			return u"管理员已关闭发送图片功能"_q;
+		}
+		break;
+	case Flag::SendVideos:
+	case Flag::SendVideoMessages:
+		if (!cfg.get<bool>(u"fdb_allow_send_video"_q, true)) {
+			return u"管理员已关闭发送视频功能"_q;
+		}
+		break;
+	case Flag::SendVoiceMessages:
+		if (!cfg.get<bool>(u"fdb_allow_send_voice"_q, true)) {
+			return u"管理员已关闭发送语音功能"_q;
+		}
+		break;
+	case Flag::SendFiles:
+	case Flag::SendMusic:
+		if (!cfg.get<bool>(u"fdb_allow_send_file"_q, true)) {
+			return u"管理员已关闭发送文件功能"_q;
+		}
+		break;
+	case Flag::SendStickers:
+	case Flag::SendGifs:
+	case Flag::SendInline:
+		if (!cfg.get<bool>(u"fdb_allow_stickers_and_gif"_q, true)) {
+			return u"管理员已关闭贴纸与动图功能"_q;
+		}
+		break;
+	case Flag::SendPolls:
+		if (!cfg.get<bool>(u"fdb_allow_create_poll"_q, true)) {
+			return u"管理员已关闭创建投票功能"_q;
+		}
+		break;
+	case Flag::EmbedLinks:
+		if (!cfg.get<bool>(u"fdb_allow_link_preview"_q, true)) {
+			return u"管理员已关闭链接预览功能"_q;
+		}
+		break;
+	case Flag::PinMessages:
+		if (!cfg.get<bool>(u"fdb_allow_pin_messages"_q, true)) {
+			return u"管理员已关闭置顶消息功能"_q;
+		}
+		break;
+	case Flag::CreateTopics:
+		if (!cfg.get<bool>(u"fdb_allow_forum_topics"_q, true)) {
+			return u"管理员已关闭创建话题功能"_q;
+		}
+		break;
+	case Flag::SendReactions:
+		if (!cfg.get<bool>(u"fdb_allow_reactions"_q, true)) {
+			return u"管理员已关闭消息表情回应功能"_q;
+		}
+		break;
+	default:
+		break;
+	}
+	return {};
+}
+
 // Duplicated in CanSendAnyOfValue().
 bool CanSendAnyOf(
 		not_null<const PeerData*> peer,
 		ChatRestrictions rights,
 		bool forbidInForums) {
+	rights &= ~FdbBlockedRestrictions(peer->session().appConfig());
+	if (!rights) {
+		return false;
+	}
 	if (peer->session().frozen()
 		&& !peer->isFreezeAppealChat()) {
 		return false;
@@ -307,6 +414,11 @@ SendError RestrictionError(
 		if (user->isInaccessible()) {
 			return tr::lng_deleted(tr::now);
 		}
+	}
+	if (const auto fdbError = FdbRestrictionError(
+			peer->session().appConfig(),
+			restriction)) {
+		return fdbError;
 	}
 	if (const auto restricted = peer->amRestricted(restriction)) {
 		if (const auto user = peer->asUser()) {
@@ -500,6 +612,14 @@ SendError FileRestrictionError(
 	using Restriction = ChatRestriction;
 	if (file.sendAsVoice) {
 		return RestrictionError(peer, Restriction::SendVoiceMessages);
+	}
+	if (file.type == Type::Photo
+		&& compress == false
+		&& !file.isSticker()
+		&& !peer->session().appConfig().get<bool>(
+			u"fdb_allow_send_original_image"_q,
+			true)) {
+		return u"管理员已关闭发送原图功能"_q;
 	}
 	const auto stickers = RestrictionError(peer, Restriction::SendStickers);
 	const auto gifs = RestrictionError(peer, Restriction::SendGifs);

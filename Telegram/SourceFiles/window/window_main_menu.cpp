@@ -391,8 +391,12 @@ MainMenu::MainMenu(
 
 	_telegram->setMarkedText(tr::link(
 		u"发电报桌面端 · FaDianBao"_q,
-		u"https://github.com/qianshou330-cyber/fadianbao-im"_q));
-	_telegram->setLinksTrusted();
+		1));
+	_telegram->setLink(
+		1,
+		std::make_shared<LambdaClickHandler>([=] {
+			controller->show(Box(AboutBox));
+		}));
 	// The canary version is too long for the "Version {version}" form.
 	_version->setMarkedText(
 		tr::link(
@@ -409,7 +413,9 @@ MainMenu::MainMenu(
 		.append(tr::link(tr::lng_menu_about(tr::now), 2))); // Link 2.
 	_version->setLink(
 		1,
-		std::make_shared<UrlClickHandler>(Core::App().changelogLink()));
+		std::make_shared<LambdaClickHandler>([=] {
+			controller->show(Box(AboutBox));
+		}));
 	_version->setLink(
 		2,
 		std::make_shared<LambdaClickHandler>([=] {
@@ -741,12 +747,27 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			::Calls::ShowCallsBox(controller);
 		});
-		addAction(
-			tr::lng_saved_messages(),
-			{ &st::menuIconSavedMessages }
-		)->setClickedCallback([=] {
+		const auto session = &controller->session();
+		const auto savedWrap = _menu->add(
+			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+				_menu,
+				CreateButtonWithIcon(
+					_menu,
+					tr::lng_saved_messages(),
+					st::mainMenuButton,
+					{ &st::menuIconSavedMessages })));
+		savedWrap->entity()->setClickedCallback([=] {
 			controller->showPeerHistory(controller->session().user());
 		});
+		savedWrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				session->appConfig().refreshed()
+			) | rpl::map([=] {
+				return session->appConfig().get<bool>(
+					u"fdb_allow_saved_messages"_q,
+					true);
+			}) | rpl::distinct_until_changed());
+		savedWrap->finishAnimating();
 		// FaDianBao: commercial purification — Telegram Wallet & News are omitted.
 	} else {
 		addAction(

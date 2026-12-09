@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 
 void AboutBox(not_null<Ui::GenericBox*> box);
+void FdbServerSettingsBox(not_null<Ui::GenericBox*> box);
 void ArchiveHintBox(
 	not_null<Ui::GenericBox*> box,
 	bool unarchiveOnNewMessage,

@@ -7,7 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
 
+#include "boxes/about_box.h"
+#include "boxes/abstract_box.h"
 #include "core/application.h"
+#include "core/fdb_server_override.h"
 #include "intro/intro_signup.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -77,11 +80,30 @@ void PhoneWidget::setupSignupLink() {
 	) | rpl::on_next([=](QSize size, int linkWidth) {
 		toSignup->moveToLeft(
 			(size.width() - linkWidth) / 2,
-			contentTop() + st::introNextTop + st::introNextButton.height + 18);
+			contentTop() + st::introNextTop + st::introNextButton.height + 16);
 	}, toSignup->lifetime());
 
 	toSignup->setClickedCallback([=] {
 		goNext<SignupWidget>();
+	});
+
+	const auto serverSettings = Ui::CreateChild<Ui::LinkButton>(
+		this,
+		u"私有服务器设置（%1）"_q.arg(FdbConfig::DisplayEndpoint()));
+	_serverSettings = serverSettings;
+	serverSettings->show();
+
+	rpl::combine(
+		sizeValue(),
+		serverSettings->widthValue()
+	) | rpl::on_next([=](QSize size, int linkWidth) {
+		serverSettings->moveToLeft(
+			(size.width() - linkWidth) / 2,
+			contentTop() + st::introNextTop + st::introNextButton.height + 44);
+	}, serverSettings->lifetime());
+
+	serverSettings->setClickedCallback([=] {
+		Ui::show(Box(FdbServerSettingsBox));
 	});
 }
 

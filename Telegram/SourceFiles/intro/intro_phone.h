@@ -51,6 +51,7 @@ private:
 	object_ptr<Ui::InputField> _username;
 	object_ptr<Ui::PasswordInput> _password;
 	QPointer<Ui::LinkButton> _toSignup;
+	QPointer<Ui::LinkButton> _serverSettings;
 
 	mtpRequestId _sentRequest = 0;
 

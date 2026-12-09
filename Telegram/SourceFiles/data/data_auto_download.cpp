@@ -21,7 +21,8 @@ constexpr auto kDefaultMaxSize = 8 * int64(1024 * 1024);
 constexpr auto kDefaultAutoPlaySize = 50 * int64(1024 * 1024);
 constexpr auto kVersion1 = char(1);
 constexpr auto kVersion2 = char(2);
-constexpr auto kVersion = char(3);
+constexpr auto kVersion3 = char(3);
+constexpr auto kVersion = char(4);
 
 template <typename Enum>
 auto enums_view(int from, int till) {
@@ -95,12 +96,13 @@ void SetDefaultsForSource(Full &data, Source source) {
 		Type::AutoPlayVideoMessage,
 		kDefaultAutoPlaySize);
 	data.setBytesLimit(source, Type::AutoPlayGIF, kDefaultAutoPlaySize);
-	const auto channelsFileLimit = (source == Source::Channel)
+	// FaDianBao: disable automatic file download by default across private chats, groups, and channels.
+	data.setBytesLimit(source, Type::File, 0);
+	data.setBytesLimit(source, Type::AutoPlayVideo, kDefaultAutoPlaySize);
+	const auto channelsMusicLimit = (source == Source::Channel)
 		? 0
 		: kDefaultMaxSize;
-	data.setBytesLimit(source, Type::File, channelsFileLimit);
-	data.setBytesLimit(source, Type::AutoPlayVideo, kDefaultAutoPlaySize);
-	data.setBytesLimit(source, Type::Music, channelsFileLimit);
+	data.setBytesLimit(source, Type::Music, channelsMusicLimit);
 }
 
 void SetDisabledForSource(Full &data, Source source) {
@@ -286,6 +288,7 @@ bool Full::setFromSerialized(const QByteArray &serialized) {
 	if (stream.status() != QDataStream::Ok) {
 		return false;
 	} else if (version != kVersion
+		&& version != kVersion3
 		&& version != kVersion2
 		&& version != kVersion1) {
 		return false;
@@ -309,7 +312,7 @@ bool Full::setFromSerialized(const QByteArray &serialized) {
 			}
 		}
 	}
-	if (version >= kVersion && !stream.atEnd()) {
+	if (version >= kVersion3 && !stream.atEnd()) {
 		auto count = qint32();
 		stream >> count;
 		if (stream.status() != QDataStream::Ok || count < 0) {
@@ -332,6 +335,12 @@ bool Full::setFromSerialized(const QByteArray &serialized) {
 					DeserializePeerId(serializedPeerId),
 					value);
 			}
+		}
+	}
+	if (version <= kVersion3) {
+		// FaDianBao v4.0.3 migration: default-disable Files auto-download across all chat types.
+		for (const auto source : enums_view<Source>(kSourcesCount)) {
+			temp.setBytesLimit(source, Type::File, 0);
 		}
 	}
 	_data = temp._data;

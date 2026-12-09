@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "lottie/lottie_animation.h"
 #include "lottie/lottie_frame_generator.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "media/clip/media_clip_reader.h"
@@ -316,6 +317,13 @@ void DocumentMedia::automaticLoad(
 		return;
 	}
 	const auto toCache = _owner->saveToCache();
+	if (!toCache) {
+		const auto &cfg = _owner->session().appConfig();
+		if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+			return;
+		}
+	}
 	if (!toCache && _owner->forbidsFileSave()) {
 		return;
 	} else if (!toCache && !Core::App().canSaveFileWithoutAskingForPath()) {
