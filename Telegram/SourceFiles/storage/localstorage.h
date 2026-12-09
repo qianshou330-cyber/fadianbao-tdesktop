@@ -56,6 +56,7 @@ void writeSettings();
 void rewriteSettingsIfNeeded();
 
 void writeAutoupdatePrefix(const QString &prefix);
+void clearAutoupdatePrefix();
 QString readAutoupdatePrefix();
 
 void writeUpdateManifest(

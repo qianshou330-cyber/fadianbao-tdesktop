@@ -75,6 +75,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/bot_attach_web_view.h"
 #include "iv/iv_instance.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_mute.h"
 #include "settings/settings_common.h"
@@ -3148,10 +3149,17 @@ void ActionsFiller::addReportAction() {
 	const auto report = [=] {
 		ShowReportMessageBox(controller->uiShow(), peer, {}, {});
 	};
+	auto shown = rpl::single(rpl::empty)
+		| rpl::then(peer->session().appConfig().refreshed())
+		| rpl::map([=] {
+			return peer->session().appConfig().get<bool>(
+				u"fdb_allow_user_reports"_q,
+				true);
+		}) | rpl::distinct_until_changed();
 	AddActionButton(
 		_wrap,
 		tr::lng_profile_report(),
-		rpl::single(true),
+		std::move(shown),
 		report,
 		&st::infoIconReport,
 		st::infoBlockButton);

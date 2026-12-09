@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h" // CreditsEntryBoxStyleOverrides
 #include "ui/boxes/about_cocoon_box.h"
@@ -284,6 +285,12 @@ void TranslateBar::setup(not_null<History*> history) {
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
+		if (!history->session().appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)) {
+			translateTo(LanguageId());
+			return;
+		}
 		translateTo(history->translatedTo() ? LanguageId() : _to.current());
 	});
 
@@ -362,14 +369,22 @@ void TranslateBar::setup(not_null<History*> history) {
 				| Data::HistoryUpdate::Flag::TranslateFrom)),
 		history->session().changes().peerFlagsValue(
 			history->peer,
-			Data::PeerUpdate::Flag::TranslationDisabled)
+			Data::PeerUpdate::Flag::TranslationDisabled),
+		rpl::single(rpl::empty)
+			| rpl::then(history->session().appConfig().refreshed())
 	) | rpl::map([=](
 			LanguageId to,
 			const auto&,
-			const auto&) {
+			const auto&,
+			rpl::empty_value) {
+		if (!history->session().appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)) {
+			return rpl::single(QString()) | rpl::type_erased;
+		}
 		using Flag = PeerData::TranslationFlag;
 		const auto automatic = history->peer->autoTranslation();
-		return (history->peer->translationFlag() != Flag::Enabled)
+		return ((history->peer->translationFlag() != Flag::Enabled)
 			? rpl::single(QString())
 			: history->translatedTo()
 			? (automatic
@@ -380,7 +395,7 @@ void TranslateBar::setup(not_null<History*> history) {
 				: tr::lng_translate_show_original())
 			: history->translateOfferedFrom()
 			? Ui::TranslateBarTo(to)
-			: rpl::single(QString());
+			: rpl::single(QString())) | rpl::type_erased;
 	}) | rpl::flatten_latest(
 	) | rpl::distinct_until_changed(
 	) | rpl::on_next([=](QString phrase) {

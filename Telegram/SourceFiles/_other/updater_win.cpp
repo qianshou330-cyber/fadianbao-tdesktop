@@ -348,7 +348,8 @@ bool update() {
 					writeLog(L"Error: bad update, has Updater.exe! '" + tofname + L"' equal '" + updaterName + L"'");
 					delFolder();
 					return false;
-				} else if (equal(tofname, updateTo + L"Telegram.exe") && exeName != L"Telegram.exe") {
+				} else if ((equal(tofname, updateTo + L"FaDianBao.exe") && !equal(exeName, L"FaDianBao.exe"))
+					|| (equal(tofname, updateTo + L"Telegram.exe") && !equal(exeName, L"Telegram.exe"))) {
 					wstring fullBinaryPath = updateTo + exeName;
 					writeLog(L"Target binary found: '" + tofname + L"', changing to '" + fullBinaryPath + L"'");
 					tofname = fullBinaryPath;
@@ -758,7 +759,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE prevInstance, LPWSTR cmdPara
 						processCreated);
 					if (error != ERROR_SUCCESS) {
 						writeLog(FormatUpdateError(
-							L"Could not finish closing Telegram; continuing with copy retries.",
+							L"Could not finish closing FaDianBao; continuing with copy retries.",
 							error));
 					}
 				}

@@ -285,9 +285,25 @@ void SetupPhoto(
 		targets->uploadPhoto = upload;
 	}
 
+	const auto updateUploadVisible = [=] {
+		const auto allowed = self->session().appConfig().get<bool>(
+			u"fdb_allow_change_avatar"_q,
+			true);
+		upload->setVisible(allowed);
+	};
+	updateUploadVisible();
+	self->session().appConfig().refreshed(
+	) | rpl::on_next(updateUploadVisible, upload->lifetime());
+
 	upload->setVideoAllowed(true);
 	upload->chosenImages(
 	) | rpl::on_next([=](Ui::UserpicButton::ChosenImage &&chosen) {
+		if (!self->session().appConfig().get<bool>(
+				u"fdb_allow_change_avatar"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭修改头像功能"_q);
+			return;
+		}
 		auto &image = chosen.image;
 		UpdatePhotoLocally(self, image);
 		photo->showCustom(base::duplicate(image));
@@ -588,8 +604,8 @@ void SetupRows(
 	}
 
 	const auto showChangePhone = [=] {
-		controller->show(
-			Ui::MakeInformBox(tr::lng_change_phone_error()));
+		controller->show(Ui::MakeInformBox(
+			u"发电报使用账号与密码登录，暂不支持自助修改绑定手机号。"_q));
 		controller->window().activate();
 	};
 	const auto phoneButton = AddRow(
@@ -1224,7 +1240,7 @@ void BuildInformationSection(SectionBuilder &builder) {
 		return SearchEntry{
 			.id = u"edit/username"_q,
 			.title = tr::lng_settings_username_label(tr::now),
-			.keywords = { u"username"_q, u"link"_q, u"t.me"_q },
+			.keywords = { u"username"_q, u"link"_q, u"fdb"_q },
 		};
 	});
 	builder.add(nullptr, [] {

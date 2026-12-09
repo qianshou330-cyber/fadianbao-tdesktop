@@ -1822,11 +1822,9 @@ void Updater::start(bool forceWait) {
 				&_httpImplementation,
 				std::make_unique<HttpChecker>(_testing));
 		}
-		startImplementation(
-			&_mtpImplementation,
-			std::make_unique<MtpChecker>(
-				LookupCanaryPrivateSession(_session),
-				_testing));
+		// FaDianBao (C-P2-2): disable Telegram's MtpChecker (tdhbcfeed2 RPC);
+		// updates are delivered exclusively via our Ed25519-signed HTTP feed.
+		startImplementation(&_mtpImplementation, nullptr);
 
 		_checking.fire({});
 	} else {

@@ -40,6 +40,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_drag_area.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "data/data_chat_participant_status.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h" // controller->content() -> QWidget*
@@ -298,9 +300,21 @@ void EditCaptionBox::StartMediaReplace(
 		return;
 	}
 	const auto show = [=](Ui::PreparedList &&list) mutable {
+		const auto current = session->data().message(itemId);
+		if (!current) {
+			return;
+		}
+		if (Data::ShowSendError(
+				controller->uiShow(),
+				current->history()->peer,
+				list,
+				std::nullopt,
+				true)) {
+			return;
+		}
 		controller->show(Box<EditCaptionBox>(
 			controller,
-			item,
+			current,
 			std::move(text),
 			suggest,
 			spoilered,
@@ -350,6 +364,13 @@ void EditCaptionBox::StartMediaReplace(
 	};
 	if (list.error != Ui::PreparedList::Error::None) {
 		showError(tr::lng_send_media_invalid_files);
+	} else if (Data::ShowSendError(
+			controller->uiShow(),
+			item->history()->peer,
+			list,
+			std::nullopt,
+			true)) {
+		return;
 	} else if (checkResult(list)) {
 		controller->show(Box<EditCaptionBox>(
 			controller,
@@ -732,23 +753,38 @@ void EditCaptionBox::setupControls() {
 		st::editMediaLabelMargins)
 	)->toggleOn(std::move(hintLabelToggleOn), anim::type::instant);
 
-	_controls->add(object_ptr<Ui::SlideWrap<Ui::Checkbox>>(
+	const auto asFileWrap = _controls->add(object_ptr<Ui::SlideWrap<Ui::Checkbox>>(
 		this,
 		object_ptr<Ui::Checkbox>(
 			this,
 			tr::lng_send_as_documents_one(tr::now),
 			_asFile,
 			st::defaultBoxCheckbox),
-		st::editMediaCheckboxMargins)
-	)->toggleOn(
+		st::editMediaCheckboxMargins));
+	asFileWrap->toggleOn(
 		_previewRebuilds.events_starting_with({}) | rpl::map([=] {
-			return (_isPhoto || _isVideo)
+			const auto allowOriginal = _controller->session().appConfig().get<bool>(
+				u"fdb_allow_send_original_image"_q,
+				true);
+			return ((_isPhoto && allowOriginal) || _isVideo)
 				&& CanToggleCompressed(_albumType)
 				&& !_preparedList.files.empty();
 		}),
-		anim::type::instant
-	)->entity()->checkedChanges(
-	) | rpl::on_next([&](bool checked) {
+		anim::type::instant);
+	const auto asFileCheck = asFileWrap->entity();
+	asFileCheck->checkedChanges(
+	) | rpl::on_next([=](bool checked) {
+		if (checked
+			&& _isPhoto
+			&& !_controller->session().appConfig().get<bool>(
+				u"fdb_allow_send_original_image"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭发送原图功能"_q);
+			Ui::PostponeCall(asFileCheck, [=] {
+				asFileCheck->setChecked(false);
+			});
+			return;
+		}
 		applyChanges();
 		_asFile = checked;
 		rebuildPreview();
@@ -1136,9 +1172,25 @@ bool EditCaptionBox::setPreparedList(Ui::PreparedList &&list) {
 			video->modifications.gif = false;
 		}
 	}
+	if (Data::ShowSendError(
+			_controller->uiShow(),
+			_historyItem->history()->peer,
+			list,
+			std::nullopt,
+			true)) {
+		return false;
+	}
 	if (invalidForAlbum) {
 		showToast(tr::lng_edit_media_album_error(tr::now));
 		return false;
+	}
+	const auto allowOriginal = _controller->session().appConfig().get<bool>(
+		u"fdb_allow_send_original_image"_q,
+		true);
+	if (!allowOriginal
+		&& (file->type == Ui::PreparedFile::Type::Photo)
+		&& CanToggleCompressed(_albumType)) {
+		_asFile = false;
 	}
 	const auto wasSpoiler = hasSpoiler();
 	_preparedList = std::move(list);
@@ -1331,6 +1383,28 @@ void EditCaptionBox::save() {
 			update();
 			return;
 		}
+		const auto allowOriginal = _controller->session().appConfig().get<bool>(
+			u"fdb_allow_send_original_image"_q,
+			true);
+		auto compressed = CanToggleCompressed(_albumType)
+			? (!_asFile)
+			: AlbumTypeCompressed(_albumType);
+		if (!allowOriginal && _isPhoto && !compressed) {
+			if (CanToggleCompressed(_albumType)) {
+				compressed = true;
+			} else {
+				_controller->showToast(u"管理员已关闭发送原图功能"_q);
+				return;
+			}
+		}
+		if (Data::ShowSendError(
+				_controller->uiShow(),
+				item->history()->peer,
+				_preparedList,
+				compressed,
+				true)) {
+			return;
+		}
 		auto action = Api::SendAction(item->history(), options);
 		action.replaceMediaOf = item->fullId().msg;
 
@@ -1340,9 +1414,6 @@ void EditCaptionBox::save() {
 			applyChanges();
 		}
 
-		const auto compressed = CanToggleCompressed(_albumType)
-			? (!_asFile)
-			: AlbumTypeCompressed(_albumType);
 		saveSendWaySettings();
 		_controller->session().api().editMedia(
 			std::move(_preparedList),

@@ -480,7 +480,8 @@ bool UiIntegration::handleUrlClick(
 		}
 		File::OpenEmailLink(url);
 		return true;
-	} else if (local.startsWith(u"tg://"_q, Qt::CaseInsensitive)) {
+	} else if (local.startsWith(u"tg://"_q, Qt::CaseInsensitive)
+		|| local.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
 		const auto opened = HistoryView::VisitLinkOpenedCallback(
 			context,
 			Kind::InApp);

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.0)'
+        description: 'Release semver (e.g. 4.0.4)'
         required: false
-        default: '4.0.0'
+        default: '4.0.4'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -65,7 +65,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.0"
+              VER="4.0.4"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -256,6 +256,31 @@ jobs:
           $unins = Start-Process -FilePath "$installDir\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($unins.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($unins.ExitCode)" }
           Write-Host "Windows E2E installer & launch smoke test PASSED!"
+
+      - name: Real Windows UI Screenshot Capture (PrintWindow + UIA)
+        shell: powershell
+        continue-on-error: false
+        env:
+          FDB_CI_TEST_USER: ${{ secrets.FDB_CI_TEST_USER }}
+          FDB_CI_TEST_PASS: ${{ secrets.FDB_CI_TEST_PASS }}
+          FDB_CI_ADMIN_USER: ${{ secrets.FDB_CI_ADMIN_USER }}
+          FDB_CI_ADMIN_PASS: ${{ secrets.FDB_CI_ADMIN_PASS }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exePath = "$env:TBUILD\portable_pkg\FaDianBao.exe"
+          $outDir = "$env:RUNNER_TEMP\ci_screenshots"
+          $workRoot = "$env:RUNNER_TEMP\ci_shot_workdir"
+          $script = "$env:TBUILD\fdb\Telegram\build\ci_capture_screenshots.ps1"
+          & $script -ExePath $exePath -OutDir $outDir -WorkRoot $workRoot
+
+      - name: Upload Windows UI Screenshots Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-v${{ env.RELEASE_VERSION }}-screenshots
+          path: ${{ runner.temp }}\ci_screenshots
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Publish GitHub Release
         shell: bash

@@ -103,17 +103,6 @@ object_ptr<Ui::RpWidget> CreateIntroSettings(
 		Ui::AddSkip(result);
 	}
 
-	Ui::AddDivider(result);
-	Ui::AddSkip(result);
-
-	AddButtonWithIcon(
-		result,
-		tr::lng_settings_faq(),
-		st::settingsButtonNoIcon
-	)->addClickHandler([] {
-		OpenFaq(nullptr);
-	});
-
 	return result;
 }
 

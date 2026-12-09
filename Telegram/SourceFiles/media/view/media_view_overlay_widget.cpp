@@ -63,6 +63,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "layout/layout_document_generic_preview.h"
 #include "main/main_account.h"
 #include "main/main_domain.h" // Domain::activeSessionValue.
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "media/audio/media_audio.h"
@@ -1488,6 +1489,22 @@ QSize OverlayWidget::flipSizeByRotation(QSize size) const {
 }
 
 bool OverlayWidget::hasCopyMediaRestriction(bool skipPremiumCheck) const {
+	const auto session = _session
+		? _session
+		: _history
+		? &_history->session()
+		: _photo
+		? &_photo->session()
+		: _document
+		? &_document->session()
+		: nullptr;
+	if (session) {
+		const auto &cfg = session->appConfig();
+		if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+			return true;
+		}
+	}
 	if (const auto story = _stories ? _stories->story() : nullptr) {
 		if (story->call()) {
 			return true;
@@ -1512,6 +1529,8 @@ bool OverlayWidget::showCopyMediaRestriction(bool skipPRemiumCheck) {
 			: _history->peer->isUser()
 			? tr::lng_error_nocopy_user(tr::now)
 			: tr::lng_error_nocopy_group(tr::now));
+	} else {
+		uiShow()->showToast(u"管理员已关闭媒体下载与保存功能"_q);
 	}
 	return true;
 }
@@ -2673,7 +2692,11 @@ void OverlayWidget::fillContextMenuActions(
 			? &st::mediaMenuIconStealth
 			: &st::mediaMenuIconStealthLocked));
 	}
-	if (story && story->canReport()) {
+	if (story
+		&& story->canReport()
+		&& (!_session || _session->appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true))) {
 		addAction(tr::lng_profile_report(tr::now), [=] {
 			_stories->reportRequested();
 		}, &st::mediaMenuIconReport);

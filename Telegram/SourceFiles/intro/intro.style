@@ -117,6 +117,29 @@ introName: introCountry;
 introPassword: introCountry;
 introPasswordTop: 74px;
 introPasswordHintTop: 151px;
+introSignupField: InputField(defaultInputField) {
+	textMargins: margins(2px, 19px, 2px, 3px);
+	placeholderMargins: margins(2px, 0px, 2px, 0px);
+	placeholderShift: -16px;
+	placeholderScale: 0.78;
+	placeholderFont: font(13px);
+	style: TextStyle(defaultTextStyle) {
+		font: font(14px);
+	}
+	heightMin: 46px;
+	heightMax: 46px;
+}
+introSignupSmsButton: RoundButton(defaultLightButton) {
+	textBg: lightButtonBgOver;
+	textBgOver: lightButtonBgOver;
+	width: 90px;
+	height: 32px;
+	radius: 6px;
+	textTop: 7px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(12px semibold);
+	}
+}
 
 introCodeDigitFont: font(20px);
 introCodeDigitHeight: 50px;

@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_phone_menu.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
@@ -445,9 +446,16 @@ rpl::producer<bool> CanAddContactValue(not_null<UserData*> user) {
 	if (user->isBot() || user->isSelf() || user->isInaccessible()) {
 		return rpl::single(false);
 	}
-	return IsContactValue(
-		user
-	) | rpl::map(!_1);
+	return rpl::combine(
+		IsContactValue(user),
+		rpl::single(rpl::empty)
+			| rpl::then(user->session().appConfig().refreshed())
+	) | rpl::map([=](bool isContact, rpl::empty_value) {
+		return !isContact
+			&& user->session().appConfig().get<bool>(
+				u"fdb_allow_add_contact"_q,
+				true);
+	}) | rpl::distinct_until_changed();
 }
 
 rpl::producer<Data::Birthday> BirthdayValue(not_null<UserData*> user) {

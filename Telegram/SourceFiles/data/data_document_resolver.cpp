@@ -303,6 +303,12 @@ void ResolveDocument(
 			showDocument();
 			return;
 		}
+		if (document->forbidsFileSave()) {
+			if (controller) {
+				controller->showToast(u"管理员已关闭媒体下载与保存功能"_q);
+			}
+			return;
+		}
 		const auto path = document->filepath(true);
 		if (!path.isEmpty()) {
 			auto context = QVariant();

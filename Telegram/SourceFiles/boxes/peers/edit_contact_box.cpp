@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_common.h"
 #include "lottie/lottie_frame_generator.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -90,6 +91,15 @@ void SendRequest(
 		const QString &phone,
 		const TextWithEntities &note) {
 	const auto wasContact = user->isContact();
+	if (!wasContact
+		&& !user->session().appConfig().get<bool>(
+			u"fdb_allow_add_contact"_q,
+			true)) {
+		if (const auto strong = box.data()) {
+			strong->uiShow()->showToast(u"管理员已关闭添加联系人功能"_q);
+		}
+		return;
+	}
 	using Flag = MTPcontacts_AddContact::Flag;
 	user->session().api().request(MTPcontacts_AddContact(
 		MTP_flags(Flag::f_note

@@ -9,10 +9,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "base/binary_guard.h"
+#include "boxes/about_box.h"
+#include "boxes/abstract_box.h"
 #include "boxes/add_contact_box.h"
+#include "boxes/auto_download_box.h"
 #include "boxes/gift_credits_box.h"
 #include "boxes/language_box.h"
 #include "boxes/stickers_box.h"
+#include "data/data_auto_download.h"
 #include "chat_helpers/emoji_sets_manager.h"
 #include "boxes/edit_privacy_box.h"
 #include "boxes/peers/edit_peer_color_box.h"
@@ -2141,6 +2145,40 @@ void RegisterSettingsHandlers(Router &router) {
 	router.add(u"settings"_q, {
 		.path = u"appearance/shortcuts"_q,
 		.action = SettingsSection{ ::Settings::ShortcutsId() },
+	});
+
+	router.add(u"settings"_q, {
+		.path = u"data/auto-download"_q,
+		.action = CodeBlock{ [](const Context &ctx) {
+			if (!ctx.controller) {
+				return Result::NeedsAuth;
+			}
+			ctx.controller->show(Box<AutoDownloadBox>(
+				&ctx.controller->session(),
+				Data::AutoDownload::Source::User));
+			return Result::Handled;
+		}},
+	});
+
+	router.add(u"settings"_q, {
+		.path = u"updates"_q,
+		.action = SettingsControl{
+			::Settings::AdvancedId(),
+			u"advanced/check_update"_q,
+		},
+	});
+
+	router.add(u"settings"_q, {
+		.path = u"server"_q,
+		.action = CodeBlock{ [](const Context &ctx) {
+			if (ctx.controller) {
+				ctx.controller->show(Box(FdbServerSettingsBox));
+			} else {
+				Ui::show(Box(FdbServerSettingsBox));
+			}
+			return Result::Handled;
+		}},
+		.requiresAuth = false,
 	});
 }
 

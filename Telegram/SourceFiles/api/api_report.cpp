@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/boxes/report_box_graphics.h"
 #include "ui/layers/show.h"
@@ -74,6 +75,12 @@ void SendPhotoReport(
 		Ui::ReportReason reason,
 		const QString &comment,
 		not_null<PhotoData*> photo) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
+		show->showToast(u"管理员已关闭举报功能"_q);
+		return;
+	}
 	peer->session().api().request(MTPaccount_ReportProfilePhoto(
 		peer->input(),
 		photo->mtpInput(),
@@ -101,6 +108,13 @@ auto CreateReportMessagesOrStoriesCallback(
 	return [=](
 			Data::ReportInput reportInput,
 			Fn<void(ReportResult)> done) {
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_user_reports"_q,
+				true)) {
+			show->showToast(u"管理员已关闭举报功能"_q);
+			done({ .error = u"REPORTS_DISABLED"_q });
+			return;
+		}
 		auto apiIds = QVector<MTPint>();
 		apiIds.reserve(reportInput.ids.size() + reportInput.stories.size());
 		for (const auto &id : reportInput.ids) {
@@ -158,6 +172,13 @@ auto CreateReportEphemeralMessageCallback(
 	return [=](
 			Data::ReportInput reportInput,
 			Fn<void(ReportResult)> done) {
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_user_reports"_q,
+				true)) {
+			show->showToast(u"管理员已关闭举报功能"_q);
+			done({ .error = u"REPORTS_DISABLED"_q });
+			return;
+		}
 		const auto received = [=](
 				const MTPReportResult &result,
 				mtpRequestId requestId) {

@@ -110,15 +110,9 @@ void Changelogs::addLocalLogs() {
 		addBetaLogs();
 	}
 	if (!_addedSomeLocal) {
-		const auto text = tr::lng_new_version_wrap(
-			tr::now,
-			lt_version,
-			QString::fromLatin1(AppVersionStr),
-			lt_changes,
-			tr::lng_new_version_minor(tr::now),
-			lt_link,
-			Core::App().changelogLink());
-		addLocalLog(text.trimmed());
+		const auto text = u"发电报已更新至版本 %1。\n\n本次更新包含多项功能完善、稳定性优化与安全修复。"_q
+			.arg(QString::fromLatin1(AppVersionStr));
+		addLocalLog(text);
 	}
 }
 

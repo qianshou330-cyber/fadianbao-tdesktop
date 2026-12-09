@@ -1537,6 +1537,11 @@ void Call::toggleCameraSharing(bool enabled) {
 		_videoCaptureDeviceId = QString();
 		return;
 	}
+	if (!_user->session().appConfig().get<bool>(
+			u"fdb_allow_video_call"_q,
+			true)) {
+		return;
+	}
 	const auto generation = _screenToggleGeneration;
 	_delegate->callRequestPermissionsOrFail(crl::guard(this, [=] {
 		if (generation != _screenToggleGeneration) {
@@ -1571,6 +1576,10 @@ void Call::toggleScreenSharing(
 		_videoCaptureIsScreencast = false;
 		_screenWithAudio = false;
 		stopScreenAudio();
+		return;
+	} else if (!_user->session().appConfig().get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true)) {
 		return;
 	} else if (screenSharingDeviceId() == *uniqueId
 		&& _screenWithAudio == withAudio) {

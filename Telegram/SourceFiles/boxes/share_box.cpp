@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/stories/media_stories_post.h"
 #include "menu/menu_check_item.h"
@@ -2094,6 +2095,12 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		if (!state->requests.empty()) {
 			return; // Share clicked already.
 		}
+		const auto &cfg = history->session().appConfig();
+		if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+			show->showToast(u"管理员已关闭转发消息功能"_q);
+			return;
+		}
 		state->failed = false;
 
 		const auto items = history->owner().idsToItems(msgIds);
@@ -2359,6 +2366,12 @@ void FastShareMessage(
 	const auto history = item->history();
 	const auto owner = &history->owner();
 	const auto session = &history->session();
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		show->showToast(u"管理员已关闭转发消息功能"_q);
+		return;
+	}
 	const auto msgIds = owner->itemOrItsGroup(item);
 	const auto isGame = item->getMessageBot()
 		&& item->media()
@@ -2460,6 +2473,16 @@ void FastShareMessage(
 void FastShareMessageToSelf(
 		std::shared_ptr<Main::SessionShow> show,
 		not_null<HistoryItem*> item) {
+	const auto &cfg = show->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		show->showToast(u"管理员已关闭转发消息功能"_q);
+		return;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_saved_messages"_q, true)) {
+		show->showToast(u"管理员已关闭收藏夹功能"_q);
+		return;
+	}
 	const auto self = show->session().user();
 	auto &owner = self->owner();
 	const auto items = owner.idsToItems(owner.itemOrItsGroup(item));

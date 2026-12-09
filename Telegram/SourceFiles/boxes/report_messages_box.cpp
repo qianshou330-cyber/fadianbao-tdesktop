@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/boxes/report_box_graphics.h"
 #include "ui/layers/generic_box.h"
@@ -220,6 +221,12 @@ void ShowReportMessageBox(
 		const std::vector<StoryId> &stories,
 		const style::ReportBox *stOverride,
 		Fn<Window::SessionController*()> resolveController) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
+		show->showToast(u"管理员已关闭举报功能"_q);
+		return;
+	}
 	ShowReportFlowBox(
 		show,
 		peer,
@@ -233,6 +240,12 @@ void ShowReportEphemeralBox(
 		std::shared_ptr<Ui::Show> show,
 		not_null<HistoryItem*> item) {
 	const auto peer = item->history()->peer;
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
+		show->showToast(u"管理员已关闭举报功能"_q);
+		return;
+	}
 	const auto ephemeralId = peer->session().ephemeralMessages().lookupId(
 		item);
 	if (!ephemeralId) {

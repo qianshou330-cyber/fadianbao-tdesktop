@@ -527,11 +527,15 @@ void rewriteSettingsIfNeeded() {
 	}
 }
 
-const QString &AutoupdatePrefix(const QString &replaceWith = {}) {
+const QString &AutoupdatePrefix(
+		const QString &replaceWith = {},
+		bool clear = false) {
 	Expects(!Core::UpdaterDisabled());
 
 	static auto value = QString();
-	if (!replaceWith.isEmpty()) {
+	if (clear) {
+		value.clear();
+	} else if (!replaceWith.isEmpty()) {
 		value = replaceWith;
 	}
 	return value;
@@ -551,17 +555,39 @@ const QString &readAutoupdatePrefixRaw() {
 		return result;
 	}
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
-	if (overrideCfg.active && !overrideCfg.updateUrlPrefix.isEmpty()) {
+	if (overrideCfg.active
+		&& overrideCfg.hasUpdateUrlPrefix
+		&& !overrideCfg.updateUrlPrefix.isEmpty()) {
+		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
+	}
+	const auto builtInHost = FdbConfig::NormalizeHost(
+		QString::fromUtf8(FdbConfig::kMtprotoHost));
+	const auto activeHost = QString::fromStdString(overrideCfg.mtprotoHost);
+	const auto hostOverridden = overrideCfg.active
+		&& !activeHost.isEmpty()
+		&& (activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0);
+	if (hostOverridden && !overrideCfg.updateUrlPrefix.isEmpty()) {
 		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
 	}
 	QFile f(autoupdatePrefixFile());
 	if (f.open(QIODevice::ReadOnly)) {
-		const auto value = QString::fromUtf8(f.readAll());
+		const auto value = QString::fromUtf8(f.readAll()).trimmed();
 		if (!value.isEmpty()) {
 			return AutoupdatePrefix(value);
 		}
 	}
 	return AutoupdatePrefix(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+}
+
+void clearAutoupdatePrefix() {
+	if (Core::UpdaterDisabled()) {
+		return;
+	}
+	AutoupdatePrefix({}, true);
+	const auto path = autoupdatePrefixFile();
+	if (QFile::exists(path)) {
+		QFile::remove(path);
+	}
 }
 
 void writeAutoupdatePrefix(const QString &prefix) {

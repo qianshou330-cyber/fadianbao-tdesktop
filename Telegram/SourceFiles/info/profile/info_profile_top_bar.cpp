@@ -68,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_animation.h"
 #include "lottie/lottie_multi_player.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "media/stories/media_stories_post.h"
@@ -1752,7 +1753,10 @@ Fn<void()> TopBar::setupUserpicButton(
 					&st::menuIconPhoto);
 			}
 
-			if (canReport()) {
+			if (canReport()
+				&& _peer->session().appConfig().get<bool>(
+					u"fdb_allow_user_reports"_q,
+					true)) {
 				(*menu)->addAction(
 					tr::lng_profile_report(tr::now),
 					[=] {

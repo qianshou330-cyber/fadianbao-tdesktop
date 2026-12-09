@@ -2061,6 +2061,9 @@ QString TryConvertUrlToLocal(QString url) {
 	if (url.size() > 8192) {
 		url = url.mid(0, 8192);
 	}
+	if (url.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
+		return u"tg://"_q + url.mid(u"fdb://"_q.size());
+	}
 	if (url.startsWith(u"tc://"_q, Qt::CaseInsensitive)) {
 		const auto query = url.indexOf('?');
 		return u"tg://sendgrams?startapp="_q
@@ -2291,7 +2294,10 @@ struct InternalLinkCheckResult {
 };
 
 [[nodiscard]] InternalLinkCheckResult InternalLinkCheck(const QString &url) {
-	const auto urlTrimmed = url.trimmed();
+	auto urlTrimmed = url.trimmed();
+	if (urlTrimmed.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
+		urlTrimmed = u"tg://"_q + urlTrimmed.mid(u"fdb://"_q.size());
+	}
 	if (!urlTrimmed.startsWith(u"tg://"_q, Qt::CaseInsensitive)) {
 		return {};
 	}

@@ -1530,6 +1530,13 @@ void SessionNavigation::showSublist(
 		not_null<Data::SavedSublist*> sublist,
 		MsgId itemId,
 		const SectionShow &params) {
+	if (!sublist->parentChat()
+		&& !session().appConfig().get<bool>(
+			u"fdb_allow_saved_messages"_q,
+			true)) {
+		showToast(u"管理员已关闭收藏夹功能"_q);
+		return;
+	}
 	using namespace HistoryView;
 	auto memento = std::make_shared<ChatMemento>(
 		ChatViewId{
@@ -3393,6 +3400,13 @@ void SessionController::showPeerHistory(
 		PeerId peerId,
 		const SectionShow &params,
 		MsgId msgId) {
+	if (peerId == session().userPeerId()
+		&& !session().appConfig().get<bool>(
+			u"fdb_allow_saved_messages"_q,
+			true)) {
+		showToast(u"管理员已关闭收藏夹功能"_q);
+		return;
+	}
 	if (const auto peer = session().data().peerLoaded(peerId)) {
 		if (const auto channel = peer->asChannel()) {
 			if (channel->isCommunity()) {

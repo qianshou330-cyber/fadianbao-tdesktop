@@ -7,15 +7,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "export/export_manager.h"
 
+#include "core/application.h"
 #include "export/export_controller.h"
 #include "export/view/export_view_panel_controller.h"
 #include "data/data_peer.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_account.h"
 #include "ui/layers/box_content.h"
+#include "window/window_controller.h"
 #include "base/unixtime.h"
 
 namespace Export {
+namespace {
+
+[[nodiscard]] bool IsExportBlockedByPolicy(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		if (const auto window = Core::App().activeWindow()) {
+			window->showToast(u"管理员已关闭媒体下载与聊天数据导出功能"_q);
+		}
+		return true;
+	}
+	return false;
+}
+
+} // namespace
 
 Manager::Manager() = default;
 
@@ -29,6 +47,9 @@ void Manager::startTopic(
 		not_null<PeerData*> peer,
 		MsgId topicRootId,
 		const QString &topicTitle) {
+	if (IsExportBlockedByPolicy(&peer->session())) {
+		return;
+	}
 	if (_panel) {
 		_panel->activatePanel();
 		return;
@@ -45,6 +66,9 @@ void Manager::startTopic(
 void Manager::start(
 		not_null<Main::Session*> session,
 		const MTPInputPeer &singlePeer) {
+	if (IsExportBlockedByPolicy(session)) {
+		return;
+	}
 	if (_panel) {
 		_panel->activatePanel();
 		return;

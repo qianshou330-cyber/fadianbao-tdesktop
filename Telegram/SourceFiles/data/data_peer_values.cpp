@@ -194,7 +194,7 @@ inline auto DefaultRestrictionValue(
 			| Flag::Forbidden
 			| Flag::Creator;
 		if (const auto channel = topic->channel()) {
-			return rpl::combine(
+			auto baseAllowed = rpl::combine(
 				PeerFlagsValue(channel, mask),
 				RestrictionsValue(channel, rights),
 				DefaultRestrictionsValue(channel, rights),
@@ -217,6 +217,14 @@ inline auto DefaultRestrictionValue(
 							|| (!sendRestriction && !defaultSendRestriction))
 						&& (!topic->closed() || topic->canToggleClosed());
 				});
+			return rpl::combine(
+				std::move(baseAllowed),
+				rpl::single(rpl::empty)
+					| rpl::then(topic->session().appConfig().refreshed())
+			) | rpl::map([=](bool allowed, rpl::empty_value) {
+				return allowed
+					&& Data::CanSendAnyOf(topic, rights, forbidInForums);
+			}) | rpl::distinct_until_changed();
 		}
 	}
 	return CanSendAnyOfValue(thread->peer(), rights, forbidInForums);
@@ -439,8 +447,7 @@ rpl::producer<bool> AllowsForwardingValue(not_null<PeerData*> peer) {
 	return rpl::combine(
 		AllowsForwardingBaseValue(peer),
 		FdbAppConfigFlagValue(peer, [](const Main::AppConfig &cfg) {
-			return cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
-				&& !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
+			return !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
 		}),
 		rpl::mappers::_1 && rpl::mappers::_2
 	) | rpl::distinct_until_changed();

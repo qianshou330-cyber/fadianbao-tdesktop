@@ -82,11 +82,18 @@ void DocumentSaveClickHandler::Save(
 	}
 
 	const auto toCache = (mode == Mode::ToCacheOrFile && data->saveToCache());
-	if (data->forbidsFileSave() && !(toCache && data->isVideoMessage())) {
+	if (toCache) {
+		if (data->forbidsFileSave()
+			&& !data->isVideoMessage()
+			&& !data->sticker()
+			&& !data->isAnimation()
+			&& !data->isVoiceMessage()) {
+			return;
+		}
+		data->save(origin, QString());
 		return;
 	}
-	if (toCache) {
-		data->save(origin, QString());
+	if (data->forbidsFileSave()) {
 		return;
 	}
 	InvokeQueued(qApp, crl::guard(&data->session(), [=] {
@@ -167,7 +174,7 @@ void DocumentCancelClickHandler::onClickImpl() const {
 void DocumentOpenWithClickHandler::Open(
 		Data::FileOrigin origin,
 		not_null<DocumentData*> data) {
-	if (data->isNull()) {
+	if (data->isNull() || data->forbidsFileSave()) {
 		return;
 	}
 

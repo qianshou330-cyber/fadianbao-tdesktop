@@ -3541,8 +3541,7 @@ bool HistoryItem::canStopPoll() const {
 
 bool HistoryItem::forbidsForward() const {
 	const auto &cfg = _history->session().appConfig();
-	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)
-		|| !cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)) {
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
 		return true;
 	}
 	return (_flags & MessageFlag::NoForwards);
@@ -3862,6 +3861,11 @@ void HistoryItem::translationDone(
 }
 
 bool HistoryItem::canReact() const {
+	if (!_history->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true)) {
+		return false;
+	}
 	if (!isRegular()) {
 		return false;
 	} else if (isService()) {

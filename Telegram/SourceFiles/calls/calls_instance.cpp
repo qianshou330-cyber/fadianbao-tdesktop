@@ -328,6 +328,16 @@ void Instance::startOrJoinGroupCall(
 void Instance::startOrJoinConferenceCall(StartConferenceInfo args) {
 	Expects(args.call || args.show);
 
+	const auto session = args.show
+		? &args.show->session()
+		: &args.call->session();
+	if (!session->appConfig().get<bool>(u"fdb_allow_group_call"_q, true)) {
+		if (args.show) {
+			args.show->showToast(u"管理员已关闭群通话与多人会议功能"_q);
+		}
+		return;
+	}
+
 	const auto migrationInfo = (args.migrating
 		&& args.call
 		&& _currentCallPanel)
@@ -337,9 +347,6 @@ void Instance::startOrJoinConferenceCall(StartConferenceInfo args) {
 		destroyCurrentCall();
 	}
 
-	const auto session = args.show
-		? &args.show->session()
-		: &args.call->session();
 	auto call = std::make_unique<GroupCall>(_delegate.get(), args);
 	const auto raw = call.get();
 

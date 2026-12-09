@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/history_item_reply_markup.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl.h"
 #include "ui/boxes/confirm_box.h"
@@ -422,6 +423,10 @@ void AddContactBox::submit() {
 
 void AddContactBox::save() {
 	if (_addRequest) {
+		return;
+	}
+	if (!_session->appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
+		uiShow()->showToast(u"管理员已关闭添加联系人功能"_q);
 		return;
 	}
 

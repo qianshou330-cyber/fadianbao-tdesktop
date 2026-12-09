@@ -262,11 +262,10 @@ void CloudManager::setSuggestedLanguage(const QString &langCode) {
 		_firstLanguageSuggestion.fire({});
 
 		if (_langpack.id().isEmpty() && !_suggestedLanguage.isEmpty()) {
-			// FaDianBao: auto-apply Simplified Chinese out of the box on fresh install
-			// without forcing an unexpected restart if a session is already active.
-			if (canApplyWithoutRestart(_suggestedLanguage)) {
-				switchToLanguage(_suggestedLanguage);
-			}
+			// FaDianBao (C-P0-5): auto-apply suggested Simplified Chinese
+			// smoothly on fresh install, even if user logged in quickly before
+			// the suggestion arrived, without forcing an unexpected restart.
+			requestLanguageAndSwitch(_suggestedLanguage, false, true);
 			return;
 		}
 	}
@@ -418,11 +417,14 @@ void CloudManager::switchWithWarning(const QString &id) {
 
 void CloudManager::requestLanguageAndSwitch(
 		const QString &id,
-		bool warning) {
+		bool warning,
+		bool autoSuggested) {
 	Expects(!id.isEmpty());
 
 	if (LanguageIdOrDefault(_langpack.id()) == id) {
-		Ui::show(Ui::MakeInformBox(tr::lng_language_already()));
+		if (!autoSuggested) {
+			Ui::show(Ui::MakeInformBox(tr::lng_language_already()));
+		}
 		return;
 	} else if (id == u"#custom"_q) {
 		performSwitchToCustom();
@@ -431,6 +433,7 @@ void CloudManager::requestLanguageAndSwitch(
 
 	_switchingToLanguageId = id;
 	_switchingToLanguageWarning = warning;
+	_switchingToLanguageAuto = autoSuggested;
 	sendSwitchingToLanguageRequest();
 }
 
@@ -445,9 +448,11 @@ void CloudManager::sendSwitchingToLanguageRequest() {
 		MTP_string(_switchingToLanguageId)
 	)).done([=](const MTPLangPackLanguage &result) {
 		_switchingToLanguageRequest = 0;
+		const auto wasAutoSuggested = base::take(_switchingToLanguageAuto);
+		_switchingToLanguageId = QString();
 		const auto language = Lang::ParseLanguage(result);
 		const auto finalize = [=] {
-			if (canApplyWithoutRestart(language.id)) {
+			if (canApplyWithoutRestart(language.id) || wasAutoSuggested) {
 				performSwitchAndAddToRecent(language);
 			} else {
 				performSwitchAndRestart(language);
@@ -466,7 +471,9 @@ void CloudManager::sendSwitchingToLanguageRequest() {
 		});
 	}).fail([=](const MTP::Error &error) {
 		_switchingToLanguageRequest = 0;
-		if (error.type() == "LANG_CODE_NOT_SUPPORTED") {
+		const auto wasAutoSuggested = base::take(_switchingToLanguageAuto);
+		_switchingToLanguageId = QString();
+		if (!wasAutoSuggested && error.type() == "LANG_CODE_NOT_SUPPORTED") {
 			Ui::show(Ui::MakeInformBox(tr::lng_language_not_found()));
 		}
 	}).send();

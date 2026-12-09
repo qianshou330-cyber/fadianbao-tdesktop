@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
@@ -898,13 +899,21 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 						& PeerBarSetting::RequestChatIsBroadcast),
 				};
 			} else if (settings.value & PeerBarSetting::Spam) {
-				return { Type::Spam };
+				return user->session().appConfig().get<bool>(
+						u"fdb_allow_user_reports"_q,
+						true)
+					? State{ Type::Spam }
+					: State{ Type::None };
 			} else if (settings.value & PeerBarSetting::AutoArchived) {
 				return { Type::UnarchiveOrBlock };
 			} else if (settings.value & PeerBarSetting::BlockContact) {
 				return { Type::AddOrBlock };
 			} else if (settings.value & PeerBarSetting::AddContact) {
-				return { Type::Add };
+				return user->session().appConfig().get<bool>(
+						u"fdb_allow_add_contact"_q,
+						true)
+					? State{ Type::Add }
+					: State{ Type::None };
 			} else if (user->botManagerId()) {
 				if (const auto info = user->botInfo.get()) {
 					if (info->canEditInformation) {
@@ -930,10 +939,17 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 	return peer->barSettingsValue(
 	) | rpl::map([=](SettingsChange settings) {
 		using Type = State::Type;
+		const auto allowReports = peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true);
 		return (settings.value & PeerBarSetting::AutoArchived)
-			? State{ Type::UnarchiveOrReport }
+			? (allowReports
+				? State{ Type::UnarchiveOrReport }
+				: State{ Type::None })
 			: (settings.value & PeerBarSetting::ReportSpam)
-			? State{ Type::ReportSpam }
+			? (allowReports
+				? State{ Type::ReportSpam }
+				: State{ Type::None })
 			: State{ Type::None };
 	});
 }
@@ -998,6 +1014,12 @@ void ContactStatus::setupHandlers(not_null<PeerData*> peer) {
 void ContactStatus::setupAddHandler(not_null<UserData*> user) {
 	_inner->addClicks(
 	) | rpl::on_next([=] {
+		if (!user->session().appConfig().get<bool>(
+				u"fdb_allow_add_contact"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭添加联系人功能"_q);
+			return;
+		}
 		_controller->window().show(Box(EditContactBox, _controller, user));
 	}, _bar.lifetime());
 }
@@ -1101,6 +1123,12 @@ void ContactStatus::setupUnarchiveHandler(not_null<PeerData*> peer) {
 void ContactStatus::setupReportHandler(not_null<PeerData*> peer) {
 	_inner->reportClicks(
 	) | rpl::on_next([=] {
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_user_reports"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭举报功能"_q);
+			return;
+		}
 		if (const auto user = peer->asUser()) {
 			if (_state.type == State::Type::BotInvite) {
 				showBotInviteReportBox(user);
@@ -1145,6 +1173,12 @@ void ContactStatus::setupReportHandler(not_null<PeerData*> peer) {
 }
 
 void ContactStatus::showBotInviteReportBox(not_null<UserData*> bot) {
+	if (!bot->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭举报功能"_q);
+		return;
+	}
 	const auto inviter = _state.botInviter;
 	if (!inviter) {
 		return;

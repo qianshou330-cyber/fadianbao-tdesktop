@@ -788,6 +788,12 @@ void GroupCall::toggleVideo(bool active) {
 	if (!_instance || !_id) {
 		return;
 	}
+	if (active
+		&& !_peer->session().appConfig().get<bool>(
+			u"fdb_allow_video_call"_q,
+			true)) {
+		return;
+	}
 	_cameraState = active
 		? Webrtc::VideoState::Active
 		: Webrtc::VideoState::Inactive;
@@ -800,6 +806,10 @@ void GroupCall::toggleScreenSharing(
 		return;
 	} else if (!uniqueId) {
 		_screenState = Webrtc::VideoState::Inactive;
+		return;
+	} else if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true)) {
 		return;
 	}
 	const auto changed = (_screenDeviceId != *uniqueId);

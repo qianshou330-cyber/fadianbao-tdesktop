@@ -560,6 +560,11 @@ bool AddForwardSelectedAction(
 	if (!ranges::all_of(request.selectedItems, &SelectedItem::canForward)) {
 		return false;
 	}
+	const auto &cfg = request.navigation->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 
 	menu->addAction(tr::lng_context_forward_selected(tr::now), [=] {
 		const auto weak = base::make_weak(list);

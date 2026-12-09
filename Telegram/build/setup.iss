@@ -61,6 +61,11 @@ OutputBaseFilename={#MyOutputBaseFilename}
 #define ModulesFolder "modules\" + ArchModulesFolder
 
 [Languages]
+#ifexist CompilerPath + "Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#else
+Name: "chinesesimplified"; MessagesFile: "compiler:Default.isl,{#SourcePath}ChineseSimplified.isl"
+#endif
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
@@ -88,6 +93,7 @@ Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Task
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
+Type: files; Name: "{app}\fdb_server.json"
 Type: files; Name: "{app}\data"
 Type: files; Name: "{app}\data_config"
 Type: files; Name: "{app}\log.txt"
@@ -108,6 +114,7 @@ Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
 Type: filesandordirs; Name: "{app}\modules"
 Type: dirifempty; Name: "{app}"
+Type: files; Name: "{userappdata}\{#MyAppName}\fdb_server.json"
 Type: files; Name: "{userappdata}\{#MyAppName}\data"
 Type: files; Name: "{userappdata}\{#MyAppName}\data_config"
 Type: files; Name: "{userappdata}\{#MyAppName}\log.txt"
@@ -128,6 +135,8 @@ Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tcache"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdumps"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\modules"
 Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
+Type: files; Name: "{localappdata}\{#MyAppName}\fdb_server.json"
+Type: dirifempty; Name: "{localappdata}\{#MyAppName}"
 
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

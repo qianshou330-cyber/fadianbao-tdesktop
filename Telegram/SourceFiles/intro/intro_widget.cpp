@@ -266,47 +266,10 @@ void Widget::handleUpdate(const MTPUpdate &update) {
 }
 
 void Widget::createLanguageLink() {
-	if (_changeLanguage
-		|| Core::App().domain().maybeLastOrSomeAuthedAccount()) {
-		return;
-	}
-
-	const auto createLink = [=](
-			const QString &text,
-			const QString &languageId) {
-		_changeLanguage.create(
-			this,
-			object_ptr<Ui::LinkButton>(this, text));
-		_changeLanguage->hide(anim::type::instant);
-		_changeLanguage->entity()->setClickedCallback([=] {
-			Lang::CurrentCloudManager().switchToLanguage(languageId);
-		});
-		_changeLanguage->toggle(
-			!_resetAccount && !_terms && _nextShown,
-			anim::type::normal);
-		updateControlsGeometry();
-	};
-
-	const auto currentId = Lang::LanguageIdOrDefault(Lang::Id());
-	const auto defaultId = Lang::DefaultLanguageId();
-	const auto suggested = Lang::CurrentCloudManager().suggestedLanguage();
-	if (currentId != defaultId) {
-		createLink(
-			Lang::GetOriginalValue(tr::lng_switch_to_this.base),
-			defaultId);
-	} else if (!suggested.isEmpty() && suggested != currentId && _api) {
-		_api->request(MTPlangpack_GetStrings(
-			MTP_string(Lang::CloudLangPackName()),
-			MTP_string(suggested),
-			MTP_vector<MTPstring>(1, MTP_string("lng_switch_to_this"))
-		)).done([=](const MTPVector<MTPLangPackString> &result) {
-			const auto strings = Lang::Instance::ParseStrings(result);
-			const auto i = strings.find(tr::lng_switch_to_this.base);
-			if (i != strings.end()) {
-				createLink(i->second, suggested);
-			}
-		}).send();
-	}
+	// FaDianBao (C-P1-1): suppress floating language switch link on the intro
+	// screen so it never overlaps or hijacks clicks on the invite-code register
+	// / back-to-login link. Users can switch language anytime in Settings.
+	return;
 }
 
 void Widget::checkUpdateStatus() {

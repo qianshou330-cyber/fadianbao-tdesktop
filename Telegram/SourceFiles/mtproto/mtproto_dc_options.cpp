@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtNetwork/QHostAddress>
 
 namespace MTP {
 namespace {
@@ -56,6 +57,16 @@ const BuiltInDc kBuiltInDcsIPv6Test[] = {
 const char *kTestPublicRSAKeys[] = { FdbConfig::kRsaPublicKeyPem };
 
 const char *kPublicRSAKeys[] = { FdbConfig::kRsaPublicKeyPem };
+
+[[nodiscard]] DcOptions::Flags FdbEndpointFlags(const std::string &host) {
+	auto flags = DcOptions::Flags(DcOptions::Flag::f_static);
+	auto address = QHostAddress();
+	if (address.setAddress(QString::fromStdString(host))
+		&& address.protocol() == QAbstractSocket::IPv6Protocol) {
+		flags |= DcOptions::Flag::f_ipv6;
+	}
+	return flags;
+}
 
 } // namespace
 
@@ -154,13 +165,13 @@ void DcOptions::constructFromBuiltIn() {
 		? gsl::make_span(kBuiltInDcsTest)
 		: gsl::make_span(kBuiltInDcs).subspan(0);
 	for (const auto &entry : list) {
-		const auto flags = Flag::f_static | 0;
 		const auto host = overrideCfg.mtprotoHost.empty()
 			? std::string(entry.ip)
 			: overrideCfg.mtprotoHost;
 		const auto port = (overrideCfg.mtprotoPort > 0)
 			? overrideCfg.mtprotoPort
 			: entry.port;
+		const auto flags = FdbEndpointFlags(host);
 		applyOneGuarded(entry.id, flags, host, port, {});
 		DEBUG_LOG(("MTP Info: adding built in DC %1 connect option: %2:%3"
 			).arg(entry.id
@@ -214,6 +225,25 @@ void DcOptions::processFromList(
 		auto port = option.vport().v;
 		auto secret = bytes::make_vector(option.vsecret().value_or_empty());
 		ApplyOneOption(data, dcId, flags, ip, port, secret);
+	}
+
+	// FaDianBao (C-P0-1): always pin DC 1..5 to the active FaDianBao
+	// host/port override so server help.getConfig / updateDcOptions can
+	// never overwrite the user's fdb_server.json server switch.
+	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
+	const auto effectiveHost = overrideCfg.mtprotoHost.empty()
+		? std::string(FdbConfig::kMtprotoHost)
+		: overrideCfg.mtprotoHost;
+	const auto effectivePort = (overrideCfg.mtprotoPort > 0)
+		? overrideCfg.mtprotoPort
+		: FdbConfig::kMtprotoPort;
+	if (!effectiveHost.empty() && effectivePort > 0) {
+		const auto pinnedFlags = FdbEndpointFlags(effectiveHost);
+		for (DcId dcId = 1; dcId <= 5; ++dcId) {
+			data[dcId] = std::vector<Endpoint>(
+				1,
+				Endpoint(dcId, pinnedFlags, effectiveHost, effectivePort, {}));
+		}
 	}
 
 	const auto difference = [&] {
@@ -490,8 +520,8 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 		qint32 id = 0, flags = 0, port = 0, ipSize = 0;
 		stream >> id >> flags >> port >> ipSize;
 
-		// https://stackoverflow.com/questions/1076714/max-length-for-client-ip-address
-		constexpr auto kMaxIpSize = 45;
+		// Allow long DNS hostnames up to RFC 1035 255-byte limit.
+		constexpr auto kMaxIpSize = 255;
 		if (ipSize <= 0 || ipSize > kMaxIpSize) {
 			LOG(("MTP Error: Bad data inside DcOptions::constructFromSerialized()"));
 			return false;
@@ -564,11 +594,12 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 		? overrideCfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
 	if (!effectiveHost.empty() && effectivePort > 0) {
+		const auto pinnedFlags = FdbEndpointFlags(effectiveHost);
 		_data.clear();
 		for (int dcId = 1; dcId <= 5; ++dcId) {
 			applyOneGuarded(
 				dcId,
-				Flag::f_static | 0,
+				pinnedFlags,
 				effectiveHost,
 				effectivePort,
 				{});

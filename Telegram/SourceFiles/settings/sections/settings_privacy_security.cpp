@@ -631,7 +631,8 @@ void BuildSecuritySection(
 		.keywords = { u"passcode"_q, u"lock"_q, u"pin"_q },
 	});
 
-	if (session->passkeys().possible()) {
+	// FaDianBao (C-P1-10): Passkeys are not supported in private deployments.
+	if (false && session->passkeys().possible()) {
 		auto passkeysLabel = rpl::combine(
 			tr::lng_profile_loading(),
 			(rpl::single(rpl::empty_value())
@@ -808,15 +809,18 @@ void BuildPrivacySection(SectionBuilder &builder) {
 
 	using Key = Privacy::Key;
 
-	builder.addPrivacyButton({
-		.id = u"privacy/phone_number"_q,
-		.title = tr::lng_settings_phone_number_privacy(),
-		.key = Key::PhoneNumber,
-		.controllerFactory = [=] {
-			return std::make_unique<PhoneNumberPrivacyController>(controller);
-		},
-		.keywords = { u"phone"_q, u"number"_q },
-	});
+	// FaDianBao (C-P1-10): omit Phone Number privacy row in username/password private deployments.
+	if (false) {
+		builder.addPrivacyButton({
+			.id = u"privacy/phone_number"_q,
+			.title = tr::lng_settings_phone_number_privacy(),
+			.key = Key::PhoneNumber,
+			.controllerFactory = [=] {
+				return std::make_unique<PhoneNumberPrivacyController>(controller);
+			},
+			.keywords = { u"phone"_q, u"number"_q },
+		});
+	}
 
 	builder.addPrivacyButton({
 		.id = u"privacy/last_seen"_q,
@@ -1146,7 +1150,7 @@ void BuildPrivacySecuritySectionContent(SectionBuilder &builder) {
 	BuildBotsAndWebsitesSection(builder);
 	BuildConfirmationExtensions(builder);
 	BuildTopPeersSection(builder);
-	BuildSelfDestructionSection(builder, trigger());
+	// FaDianBao (C-P1-10): hide Account Self-Destruct section in private deployments.
 }
 
 class PrivacySecurity : public Section<PrivacySecurity> {

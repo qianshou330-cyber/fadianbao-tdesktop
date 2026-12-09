@@ -223,11 +223,18 @@ void Step::createSession(
 		QImage photo,
 		const QVector<MTPDialogFilter> &filters,
 		bool tagsEnabled) {
-	// Save the default language if we've suggested some other and user ignored it.
+	// FaDianBao (C-P0-5): do not overwrite language to default English when a
+	// suggested language pack (e.g. zh-hans) is pending or auto-applying during
+	// fast first-launch login.
 	const auto currentId = Lang::Id();
 	const auto defaultId = Lang::DefaultLanguageId();
-	const auto suggested = Lang::CurrentCloudManager().suggestedLanguage();
-	if (currentId.isEmpty() && !suggested.isEmpty() && suggested != defaultId) {
+	auto &cloudLang = Lang::CurrentCloudManager();
+	const auto suggested = cloudLang.suggestedLanguage();
+	if (currentId.isEmpty()
+		&& !suggested.isEmpty()
+		&& suggested != defaultId
+		&& !cloudLang.hasPendingSuggestedLanguage()
+		&& !suggested.startsWith(u"zh"_q, Qt::CaseInsensitive)) {
 		Lang::GetInstance().switchToId(Lang::DefaultLanguage());
 		Local::writeLangPack();
 	}

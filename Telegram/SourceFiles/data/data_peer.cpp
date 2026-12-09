@@ -1797,8 +1797,7 @@ void PeerData::processTopics(const MTPVector<MTPForumTopic> &topics) {
 
 bool PeerData::allowsForwarding() const {
 	const auto &cfg = session().appConfig();
-	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
-		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
 		return false;
 	}
 	if (const auto user = asUser()) {

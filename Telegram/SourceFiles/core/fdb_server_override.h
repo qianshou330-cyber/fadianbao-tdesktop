@@ -14,36 +14,119 @@ recompiling the native Windows binary.
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtCore/QUrl>
+#include <QtNetwork/QHostAddress>
 #include <string>
 
 namespace FdbConfig {
 
 struct RuntimeOverride {
 	bool active = false;
+	bool hasUpdateUrlPrefix = false;
 	std::string mtprotoHost;
 	int mtprotoPort = 0;
 	QString updateUrlPrefix;
 };
 
-inline QStringList OverrideCandidatePaths() {
-	QStringList candidates;
-	if (QCoreApplication::instance()) {
-		const auto exeDir = QCoreApplication::applicationDirPath();
-		if (!exeDir.isEmpty()) {
-			candidates.push_back(
-				QDir(exeDir).filePath(QStringLiteral("fdb_server.json")));
+inline QString NormalizeHost(const QString &raw) {
+	auto host = raw.trimmed();
+	if (host.startsWith(QLatin1Char('['))
+		&& host.endsWith(QLatin1Char(']'))
+		&& host.size() > 2) {
+		host = host.mid(1, host.size() - 2).trimmed();
+	}
+	return host;
+}
+
+inline bool IsValidHost(const QString &raw) {
+	const auto host = NormalizeHost(raw);
+	if (host.isEmpty() || host.size() > 255) {
+		return false;
+	}
+	if (host.contains(QStringLiteral("://"))
+		|| host.contains(QLatin1Char('/'))
+		|| host.contains(QLatin1Char('\\'))
+		|| host.contains(QLatin1Char('?'))
+		|| host.contains(QLatin1Char('#'))
+		|| host.contains(QLatin1Char('@'))) {
+		return false;
+	}
+	for (const auto ch : host) {
+		if (ch.isSpace() || ch.unicode() < 0x20 || ch.unicode() == 0x7F) {
+			return false;
 		}
 	}
+	QHostAddress addr;
+	if (addr.setAddress(host)) {
+		return true;
+	}
+	if (host.contains(QLatin1Char(':'))) {
+		// Reject unparseable IPv6 or accidental host:port in host field.
+		return false;
+	}
+	static const QRegularExpression kHostnameRe(
+		QStringLiteral(
+			"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
+			"(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?$"));
+	return kHostnameRe.match(host).hasMatch();
+}
+
+inline bool IsValidUpdateUrlPrefix(const QString &raw) {
+	const auto trimmed = raw.trimmed();
+	if (trimmed.isEmpty()) {
+		return true;
+	}
+	const QUrl url(trimmed, QUrl::StrictMode);
+	if (!url.isValid() || url.host().isEmpty()) {
+		return false;
+	}
+	const auto scheme = url.scheme().toLower();
+	return (scheme == QStringLiteral("http")
+		|| scheme == QStringLiteral("https"));
+}
+
+inline QString DeriveUpdateUrlPrefix(const QString &host) {
+	const auto normalized = NormalizeHost(host);
+	if (normalized.isEmpty()) {
+		return QString::fromUtf8(FdbConfig::kUpdateUrlPrefix);
+	}
+	QUrl builtIn(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+	if (builtIn.isValid() && !builtIn.scheme().isEmpty()) {
+		builtIn.setHost(normalized);
+		return builtIn.toString();
+	}
+	QHostAddress addr;
+	const auto formattedHost = (addr.setAddress(normalized)
+		&& addr.protocol() == QAbstractSocket::IPv6Protocol)
+		? QStringLiteral("[%1]").arg(normalized)
+		: normalized;
+	return QStringLiteral("http://%1:18800/downloads/tdesktop")
+		.arg(formattedHost);
+}
+
+inline QStringList OverrideCandidatePaths() {
+	QStringList candidates;
+	// User-writable AppConfigLocation MUST take precedence over potentially
+	// read-only exeDir (e.g. C:\Program Files\FaDianBao) so UI-saved server
+	// overrides survive restarts.
 	const auto appCfgDir = QStandardPaths::writableLocation(
 		QStandardPaths::AppConfigLocation);
 	if (!appCfgDir.isEmpty()) {
-		const auto path = QDir(appCfgDir).filePath(
-			QStringLiteral("fdb_server.json"));
-		if (!candidates.contains(path)) {
-			candidates.push_back(path);
+		candidates.push_back(
+			QDir(appCfgDir).filePath(QStringLiteral("fdb_server.json")));
+	}
+	if (QCoreApplication::instance()) {
+		const auto exeDir = QCoreApplication::applicationDirPath();
+		if (!exeDir.isEmpty()) {
+			const auto path = QDir(exeDir).filePath(
+				QStringLiteral("fdb_server.json"));
+			if (!candidates.contains(path)) {
+				candidates.push_back(path);
+			}
 		}
 	}
 	const auto cwdPath = QDir::current().filePath(
@@ -58,7 +141,7 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 	RuntimeOverride out;
 	out.mtprotoHost = FdbConfig::kMtprotoHost;
 	out.mtprotoPort = FdbConfig::kMtprotoPort;
-	out.updateUrlPrefix = QString::fromUtf8(FdbConfig::kUpdateUrlPrefix);
+	out.hasUpdateUrlPrefix = false;
 
 	for (const auto &path : OverrideCandidatePaths()) {
 		QFile f(path);
@@ -70,15 +153,14 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 			continue;
 		}
 		const auto obj = doc.object();
-		const auto host = obj.value(QStringLiteral("mtproto_host"))
-			.toString()
-			.trimmed();
+		const auto host = NormalizeHost(
+			obj.value(QStringLiteral("mtproto_host")).toString());
 		const auto port = obj.value(QStringLiteral("mtproto_port"))
 			.toInt(0);
 		const auto upd = obj.value(QStringLiteral("update_url_prefix"))
 			.toString()
 			.trimmed();
-		if (!host.isEmpty()) {
+		if (!host.isEmpty() && IsValidHost(host)) {
 			out.mtprotoHost = host.toStdString();
 			out.active = true;
 		}
@@ -86,12 +168,27 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 			out.mtprotoPort = port;
 			out.active = true;
 		}
-		if (!upd.isEmpty()) {
+		if (!upd.isEmpty() && IsValidUpdateUrlPrefix(upd)) {
 			out.updateUrlPrefix = upd;
+			out.hasUpdateUrlPrefix = true;
 			out.active = true;
 		}
 		if (out.active) {
 			break;
+		}
+	}
+
+	if (!out.hasUpdateUrlPrefix) {
+		const auto builtInHost = NormalizeHost(
+			QString::fromUtf8(FdbConfig::kMtprotoHost));
+		const auto activeHost = QString::fromStdString(out.mtprotoHost);
+		if (out.active
+			&& !activeHost.isEmpty()
+			&& activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0) {
+			out.updateUrlPrefix = DeriveUpdateUrlPrefix(activeHost);
+		} else {
+			out.updateUrlPrefix = QString::fromUtf8(
+				FdbConfig::kUpdateUrlPrefix);
 		}
 	}
 	return out;
@@ -114,21 +211,29 @@ inline QString DisplayEndpoint() {
 	const auto port = (cfg.mtprotoPort > 0)
 		? cfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
-	return QStringLiteral("%1:%2").arg(host).arg(port);
+	QHostAddress addr;
+	const auto formattedHost = (addr.setAddress(host)
+		&& addr.protocol() == QAbstractSocket::IPv6Protocol)
+		? QStringLiteral("[%1]").arg(host)
+		: host;
+	return QStringLiteral("%1:%2").arg(formattedHost).arg(port);
 }
 
 inline bool SaveRuntimeOverride(
 		const QString &host,
 		int port,
 		const QString &updateUrlPrefix) {
-	const auto trimmedHost = host.trimmed();
-	if (trimmedHost.isEmpty() || port <= 0 || port > 65535) {
+	const auto normalizedHost = NormalizeHost(host);
+	const auto trimmedUpd = updateUrlPrefix.trimmed();
+	if (!IsValidHost(normalizedHost)
+		|| port <= 0
+		|| port > 65535
+		|| !IsValidUpdateUrlPrefix(trimmedUpd)) {
 		return false;
 	}
 	QJsonObject obj;
-	obj.insert(QStringLiteral("mtproto_host"), trimmedHost);
+	obj.insert(QStringLiteral("mtproto_host"), normalizedHost);
 	obj.insert(QStringLiteral("mtproto_port"), port);
-	const auto trimmedUpd = updateUrlPrefix.trimmed();
 	if (!trimmedUpd.isEmpty()) {
 		obj.insert(QStringLiteral("update_url_prefix"), trimmedUpd);
 	}
@@ -150,13 +255,17 @@ inline bool SaveRuntimeOverride(
 	return false;
 }
 
-inline void ResetRuntimeOverride() {
+inline bool ResetRuntimeOverride() {
+	auto allRemoved = true;
 	for (const auto &path : OverrideCandidatePaths()) {
 		if (QFile::exists(path)) {
-			QFile::remove(path);
+			if (!QFile::remove(path)) {
+				allRemoved = false;
+			}
 		}
 	}
 	MutableRuntimeOverride() = ReadRuntimeOverrideFromDisk();
+	return allRemoved;
 }
 
 } // namespace FdbConfig

@@ -8204,6 +8204,9 @@ bool HistoryWidget::confirmSendingFiles(
 bool HistoryWidget::confirmSendingFiles(
 		Ui::PreparedList &&list,
 		const QString &insertTextOnCancel) {
+	if (!_peer || showSendingFilesError(list)) {
+		return false;
+	}
 	if (_editMsgId) {
 		if (_canReplaceMedia || _canAddMedia) {
 			EditCaptionBox::StartMediaReplace(
@@ -8218,8 +8221,6 @@ bool HistoryWidget::confirmSendingFiles(
 			return true;
 		}
 		controller()->showToast(tr::lng_edit_caption_attach(tr::now));
-		return false;
-	} else if (!_peer || showSendingFilesError(list)) {
 		return false;
 	}
 

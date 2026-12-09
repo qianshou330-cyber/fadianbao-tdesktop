@@ -15,6 +15,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "core/version.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/text_utilities.h"
@@ -97,15 +99,15 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 	const auto currentPort = (cfg.mtprotoPort > 0)
 		? cfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
-	const auto currentUpdate = cfg.updateUrlPrefix.isEmpty()
-		? QString::fromUtf8(FdbConfig::kUpdateUrlPrefix)
-		: cfg.updateUrlPrefix;
+	const auto currentUpdate = cfg.hasUpdateUrlPrefix
+		? cfg.updateUrlPrefix
+		: QString();
 
 	layout->add(
 		object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(
-				u"修改私有服务器地址后会自动写入 fdb_server.json，保存后需重启发电报以生效。"_q),
+				u"修改私有服务器地址后会自动写入 fdb_server.json，保存后需重启发电报以生效。若切换至不同服务器主机，将安全退出当前登录态以避免会话异常。"_q),
 			st::boxLabel),
 		st::boxRowPadding);
 	Ui::AddSkip(layout);
@@ -132,21 +134,76 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		object_ptr<Ui::InputField>(
 			box,
 			st::defaultInputField,
-			rpl::single(u"更新源前缀（选填，例如 http://IP:18800/downloads/tdesktop）"_q),
+			rpl::single(u"更新源前缀（留空自动跟随新服务器地址）"_q),
 			currentUpdate),
 		st::boxRowPadding);
 	Ui::AddSkip(layout);
 
+	const auto hasAuthedAccounts = [] {
+		return Core::App().domain().started()
+			&& (Core::App().domain().accountsAuthedCount() > 0);
+	};
+
+	const auto forceLogoutAllAndRestart = [] {
+		if (Core::App().domain().started()) {
+			auto accounts = std::vector<not_null<Main::Account*>>();
+			for (const auto &[index, account] : Core::App().domain().accounts()) {
+				if (account && account->sessionExists()) {
+					accounts.push_back(account.get());
+				}
+			}
+			for (const auto account : accounts) {
+				account->forcedLogOut();
+			}
+			Local::sync();
+		}
+		Core::Restart();
+	};
+
+	const auto applySave = [=](
+			const QString &normalizedHost,
+			int port,
+			const QString &updatePrefix,
+			bool shouldLogout) {
+		if (!FdbConfig::SaveRuntimeOverride(
+				normalizedHost,
+				port,
+				updatePrefix)) {
+			box->uiShow()->showToast(
+				u"保存配置文件失败，请检查配置目录写入权限"_q);
+			return;
+		}
+		if (!updatePrefix.isEmpty()) {
+			Local::writeAutoupdatePrefix(updatePrefix);
+		} else {
+			Local::clearAutoupdatePrefix();
+		}
+		box->closeBox();
+		if (shouldLogout) {
+			forceLogoutAllAndRestart();
+		} else {
+			Core::Restart();
+		}
+	};
+
 	const auto saveAndRestart = [=] {
-		const auto host = hostField->getLastText().trimmed();
+		const auto rawHost = hostField->getLastText().trimmed();
+		const auto normalizedHost = FdbConfig::NormalizeHost(rawHost);
 		auto okPort = false;
 		const auto port = portField->getLastText().trimmed().toInt(&okPort);
 		const auto updatePrefix = updateField->getLastText().trimmed();
 
-		if (host.isEmpty()) {
+		if (normalizedHost.isEmpty()) {
 			hostField->showError();
 			hostField->setFocus();
 			box->uiShow()->showToast(u"请输入服务器 IP 或域名"_q);
+			return;
+		}
+		if (!FdbConfig::IsValidHost(normalizedHost)) {
+			hostField->showError();
+			hostField->setFocus();
+			box->uiShow()->showToast(
+				u"服务器地址格式无效，请填写合法域名或 IPv4/IPv6 地址（不含协议或端口）"_q);
 			return;
 		}
 		if (!okPort || port <= 0 || port > 65535) {
@@ -155,23 +212,73 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 			box->uiShow()->showToast(u"请输入 1 - 65535 之间的有效端口号"_q);
 			return;
 		}
-		if (!FdbConfig::SaveRuntimeOverride(host, port, updatePrefix)) {
-			box->uiShow()->showToast(u"保存配置文件失败，请检查目录写入权限"_q);
+		if (!FdbConfig::IsValidUpdateUrlPrefix(updatePrefix)) {
+			updateField->showError();
+			updateField->setFocus();
+			box->uiShow()->showToast(
+				u"更新源前缀格式无效，需以 http:// 或 https:// 开头"_q);
 			return;
 		}
-		if (!updatePrefix.isEmpty()) {
-			Local::writeAutoupdatePrefix(updatePrefix);
+
+		const auto prevHost = FdbConfig::NormalizeHost(currentHost);
+		const auto hostChanged = (normalizedHost.compare(
+			prevHost,
+			Qt::CaseInsensitive) != 0);
+		if (hostChanged && hasAuthedAccounts()) {
+			box->uiShow()->show(Ui::MakeConfirmBox({
+				.text = u"切换服务器主机将安全退出当前登录账号并重启发电报，是否继续？"_q,
+				.confirmed = [=](Fn<void()> close) {
+					close();
+					applySave(normalizedHost, port, updatePrefix, true);
+				},
+				.confirmText = u"退出并重启"_q,
+			}));
+			return;
 		}
-		box->closeBox();
-		Core::Restart();
+		applySave(normalizedHost, port, updatePrefix, false);
 	};
 
-	box->addLeftButton(rpl::single(u"恢复默认"_q), [=] {
-		FdbConfig::ResetRuntimeOverride();
-		Local::writeAutoupdatePrefix(
-			QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+	const auto applyReset = [=](bool shouldLogout) {
+		if (!FdbConfig::ResetRuntimeOverride()) {
+			box->uiShow()->showToast(
+				u"恢复默认失败：安装目录中的 fdb_server.json 为只读，请以管理员权限删除后重试"_q);
+			return;
+		}
+		Local::clearAutoupdatePrefix();
 		box->closeBox();
-		Core::Restart();
+		if (shouldLogout) {
+			forceLogoutAllAndRestart();
+		} else {
+			Core::Restart();
+		}
+	};
+
+	hostField->submits(
+	) | rpl::to_empty | rpl::on_next(saveAndRestart, hostField->lifetime());
+	portField->submits(
+	) | rpl::to_empty | rpl::on_next(saveAndRestart, portField->lifetime());
+	updateField->submits(
+	) | rpl::to_empty | rpl::on_next(saveAndRestart, updateField->lifetime());
+
+	box->addLeftButton(rpl::single(u"恢复默认"_q), [=] {
+		const auto builtInHost = FdbConfig::NormalizeHost(
+			QString::fromUtf8(FdbConfig::kMtprotoHost));
+		const auto prevHost = FdbConfig::NormalizeHost(currentHost);
+		const auto hostChanged = (builtInHost.compare(
+			prevHost,
+			Qt::CaseInsensitive) != 0);
+		if (hostChanged && hasAuthedAccounts()) {
+			box->uiShow()->show(Ui::MakeConfirmBox({
+				.text = u"恢复默认服务器将安全退出当前登录账号并重启发电报，是否继续？"_q,
+				.confirmed = [=](Fn<void()> close) {
+					close();
+					applyReset(true);
+				},
+				.confirmText = u"退出并重启"_q,
+			}));
+			return;
+		}
+		applyReset(false);
 	});
 	box->addButton(rpl::single(u"保存并重启"_q), saveAndRestart);
 	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });

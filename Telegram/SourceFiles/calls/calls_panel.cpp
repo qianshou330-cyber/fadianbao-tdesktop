@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/streaming/media_streaming_utility.h"
 #include "platform/platform_specific.h"
@@ -418,6 +419,12 @@ void Panel::initControls() {
 		const auto env = &Core::App().mediaDevices();
 		if (!_call) {
 			return;
+		} else if (chooseSourceActiveDeviceId().isEmpty()
+			&& !_user->session().appConfig().get<bool>(
+				u"fdb_allow_screen_share"_q,
+				true)) {
+			uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+			return;
 		} else if (!env->desktopCaptureAllowed()) {
 			if (auto box = Group::ScreenSharingPrivacyRequestBox()) {
 				uiShow()->showBox(std::move(box));
@@ -443,7 +450,15 @@ void Panel::initControls() {
 		if (!_call) {
 			return;
 		}
-		_call->toggleCameraSharing(!_call->isSharingCamera());
+		const auto enable = !_call->isSharingCamera();
+		if (enable
+			&& !_user->session().appConfig().get<bool>(
+				u"fdb_allow_video_call"_q,
+				true)) {
+			uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
+			return;
+		}
+		_call->toggleCameraSharing(enable);
 	});
 	_addPeople->entity()->setClickedCallback([=] { addPeople(); });
 
@@ -492,6 +507,12 @@ void Panel::initControls() {
 }
 
 void Panel::addPeople() {
+	if (!_user->session().appConfig().get<bool>(
+			u"fdb_allow_group_call"_q,
+			true)) {
+		uiShow()->showToast(u"管理员已关闭群通话与多人会议功能"_q);
+		return;
+	}
 	if (::Window::ShowUnlockPasscodeBox(
 			uiShow(),
 			Group::DarkUnlockPasscodeBoxStyle(),

@@ -1741,12 +1741,16 @@ void ListWidget::showContextMenu(
 							storyId.story,
 							{ Data::StoriesContextAlbum{ albumId } });
 					}));
-				_contextMenu->addAction(
-					tr::lng_profile_report(tr::now),
-					[=] { ::Media::Stories::ReportRequested(
-						_controller->uiShow(),
-						storyId); },
-					&st::menuIconReport);
+				if (peer->session().appConfig().get<bool>(
+						u"fdb_allow_user_reports"_q,
+						true)) {
+					_contextMenu->addAction(
+						tr::lng_profile_report(tr::now),
+						[=] { ::Media::Stories::ReportRequested(
+							_controller->uiShow(),
+							storyId); },
+						&st::menuIconReport);
+				}
 			}
 		}
 		if (_selectOnClick || !_provider->hasSelectRestriction()) {

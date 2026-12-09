@@ -1373,7 +1373,10 @@ void Application::registerWindowActivation(not_null<QWidget*> window) {
 }
 
 bool Application::openLocalUrl(const QString &url, QVariant context) {
-	const auto urlTrimmed = url.trimmed();
+	auto urlTrimmed = url.trimmed();
+	if (urlTrimmed.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
+		urlTrimmed = u"tg://"_q + urlTrimmed.mid(u"fdb://"_q.size());
+	}
 	const auto protocol = u"tg://"_q;
 	if (urlTrimmed.startsWith(protocol, Qt::CaseInsensitive)
 		&& !passcodeLocked()) {
@@ -1388,7 +1391,7 @@ bool Application::openLocalUrl(const QString &url, QVariant context) {
 			return true;
 		}
 	}
-	return openCustomUrl("tg://", LocalUrlHandlers(), url, context);
+	return openCustomUrl("tg://", LocalUrlHandlers(), urlTrimmed, context);
 }
 
 bool Application::openInternalUrl(const QString &url, QVariant context) {

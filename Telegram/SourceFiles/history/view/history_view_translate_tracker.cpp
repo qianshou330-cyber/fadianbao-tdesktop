@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "iv/iv_rich_page.h"
 #include "lang/translate_provider.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "spellcheck/platform/platform_language.h"
 
@@ -62,12 +63,21 @@ void TranslateTracker::setup() {
 		return (data.value & ChannelDataFlag::AutoTranslation);
 	}) | rpl::distinct_until_changed();
 
+	auto allowTranslateValue = rpl::single(rpl::empty)
+		| rpl::then(_history->session().appConfig().refreshed())
+		| rpl::map([=] {
+			return _history->session().appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true);
+		}) | rpl::distinct_until_changed();
+
 	using namespace rpl::mappers;
 	_trackingLanguage = rpl::combine(
 		Core::App().settings().translateChatEnabledValue(),
 		Data::AmPremiumValue(&_history->session()),
 		std::move(autoTranslationValue),
-		_1 && (_2 || _3));
+		std::move(allowTranslateValue),
+		_1 && (_2 || _3) && _4);
 	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
 		_trackingLifetime.destroy();
 		if (tracking) {

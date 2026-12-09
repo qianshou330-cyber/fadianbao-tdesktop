@@ -2213,7 +2213,17 @@ void SendFilesBox::refreshControls(bool initial) {
 void SendFilesBox::setupSendWayControls() {
 	const auto onlyOne = (_limits & SendFilesAllow::OnlyOne);
 	const auto groupFilesFirst = _sendWay.current().groupFiles();
-	const auto asPhotosFirst = (_list.hasSendImagesAsPhotosOption(onlyOne)
+	const auto allowOriginalImage = _show->session().appConfig().get<bool>(
+		u"fdb_allow_send_original_image"_q,
+		true);
+	if (!allowOriginalImage && !_sendWay.current().sendImagesAsPhotos()) {
+		auto forcedWay = _sendWay.current();
+		forcedWay.setSendImagesAsPhotos(true);
+		_sendWay = forcedWay;
+	}
+	const auto asPhotosFirst = !allowOriginalImage
+		? true
+		: (_list.hasSendImagesAsPhotosOption(onlyOne)
 			&& (_list.overrideSendImagesAsPhotos
 				== _sendWay.current().sendImagesAsPhotos()))
 		? Core::App().settings().sendFilesWay().sendImagesAsPhotos()
@@ -2224,14 +2234,6 @@ void SendFilesBox::setupSendWayControls() {
 		groupFilesFirst,
 		_st.files.checkbox,
 		_st.files.check);
-	const auto allowOriginalImage = _show->session().appConfig().get<bool>(
-		u"fdb_allow_send_original_image"_q,
-		true);
-	if (!allowOriginalImage && !_sendWay.current().sendImagesAsPhotos()) {
-		auto forcedWay = _sendWay.current();
-		forcedWay.setSendImagesAsPhotos(true);
-		_sendWay = forcedWay;
-	}
 	_sendImagesAsPhotos.create(
 		this,
 		tr::lng_send_as_documents(tr::now),
@@ -2298,9 +2300,12 @@ void SendFilesBox::setupSendWayControls() {
 		_groupFiles->checkedValue(),
 		_sendImagesAsPhotos->checkedValue()
 	) | rpl::on_next([=](bool groupFiles, bool asDocuments) {
+		const auto allowOriginal = _show->session().appConfig().get<bool>(
+			u"fdb_allow_send_original_image"_q,
+			true);
 		_wayRemember->setVisible(
 			(groupFiles != groupFilesFirst)
-				|| ((!asDocuments) != asPhotosFirst));
+				|| (allowOriginal && ((!asDocuments) != asPhotosFirst)));
 		captionResized();
 	}, lifetime());
 

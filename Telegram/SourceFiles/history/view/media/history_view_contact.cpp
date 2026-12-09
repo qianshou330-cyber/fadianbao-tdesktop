@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
 #include "ui/layers/generic_box.h"
@@ -93,6 +94,12 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 		const auto my = context.other.value<ClickHandlerContext>();
 		if (const auto controller = my.sessionWindow.get()) {
 			if (controller->session().uniqueId() != session->uniqueId()) {
+				return;
+			}
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_add_contact"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭添加联系人功能"_q);
 				return;
 			}
 			if (const auto contact = sharedContact()) {

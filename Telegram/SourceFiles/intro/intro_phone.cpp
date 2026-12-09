@@ -29,9 +29,9 @@ PhoneWidget::PhoneWidget(
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
 : Step(parent, account, data)
-, _username(this, st::introName, rpl::single(u"账号 / 用户名"_q))
+, _username(this, st::introName, rpl::single(u"账号 / 用户名 / 手机号"_q))
 , _password(this, st::introPassword, rpl::single(u"密码"_q)) {
-	_username->setAccessibleName(u"账号 / 用户名"_q);
+	_username->setAccessibleName(u"账号 / 用户名 / 手机号"_q);
 	_password->setAccessibleName(u"密码"_q);
 
 	_username->changes(
@@ -70,7 +70,8 @@ rpl::producer<QString> PhoneWidget::nextButtonText() const {
 void PhoneWidget::setupSignupLink() {
 	const auto toSignup = Ui::CreateChild<Ui::LinkButton>(
 		this,
-		u"没有账号？使用管理员邀请码注册"_q);
+		u"没有账号？立即注册（短信验证码 / 邀请码）"_q);
+	toSignup->setAccessibleName(u"没有账号？立即注册（短信验证码 / 邀请码）"_q);
 	_toSignup = toSignup;
 	toSignup->show();
 
@@ -90,6 +91,7 @@ void PhoneWidget::setupSignupLink() {
 	const auto serverSettings = Ui::CreateChild<Ui::LinkButton>(
 		this,
 		u"私有服务器设置（%1）"_q.arg(FdbConfig::DisplayEndpoint()));
+	serverSettings->setAccessibleName(u"私有服务器设置"_q);
 	_serverSettings = serverSettings;
 	serverSettings->show();
 
@@ -123,7 +125,7 @@ void PhoneWidget::submit() {
 	const auto password = _password->getLastText();
 	if (username.isEmpty()) {
 		_username->showError();
-		showError(rpl::single(u"请输入账号 / 用户名"_q));
+		showError(rpl::single(u"请输入账号 / 用户名 / 手机号"_q));
 		_username->setFocus();
 		return;
 	}
@@ -167,7 +169,7 @@ void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 		showError(rpl::single(u"该账号已被管理员禁用"_q));
 	} else if (err == u"PHONE_NUMBER_UNOCCUPIED"_q) {
 		_username->showError();
-		showError(rpl::single(u"账号不存在，请先使用管理员邀请码注册"_q));
+		showError(rpl::single(u"账号不存在，请先注册账号"_q));
 		_username->setFocus();
 	} else if (MTP::IsFloodError(error)) {
 		showError(rpl::single(u"请求过于频繁，请稍后再试"_q));

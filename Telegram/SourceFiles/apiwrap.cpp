@@ -92,6 +92,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_message_serializer.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
@@ -2310,10 +2311,20 @@ void ApiWrap::updatePrivacyLastSeens() {
 }
 
 void ApiWrap::clearHistory(not_null<PeerData*> peer, bool revoke) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true)) {
+		return;
+	}
 	deleteHistory(peer, true, revoke);
 }
 
 void ApiWrap::deleteConversation(not_null<PeerData*> peer, bool revoke) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true)) {
+		return;
+	}
 	const auto chat = peer->asChat();
 	// Leaving first hands a legacy group to its successor at once.
 	if (chat && !(revoke && chat->amCreator())) {
@@ -2336,6 +2347,11 @@ void ApiWrap::deleteHistory(
 		not_null<PeerData*> peer,
 		bool justClear,
 		bool revoke) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true)) {
+		return;
+	}
 	deleteHistory(peer, justClear, revoke, 0);
 }
 

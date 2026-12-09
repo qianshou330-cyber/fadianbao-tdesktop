@@ -7,11 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/timer.h"
 #include "intro/intro_step.h"
 
 namespace Ui {
 class InputField;
 class PasswordInput;
+class RoundButton;
 class LinkButton;
 } // namespace Ui
 
@@ -28,6 +30,7 @@ public:
 	void finishInit() override;
 	void setInnerFocus() override;
 	void activate() override;
+	void finished() override;
 	void cancelled() override;
 	void submit() override;
 	rpl::producer<QString> nextButtonText() const override;
@@ -41,14 +44,27 @@ protected:
 
 private:
 	void updateControlsGeometry();
+	void sendSmsCode();
+	void sendSmsDone(const MTPauth_SentCode &result);
+	void sendSmsFail(const MTP::Error &error);
+	void startSmsCooldown(int seconds);
+	void onSmsTimerTick();
+	void updateSmsButtonState();
 	void signupSubmitDone(const MTPauth_Authorization &result);
 	void signupSubmitFail(const MTP::Error &error);
 
+	object_ptr<Ui::InputField> _phone;
+	object_ptr<Ui::InputField> _smsCode;
+	rpl::variable<QString> _smsButtonText;
+	object_ptr<Ui::RoundButton> _sendSmsBtn;
 	object_ptr<Ui::InputField> _username;
 	object_ptr<Ui::InputField> _nickname;
 	object_ptr<Ui::PasswordInput> _password;
 	object_ptr<Ui::InputField> _inviteCode;
 	QPointer<Ui::LinkButton> _toLogin;
+	base::Timer _smsTimer;
+	int _smsCooldownSeconds = 0;
+	mtpRequestId _sendSmsRequest = 0;
 	mtpRequestId _sentRequest = 0;
 
 };

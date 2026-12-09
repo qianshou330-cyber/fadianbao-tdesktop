@@ -198,34 +198,35 @@ Cover::Cover(
 	setupChildGeometry();
 
 	_userpic->setVideoAllowed(true);
+	_userpic->chosenImages(
+	) | rpl::on_next([=](Ui::UserpicButton::ChosenImage &&chosen) {
+		if (!_user->session().appConfig().get<bool>(
+				u"fdb_allow_change_avatar"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭修改头像功能"_q);
+			return;
+		}
+		auto &image = chosen.image;
+		_userpic->showCustom(base::duplicate(image));
+		const auto isMarkup = (chosen.markup.documentId != 0);
+		_user->session().api().peerPhoto().upload(
+			_user,
+			{
+				.image = std::move(image),
+				.markupDocumentId = chosen.markup.documentId,
+				.markupColors = chosen.markup.colors,
+				.video = std::move(chosen.video),
+			});
+		if (!isMarkup) {
+			_userpic->showUploadProgress();
+		}
+	}, _userpic->lifetime());
 	const auto updateAvatarOverlay = [=] {
 		const auto allowAvatar = _user->isSelf()
 			&& _user->session().appConfig().get<bool>(
 				u"fdb_allow_change_avatar"_q,
 				true);
-		_userpic->switchChangePhotoOverlay(allowAvatar, [=](
-				Ui::UserpicButton::ChosenImage chosen) {
-			if (!_user->session().appConfig().get<bool>(
-					u"fdb_allow_change_avatar"_q,
-					true)) {
-				_controller->showToast(u"管理员已关闭修改头像功能"_q);
-				return;
-			}
-			auto &image = chosen.image;
-			_userpic->showCustom(base::duplicate(image));
-			const auto isMarkup = (chosen.markup.documentId != 0);
-			_user->session().api().peerPhoto().upload(
-				_user,
-				{
-					.image = std::move(image),
-					.markupDocumentId = chosen.markup.documentId,
-					.markupColors = chosen.markup.colors,
-					.video = std::move(chosen.video),
-				});
-			if (!isMarkup) {
-				_userpic->showUploadProgress();
-			}
-		});
+		_userpic->switchChangePhotoOverlay(allowAvatar, nullptr);
 	};
 	updateAvatarOverlay();
 	_user->session().appConfig().refreshed(
@@ -721,13 +722,20 @@ void Main::setupContent() {
 }
 
 void Main::showFinished() {
-	controller()->checkHighlightControl(u"profile-photo"_q, _userpic.data(), {
-		.margin = st::settingsPhotoHighlightMargin,
-		.shape = HighlightShape::Ellipse,
-	});
+	const auto allowAvatar = controller()->session().appConfig().get<bool>(
+		u"fdb_allow_change_avatar"_q,
+		true);
+	if (allowAvatar) {
+		controller()->checkHighlightControl(u"profile-photo"_q, _userpic.data(), {
+			.margin = st::settingsPhotoHighlightMargin,
+			.shape = HighlightShape::Ellipse,
+		});
+	}
 	const auto emojiId = u"profile-photo/use-emoji"_q;
 	if (controller()->takeHighlightControlId(emojiId)) {
-		if (const auto popupMenu = _userpic->showChangePhotoMenu()) {
+		if (!allowAvatar) {
+			controller()->showToast(u"管理员已关闭修改头像功能"_q);
+		} else if (const auto popupMenu = _userpic->showChangePhotoMenu()) {
 			const auto menu = popupMenu->menu();
 			for (const auto &action : menu->items()) {
 				const auto controlId = "highlight-control-id";
@@ -750,15 +758,20 @@ const auto kMeta = BuildHelper({
 	builder.addDivider();
 	builder.addSkip();
 
-	builder.add(nullptr, [] {
-		return SearchEntry{
-			.id = u"main/profile-photo"_q,
-			.title = tr::lng_profile_set_photo_for(tr::now),
-			.keywords = { u"photo"_q, u"avatar"_q, u"picture"_q, u"profile"_q },
-			.icon = { &st::menuIconProfile },
-			.deeplink = u"tg://settings/profile-photo"_q,
-		};
-	});
+	const auto session = builder.session();
+	if (session->appConfig().get<bool>(
+			u"fdb_allow_change_avatar"_q,
+			true)) {
+		builder.add(nullptr, [] {
+			return SearchEntry{
+				.id = u"main/profile-photo"_q,
+				.title = tr::lng_profile_set_photo_for(tr::now),
+				.keywords = { u"photo"_q, u"avatar"_q, u"picture"_q, u"profile"_q },
+				.icon = { &st::menuIconProfile },
+				.deeplink = u"tg://settings/profile-photo"_q,
+			};
+		});
+	}
 
 	BuildValidationSuggestions(builder);
 	BuildSectionButtons(builder);

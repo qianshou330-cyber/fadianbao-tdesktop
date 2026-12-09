@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_domain.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mtproto/facade.h"
@@ -1315,6 +1316,12 @@ void BuildExportSection(SectionBuilder &builder) {
 		.title = tr::lng_settings_export_data(),
 		.icon = { &st::menuIconExport },
 		.onClick = [=] {
+			const auto &cfg = session->appConfig();
+			if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+				|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+				controller->showToast(u"管理员已关闭媒体下载与聊天数据导出功能"_q);
+				return;
+			}
 			controller->window().hideSettingsAndLayer();
 			base::call_delayed(
 				st::boxDuration,
@@ -1322,6 +1329,13 @@ void BuildExportSection(SectionBuilder &builder) {
 				[=] { Core::App().exportManager().start(session); });
 		},
 		.keywords = { u"export"_q, u"data"_q, u"backup"_q },
+		.shown = rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			const auto &cfg = session->appConfig();
+			return cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+				&& !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
+		}) | rpl::distinct_until_changed(),
 	});
 
 	builder.addButton({

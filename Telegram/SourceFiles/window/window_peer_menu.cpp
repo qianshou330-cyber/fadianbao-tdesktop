@@ -897,6 +897,11 @@ void Filler::addToggleArchive() {
 }
 
 void Filler::addClearHistory() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true)) {
+		return;
+	}
 	if (_topic || _peer->isMonoforum()) {
 		return;
 	}
@@ -917,6 +922,11 @@ void Filler::addClearHistory() {
 }
 
 void Filler::addDeleteChat() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true)) {
+		return;
+	}
 	if (_topic || (!_sublist && _peer->isChannel())) {
 		return;
 	}
@@ -1108,6 +1118,11 @@ void Filler::addDirectMessages() {
 }
 
 void Filler::addExportChat() {
+	const auto &cfg = _peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return;
+	}
 	if (!_peer->canExportChatHistory()) {
 		return;
 	}
@@ -1128,6 +1143,11 @@ void Filler::addExportChat() {
 }
 
 void Filler::addTranslate() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true)) {
+		return;
+	}
 	if (_peer->translationFlag() != PeerData::TranslationFlag::Disabled
 		|| !_peer->session().premium()
 		|| !Core::App().settings().translateChatEnabled()) {
@@ -1145,6 +1165,11 @@ void Filler::addTranslate() {
 }
 
 void Filler::addReport() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)) {
+		return;
+	}
 	const auto chat = _peer->asChat();
 	const auto channel = _peer->asChannel();
 	if (_topic
@@ -1160,6 +1185,11 @@ void Filler::addReport() {
 }
 
 void Filler::addNewContact() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_add_contact"_q,
+			true)) {
+		return;
+	}
 	const auto user = _peer->asUser();
 	if (!user
 		|| user->isContact()
@@ -3088,6 +3118,12 @@ base::weak_qptr<Ui::BoxContent> ShowForwardMessagesBox(
 		Data::ForwardDraft &&draft,
 		Fn<void()> &&successCallback) {
 	const auto session = &show->session();
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		show->showToast(u"管理员已关闭转发消息功能"_q);
+		return nullptr;
+	}
 	const auto owner = &session->data();
 	const auto itemsList = owner->idsToItems(draft.ids);
 	const auto msgIds = owner->itemsToIds(itemsList);
@@ -4272,6 +4308,12 @@ Fn<void()> ClearHistoryHandler(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
 	return [=] {
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_clear_history"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭清空聊天记录功能"_q);
+			return;
+		}
 		if (!controller->showFrozenError()) {
 			controller->show(Box<DeleteMessagesBox>(peer, true));
 		}
@@ -4299,7 +4341,7 @@ Fn<void()> DeleteAndLeaveHandler(
 			*requestId = peer->session().api().request(
 				MTPmessages_GetFutureChatCreatorAfterLeave(
 					peer->input()
-			)).done([=](const MTPUser &result) {
+				)).done([=](const MTPUser &result) {
 				*requestId = 0;
 				if (result.type() == mtpc_userEmpty) {
 					leave();
@@ -4313,6 +4355,13 @@ Fn<void()> DeleteAndLeaveHandler(
 			}).send();
 		};
 		return [=] {
+			if (!peer->isChannel()
+				&& !peer->session().appConfig().get<bool>(
+					u"fdb_allow_clear_history"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭清空聊天记录与删除会话功能"_q);
+				return;
+			}
 			if (controller->showFrozenError() || (*requestId > 0)) {
 				return;
 			}
@@ -4320,6 +4369,13 @@ Fn<void()> DeleteAndLeaveHandler(
 		};
 	}
 	return [=] {
+		if (!peer->isChannel()
+			&& !peer->session().appConfig().get<bool>(
+				u"fdb_allow_clear_history"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭清空聊天记录与删除会话功能"_q);
+			return;
+		}
 		if (!controller->showFrozenError()) {
 			controller->show(Box(DeleteChatBox, peer, nullptr));
 		}
@@ -4332,6 +4388,12 @@ Fn<void()> DeleteSublistHandler(
 	const auto weak = base::make_weak(sublist.get());
 	return [=] {
 		if (const auto strong = weak.get()) {
+			if (!strong->session().appConfig().get<bool>(
+					u"fdb_allow_clear_history"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭清空聊天记录功能"_q);
+				return;
+			}
 			if (!controller->showFrozenError()) {
 				controller->show(Box(DeleteSublistBox, strong));
 			}

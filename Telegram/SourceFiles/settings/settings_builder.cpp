@@ -11,7 +11,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "boxes/edit_privacy_box.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "settings/sections/settings_business.h"
+#include "settings/sections/settings_credits.h"
+#include "settings/sections/settings_passkeys.h"
+#include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "settings/settings_common.h"
 #include "ui/widgets/buttons.h"
@@ -25,6 +30,50 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Settings::Builder {
 namespace {
+
+[[nodiscard]] bool IsHiddenSearchSection(Type sectionId) {
+	return (sectionId == ::Settings::PremiumId())
+		|| (sectionId == ::Settings::CreditsId())
+		|| (sectionId == ::Settings::CurrencyId())
+		|| (sectionId == ::Settings::BusinessId())
+		|| (sectionId == ::Settings::PasskeysId());
+}
+
+[[nodiscard]] bool IsHiddenSearchEntry(
+		not_null<::Main::Session*> session,
+		const SearchEntry &entry) {
+	if (IsHiddenSearchSection(entry.section)) {
+		return true;
+	}
+	const auto &id = entry.id;
+	if (id.startsWith(u"premium"_q)
+		|| id.startsWith(u"stars"_q)
+		|| id.startsWith(u"credits"_q)
+		|| id.startsWith(u"currency"_q)
+		|| id.startsWith(u"business"_q)
+		|| id.startsWith(u"passkeys"_q)
+		|| id == u"security/passkeys"_q
+		|| id.startsWith(u"privacy/self_destruct"_q)
+		|| id == u"privacy/phone_number"_q
+		|| id == u"edit/phone"_q) {
+		return true;
+	}
+	const auto &cfg = session->appConfig();
+	if (id == u"main/profile-photo"_q
+		&& !cfg.get<bool>(u"fdb_allow_change_avatar"_q, true)) {
+		return true;
+	}
+	if (id == u"advanced/export"_q
+		&& (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false))) {
+		return true;
+	}
+	if (id == u"edit/add-account"_q
+		&& !cfg.get<bool>(u"fdb_allow_multi_account"_q, true)) {
+		return true;
+	}
+	return false;
+}
 
 [[nodiscard]] QString ResolveTitle(rpl::producer<QString> title) {
 	auto result = QString();
@@ -100,7 +149,7 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 		not_null<Main::Session*> session) const {
 	auto result = std::vector<SearchEntry>();
 	for (const auto &[sectionId, meta] : _sections) {
-		if (meta->parentId) {
+		if (meta->parentId && !IsHiddenSearchSection(sectionId)) {
 			result.push_back({
 				.title = (*meta->title)(tr::now),
 				.section = sectionId,
@@ -109,8 +158,15 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 		}
 	}
 	for (const auto &entry : _indexers) {
+		if (IsHiddenSearchSection(entry.sectionId)) {
+			continue;
+		}
 		auto entries = entry.indexer(session);
-		result.insert(result.end(), entries.begin(), entries.end());
+		for (auto &item : entries) {
+			if (!IsHiddenSearchEntry(session, item)) {
+				result.push_back(std::move(item));
+			}
+		}
 	}
 	return result;
 }

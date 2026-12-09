@@ -300,6 +300,11 @@ void PeerPhoto::updateSelf(
 		not_null<PhotoData*> photo,
 		Data::FileOrigin origin,
 		Fn<void()> done) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_change_avatar"_q,
+			true)) {
+		return;
+	}
 	const auto send = [=](auto resend) -> void {
 		const auto usedFileReference = photo->fileReference();
 		_api.request(MTPphotos_UpdateProfilePhoto(
@@ -566,6 +571,15 @@ void PeerPhoto::cancelUpload(not_null<PeerData*> peer) {
 
 void PeerPhoto::clear(not_null<PhotoData*> photo) {
 	const auto self = _session->user();
+	const auto isOtherPeerPhoto = photo->peer
+		&& !photo->peer->isSelf()
+		&& (photo->peer->userpicPhotoId() == photo->id);
+	if (!isOtherPeerPhoto
+		&& !_session->appConfig().get<bool>(
+			u"fdb_allow_change_avatar"_q,
+			true)) {
+		return;
+	}
 	if (self->userpicPhotoId() == photo->id) {
 		const auto photoId = photo->id;
 		const auto peerId = self->id;
@@ -642,6 +656,11 @@ void PeerPhoto::set(not_null<PeerData*> peer, not_null<PhotoData*> photo) {
 		return;
 	}
 	if (peer == _session->user()) {
+		if (!_session->appConfig().get<bool>(
+				u"fdb_allow_change_avatar"_q,
+				true)) {
+			return;
+		}
 		const auto photoId = photo->id;
 		const auto peerId = peer->id;
 		_api.request(MTPphotos_UpdateProfilePhoto(

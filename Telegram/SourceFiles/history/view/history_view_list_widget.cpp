@@ -76,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lang/lang_tag.h"
 #include "layout/layout_selection.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -7376,6 +7377,12 @@ void ConfirmDeleteSelectedItems(not_null<ListWidget*> widget) {
 void ConfirmForwardSelectedItems(not_null<ListWidget*> widget) {
 	const auto items = widget->getSelectedItems();
 	if (items.empty()) {
+		return;
+	}
+	const auto &cfg = widget->controller()->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		widget->controller()->showToast(u"管理员已关闭转发消息功能"_q);
 		return;
 	}
 	for (const auto &item : items) {

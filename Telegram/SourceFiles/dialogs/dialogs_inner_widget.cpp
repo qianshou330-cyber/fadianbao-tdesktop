@@ -73,6 +73,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
@@ -4716,18 +4717,22 @@ void InnerWidget::refreshFilterResults() {
 	const auto words = mentionsSearch
 		? QStringList(_filter)
 		: TextUtilities::PrepareSearchWords(_filter);
+	const auto allowSaved = session().appConfig().get<bool>(
+		u"fdb_allow_saved_messages"_q,
+		true);
 	_filterResults.clear();
 	const auto append = [&](not_null<IndexedList*> list) {
 		const auto results = list->filtered(words);
 		auto top = filteredHeight();
-		auto i = _filterResults.insert(
-			end(_filterResults),
-			begin(results),
-			end(results));
-		for (const auto e = end(_filterResults); i != e; ++i) {
-			i->top = top;
-			i->row->recountHeight(_narrowRatio, _filterId);
-			top += i->row->height();
+		for (const auto &row : results) {
+			if (!allowSaved && row->key().peer() && row->key().peer()->isSelf()) {
+				continue;
+			}
+			_filterResults.emplace_back(row);
+			auto &added = _filterResults.back();
+			added.top = top;
+			added.row->recountHeight(_narrowRatio, _filterId);
+			top += added.row->height();
 		}
 	};
 	if (_searchState.filterChatsList() && !words.isEmpty()) {
@@ -4746,6 +4751,9 @@ void InnerWidget::refreshFilterResults() {
 		}
 	}
 	for (const auto &[key, row] : _filterResultsGlobal) {
+		if (!allowSaved && key.peer() && key.peer()->isSelf()) {
+			continue;
+		}
 		if (!ranges::contains(_filterResults, key, &FilterResult::key)) {
 			const auto height = filteredHeight();
 			_filterResults.emplace_back(row.get());
@@ -4756,6 +4764,13 @@ void InnerWidget::refreshFilterResults() {
 }
 
 void InnerWidget::appendToFiltered(Key key) {
+	if (key.peer()
+		&& key.peer()->isSelf()
+		&& !session().appConfig().get<bool>(
+			u"fdb_allow_saved_messages"_q,
+			true)) {
+		return;
+	}
 	for (const auto &row : _filterResults) {
 		if (row.key() == key) {
 			return;
@@ -6698,6 +6713,12 @@ void InnerWidget::setupShortcuts() {
 			return jumpToDialogRow(last);
 		});
 		request->check(Command::ChatSelf) && request->handle([=] {
+			if (!session().appConfig().get<bool>(
+					u"fdb_allow_saved_messages"_q,
+					true)) {
+				_controller->showToast(u"管理员已关闭收藏夹功能"_q);
+				return true;
+			}
 			_controller->showThread(
 				session().data().history(session().user()),
 				ShowAtUnreadMsgId,
