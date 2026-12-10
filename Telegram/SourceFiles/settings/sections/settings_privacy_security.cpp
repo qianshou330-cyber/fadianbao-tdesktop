@@ -542,28 +542,27 @@ void BuildSecuritySection(
 				st::boxRowPadding);
 			Ui::AddSkip(layout);
 
-			const auto oldField = layout->add(
-				object_ptr<Ui::PasswordInput>(
-					box,
-					st::defaultInputField,
-					rpl::single(u"旧密码"_q)),
-				st::boxRowPadding);
+			const auto addPasswordField = [&](const QString &placeholder) {
+				const auto &fieldSt = st::defaultInputField;
+				const auto row = box->addRow(object_ptr<Ui::RpWidget>(box));
+				row->resize(row->width(), fieldSt.heightMin);
+				const auto field = Ui::CreateChild<Ui::PasswordInput>(
+					row,
+					fieldSt,
+					rpl::single(placeholder));
+				row->sizeValue() | rpl::on_next([=](QSize size) {
+					field->resize(size.width(), field->height());
+				}, row->lifetime());
+				return field;
+			};
+
+			const auto oldField = addPasswordField(u"旧密码"_q);
 			Ui::AddSkip(layout);
 
-			const auto newField = layout->add(
-				object_ptr<Ui::PasswordInput>(
-					box,
-					st::defaultInputField,
-					rpl::single(u"新密码（至少 6 位）"_q)),
-				st::boxRowPadding);
+			const auto newField = addPasswordField(u"新密码（至少 6 位）"_q);
 			Ui::AddSkip(layout);
 
-			const auto confirmField = layout->add(
-				object_ptr<Ui::PasswordInput>(
-					box,
-					st::defaultInputField,
-					rpl::single(u"确认新密码"_q)),
-				st::boxRowPadding);
+			const auto confirmField = addPasswordField(u"确认新密码"_q);
 			Ui::AddSkip(layout);
 
 			struct ChangePasswordState {
