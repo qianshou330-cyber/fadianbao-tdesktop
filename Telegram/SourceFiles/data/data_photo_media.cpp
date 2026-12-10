@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "platform/platform_file_utilities.h"
@@ -202,6 +203,11 @@ void PhotoMedia::collectLocalData(not_null<PhotoMedia*> local) {
 }
 
 bool PhotoMedia::saveToFile(const QString &path) {
+	const auto &cfg = _owner->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 	constexpr auto large = PhotoSize::Large;
 	const auto video = videoContent(large);
 	const auto bytes = video.isEmpty() ? imageBytes(large) : video;
@@ -225,6 +231,11 @@ bool PhotoMedia::saveToFile(const QString &path) {
 }
 
 bool PhotoMedia::setToClipboard() {
+	const auto &cfg = _owner->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 	constexpr auto large = PhotoSize::Large;
 	if (const auto video = videoContent(large); !video.isEmpty()) {
 		return false;

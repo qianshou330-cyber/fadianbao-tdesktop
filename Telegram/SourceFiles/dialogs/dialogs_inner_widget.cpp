@@ -4149,7 +4149,10 @@ void InnerWidget::fillSearchResultMenu(
 				document->cancel();
 			}, &st::menuIconCancel);
 		} else {
-			const auto filepath = document->filepath(true);
+			const auto filepath = (!document->forbidsFileSave()
+				&& !item->forbidsSaving())
+				? document->filepath(true)
+				: QString();
 			if (!filepath.isEmpty()) {
 				menu->addAction((Platform::IsMac()
 					? tr::lng_context_show_in_finder(tr::now)
@@ -4160,7 +4163,9 @@ void InnerWidget::fillSearchResultMenu(
 						[=] { File::ShowInFolder(filepath); }),
 					&st::menuIconShowInFolder);
 			}
-			if (item->allowsForward()) {
+			if (item->allowsForward()
+				&& !item->forbidsSaving()
+				&& !document->forbidsFileSave()) {
 				HistoryView::AddSaveDocumentAction(
 					Ui::Menu::CreateAddActionCallback(menu),
 					item,
@@ -6716,7 +6721,7 @@ void InnerWidget::setupShortcuts() {
 			if (!session().appConfig().get<bool>(
 					u"fdb_allow_saved_messages"_q,
 					true)) {
-				_controller->showToast(u"管理员已关闭收藏夹功能"_q);
+				_controller->showToast(u"管理员已关闭我的收藏功能"_q);
 				return true;
 			}
 			_controller->showThread(

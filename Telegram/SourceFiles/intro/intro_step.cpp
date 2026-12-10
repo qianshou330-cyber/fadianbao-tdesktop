@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/fade_wrap.h"
+#include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 
@@ -419,28 +420,50 @@ void Step::paintContentSnapshot(QPainter &p, const QPixmap &snapshot, float64 al
 }
 
 void Step::prepareCoverMask() {
-	if (!_coverMask.isNull()) return;
+	if (!_coverMask.isNull() && !_coverLogo.isNull()) return;
 
-	auto maskWidth = style::DevicePixelRatio();
-	auto maskHeight = st::introCoverHeight * style::DevicePixelRatio();
-	auto mask = QImage(maskWidth, maskHeight, QImage::Format_ARGB32_Premultiplied);
-	auto maskInts = reinterpret_cast<uint32*>(mask.bits());
-	Assert(mask.depth() == (sizeof(uint32) << 3));
-	auto maskIntsPerLineAdded = (mask.bytesPerLine() >> 2) - maskWidth;
-	Assert(maskIntsPerLineAdded >= 0);
-	auto realHeight = static_cast<float64>(maskHeight - 1);
-	for (auto y = 0; y != maskHeight; ++y) {
-		auto color = anim::color(st::introCoverTopBg, st::introCoverBottomBg, y / realHeight);
-		auto colorInt = anim::getPremultiplied(color);
-		for (auto x = 0; x != maskWidth; ++x) {
-			*maskInts++ = colorInt;
+	const auto ratio = style::DevicePixelRatio();
+	if (_coverMask.isNull()) {
+		auto maskWidth = ratio;
+		auto maskHeight = st::introCoverHeight * ratio;
+		auto mask = QImage(maskWidth, maskHeight, QImage::Format_ARGB32_Premultiplied);
+		auto maskInts = reinterpret_cast<uint32*>(mask.bits());
+		Assert(mask.depth() == (sizeof(uint32) << 3));
+		auto maskIntsPerLineAdded = (mask.bytesPerLine() >> 2) - maskWidth;
+		Assert(maskIntsPerLineAdded >= 0);
+		auto realHeight = static_cast<float64>(maskHeight - 1);
+		const auto topBg = QColor(0x14, 0x15, 0x18);
+		const auto bottomBg = QColor(0x0A, 0x0B, 0x0D);
+		for (auto y = 0; y != maskHeight; ++y) {
+			auto color = anim::color(topBg, bottomBg, y / realHeight);
+			auto colorInt = anim::getPremultiplied(color);
+			for (auto x = 0; x != maskWidth; ++x) {
+				*maskInts++ = colorInt;
+			}
+			maskInts += maskIntsPerLineAdded;
 		}
-		maskInts += maskIntsPerLineAdded;
+		_coverMask = Ui::PixmapFromImage(std::move(mask));
 	}
-	_coverMask = Ui::PixmapFromImage(std::move(mask));
+	if (_coverLogo.isNull()) {
+		constexpr auto kCoverLogoSize = 88;
+		auto img = QImage(u":/gui/art/logo_256.png"_q);
+		if (!img.isNull()) {
+			const auto scaledPx = kCoverLogoSize * ratio;
+			img = img.scaled(
+				scaledPx,
+				scaledPx,
+				Qt::KeepAspectRatio,
+				Qt::SmoothTransformation);
+			_coverLogo = Ui::PixmapFromImage(std::move(img));
+			_coverLogo.setDevicePixelRatio(ratio);
+		}
+	}
 }
 
 void Step::paintCover(QPainter &p, int top) {
+	if (_coverMask.isNull() || _coverLogo.isNull()) {
+		prepareCoverMask();
+	}
 	auto coverHeight = top + st::introCoverHeight;
 	if (coverHeight > 0) {
 		p.drawPixmap(
@@ -453,37 +476,21 @@ void Step::paintCover(QPainter &p, int top) {
 				coverHeight * style::DevicePixelRatio()));
 	}
 
-	auto left = 0;
-	auto right = 0;
-	if (width() < st::introCoverMaxWidth) {
-		auto iconsMaxSkip = st::introCoverMaxWidth - st::introCoverLeft.width() - st::introCoverRight.width();
-		auto iconsSkip = st::introCoverIconsMinSkip + (iconsMaxSkip - st::introCoverIconsMinSkip) * (width() - st::introStepWidth) / (st::introCoverMaxWidth - st::introStepWidth);
-		auto outside = iconsSkip + st::introCoverLeft.width() + st::introCoverRight.width() - width();
-		left = -outside / 2;
-		right = -outside - left;
+	if (!_coverLogo.isNull() && coverHeight > 0) {
+		constexpr auto kCoverLogoSize = 88;
+		const auto logoLeft = (width() - kCoverLogoSize) / 2;
+		const auto logoTop = top + (st::introCoverHeight - kCoverLogoSize) / 2;
+		auto hq = PainterHighQualityEnabler(p);
+		p.drawPixmap(
+			QRect(logoLeft, logoTop, kCoverLogoSize, kCoverLogoSize),
+			_coverLogo);
+		p.setPen(QPen(QColor(255, 255, 255, 34), 1.));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(
+			QRectF(logoLeft + 0.5, logoTop + 0.5, kCoverLogoSize - 1., kCoverLogoSize - 1.),
+			20.,
+			20.);
 	}
-	if (top < 0) {
-		auto shown = float64(coverHeight) / st::introCoverHeight;
-		const auto leftFull = left + st::introCoverLeft.width();
-		auto leftShown = int(base::SafeRound(shown * leftFull));
-		left = leftShown - st::introCoverLeft.width();
-		const auto rightFull = right + st::introCoverRight.width();
-		auto rightShown = int(base::SafeRound(shown * rightFull));
-		right = rightShown - st::introCoverRight.width();
-	}
-	st::introCoverLeft.paint(p, left, coverHeight - st::introCoverLeft.height(), width());
-	st::introCoverRight.paint(p, width() - right - st::introCoverRight.width(), coverHeight - st::introCoverRight.height(), width());
-
-	auto planeLeft = (width() - st::introCoverIcon.width()) / 2 - st::introCoverIconLeft;
-	auto planeTop = top + st::introCoverIconTop;
-	if (top < 0 && !_hasCover) {
-		const auto ratio = float64(st::introPlaneWidth / st::introPlaneHeight);
-		auto deltaLeft = -int(base::SafeRound(ratio * top));
-//		auto deltaTop = top;
-		planeLeft += deltaLeft;
-	//	planeTop += top;
-	}
-	st::introCoverIcon.paint(p, planeLeft, planeTop, width());
 }
 
 int Step::contentLeft() const {

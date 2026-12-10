@@ -707,7 +707,7 @@ bool PeerData::canCreateTodoLists(bool forbidInForums) const {
 	if (isMonoforum() || isBroadcast()) {
 		return false;
 	}
-	return Data::CanSend(this, ChatRestriction::SendPolls, forbidInForums)
+	return Data::CanSend(this, ChatRestriction::SendOther, forbidInForums)
 		|| isUser();
 }
 

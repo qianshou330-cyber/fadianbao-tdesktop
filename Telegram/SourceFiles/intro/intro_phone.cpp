@@ -7,30 +7,71 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
 
-#include "boxes/about_box.h"
 #include "boxes/abstract_box.h"
 #include "core/application.h"
-#include "core/fdb_server_override.h"
 #include "intro/intro_signup.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "mtproto/mtp_instance.h"
+#include "ui/painter.h"
+#include "ui/ui_utility.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
 
 #include "styles/style_intro.h"
 
+#include <algorithm>
+
 namespace Intro {
 namespace details {
+namespace {
+
+constexpr auto kAuthLogoSize = 52;
+
+[[nodiscard]] QPixmap LoadAuthLogoPixmap() {
+	const auto ratio = style::DevicePixelRatio();
+	auto img = QImage(u":/gui/art/logo_256.png"_q);
+	if (img.isNull()) {
+		return QPixmap();
+	}
+	const auto scaledPx = kAuthLogoSize * ratio;
+	img = img.scaled(
+		scaledPx,
+		scaledPx,
+		Qt::KeepAspectRatio,
+		Qt::SmoothTransformation);
+	auto pixmap = Ui::PixmapFromImage(std::move(img));
+	pixmap.setDevicePixelRatio(ratio);
+	return pixmap;
+}
+
+} // namespace
 
 PhoneWidget::PhoneWidget(
 	QWidget *parent,
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
 : Step(parent, account, data)
+, _brandLogo(this)
 , _username(this, st::introName, rpl::single(u"账号 / 用户名 / 手机号"_q))
 , _password(this, st::introPassword, rpl::single(u"密码"_q)) {
+	_brandLogo->resize(kAuthLogoSize, kAuthLogoSize);
+	_brandLogo->setAttribute(Qt::WA_TransparentForMouseEvents);
+	const auto logoPixmap = _brandLogo->lifetime().make_state<QPixmap>(
+		LoadAuthLogoPixmap());
+	_brandLogo->paintRequest(
+	) | rpl::on_next([=] {
+		if (logoPixmap->isNull()) {
+			return;
+		}
+		auto p = QPainter(_brandLogo.data());
+		auto hq = PainterHighQualityEnabler(p);
+		p.drawPixmap(
+			QRect(0, 0, kAuthLogoSize, kAuthLogoSize),
+			*logoPixmap);
+	}, _brandLogo->lifetime());
+
 	_username->setAccessibleName(u"账号 / 用户名 / 手机号"_q);
 	_password->setAccessibleName(u"密码"_q);
 
@@ -87,30 +128,12 @@ void PhoneWidget::setupSignupLink() {
 	toSignup->setClickedCallback([=] {
 		goNext<SignupWidget>();
 	});
-
-	const auto serverSettings = Ui::CreateChild<Ui::LinkButton>(
-		this,
-		u"私有服务器设置（%1）"_q.arg(FdbConfig::DisplayEndpoint()));
-	serverSettings->setAccessibleName(u"私有服务器设置"_q);
-	_serverSettings = serverSettings;
-	serverSettings->show();
-
-	rpl::combine(
-		sizeValue(),
-		serverSettings->widthValue()
-	) | rpl::on_next([=](QSize size, int linkWidth) {
-		serverSettings->moveToLeft(
-			(size.width() - linkWidth) / 2,
-			contentTop() + st::introNextTop + st::introNextButton.height + 44);
-	}, serverSettings->lifetime());
-
-	serverSettings->setClickedCallback([=] {
-		Ui::show(Box(FdbServerSettingsBox));
-	});
 }
 
 void PhoneWidget::resizeEvent(QResizeEvent *e) {
 	Step::resizeEvent(e);
+	const auto logoTop = std::max(14, contentTop() - kAuthLogoSize - 14);
+	_brandLogo->moveToLeft((width() - kAuthLogoSize) / 2, logoTop);
 	const auto firstTop = contentTop() + st::introStepFieldTop - 8;
 	const auto secondTop = firstTop + st::introName.heightMin + st::introPhoneTop + 2;
 	_username->moveToLeft(contentLeft(), firstTop);
@@ -198,8 +221,8 @@ void PhoneWidget::activate() {
 
 void PhoneWidget::finished() {
 	Step::finished();
-	apiClear();
 	cancelled();
+	apiClear();
 }
 
 void PhoneWidget::cancelled() {

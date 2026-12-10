@@ -370,12 +370,11 @@ bool CloudManager::showOfferSwitchBox() {
 	};
 	Ui::show(
 		Ui::MakeConfirmBox({
-			.text = QString("Do you want to switch your language to ")
-			+ language.nativeName
-			+ QString("? You can always change your language in Settings."),
+			.text = u"是否将界面语言切换为 %1？您随时可以在“设置”中更改语言。"_q
+				.arg(language.nativeName),
 			.confirmed = confirm,
 			.cancelled = cancel,
-			.confirmText = QString("Change"),
+			.confirmText = u"切换"_q,
 		}),
 		Ui::LayerOption::KeepOther);
 	return true;

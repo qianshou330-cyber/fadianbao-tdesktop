@@ -479,7 +479,9 @@ void AddDocumentActions(
 			[=] { ToggleFavedSticker(controller, document, contextId); },
 			isFaved ? &st::menuIconUnfave : &st::menuIconFave);
 	}
-	if (!document->filepath(true).isEmpty()) {
+	if (!document->filepath(true).isEmpty()
+		&& !document->forbidsFileSave()
+		&& (!item || !list->hasCopyMediaRestriction(item))) {
 		menu->addAction(
 			(Platform::IsMac()
 				? tr::lng_context_show_in_finder(tr::now)

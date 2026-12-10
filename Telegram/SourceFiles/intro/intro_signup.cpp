@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "mtproto/mtp_instance.h"
+#include "ui/painter.h"
+#include "ui/ui_utility.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/password_input.h"
@@ -25,6 +27,24 @@ namespace details {
 namespace {
 
 constexpr auto kDefaultSmsCooldownSeconds = 60;
+constexpr auto kAuthLogoSize = 52;
+
+[[nodiscard]] QPixmap LoadAuthLogoPixmap() {
+	const auto ratio = style::DevicePixelRatio();
+	auto img = QImage(u":/gui/art/logo_256.png"_q);
+	if (img.isNull()) {
+		return QPixmap();
+	}
+	const auto scaledPx = kAuthLogoSize * ratio;
+	img = img.scaled(
+		scaledPx,
+		scaledPx,
+		Qt::KeepAspectRatio,
+		Qt::SmoothTransformation);
+	auto pixmap = Ui::PixmapFromImage(std::move(img));
+	pixmap.setDevicePixelRatio(ratio);
+	return pixmap;
+}
 
 [[nodiscard]] QString NormalizePhone(const QString &raw) {
 	auto out = QString();
@@ -36,6 +56,10 @@ constexpr auto kDefaultSmsCooldownSeconds = 60;
 	}
 	if (out.startsWith(u"+86"_q) && out.size() == 14) {
 		out = out.mid(3);
+	} else if (out.startsWith(u"0086"_q) && out.size() == 15) {
+		out = out.mid(4);
+	} else if (out.startsWith(u"86"_q) && out.size() == 13) {
+		out = out.mid(2);
 	}
 	return out;
 }
@@ -62,22 +86,41 @@ SignupWidget::SignupWidget(
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
 : Step(parent, account, data)
+, _brandLogo(this)
 , _phone(this, st::introSignupField, rpl::single(u"手机号（11位）"_q))
 , _smsCode(this, st::introSignupField, rpl::single(u"6位短信验证码"_q))
 , _smsButtonText(u"获取验证码"_q)
 , _sendSmsBtn(this, _smsButtonText.value(), st::introSignupSmsButton)
-, _username(this, st::introSignupField, rpl::single(u"用户名（选填，默认手机号）"_q))
+, _usernamePlaceholder(u"用户名（选填）"_q)
+, _username(this, st::introSignupField, _usernamePlaceholder.value())
 , _nickname(this, st::introSignupField, rpl::single(u"昵称（选填）"_q))
 , _password(this, st::introSignupField, rpl::single(u"密码（≥6位）"_q))
-, _inviteCode(this, st::introSignupField, rpl::single(u"管理员邀请码（选填）"_q))
+, _invitePlaceholder(u"管理员邀请码（选填）"_q)
+, _inviteCode(this, st::introSignupField, _invitePlaceholder.value())
 , _smsTimer([=] { onSmsTimerTick(); }) {
-	_phone->setMaxLength(16);
+	_brandLogo->resize(kAuthLogoSize, kAuthLogoSize);
+	_brandLogo->setAttribute(Qt::WA_TransparentForMouseEvents);
+	const auto logoPixmap = _brandLogo->lifetime().make_state<QPixmap>(
+		LoadAuthLogoPixmap());
+	_brandLogo->paintRequest(
+	) | rpl::on_next([=] {
+		if (logoPixmap->isNull()) {
+			return;
+		}
+		auto p = QPainter(_brandLogo.data());
+		auto hq = PainterHighQualityEnabler(p);
+		p.drawPixmap(
+			QRect(0, 0, kAuthLogoSize, kAuthLogoSize),
+			*logoPixmap);
+	}, _brandLogo->lifetime());
+
+	_phone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
 
 	_phone->setAccessibleName(u"手机号（11位）"_q);
 	_smsCode->setAccessibleName(u"6位短信验证码"_q);
 	_sendSmsBtn->setAccessibleName(u"获取验证码"_q);
-	_username->setAccessibleName(u"用户名（选填，默认手机号）"_q);
+	_username->setAccessibleName(u"用户名（选填）"_q);
 	_nickname->setAccessibleName(u"昵称（选填）"_q);
 	_password->setAccessibleName(u"密码（≥6位）"_q);
 	_inviteCode->setAccessibleName(u"管理员邀请码（选填）"_q);
@@ -141,9 +184,88 @@ SignupWidget::SignupWidget(
 	toLogin->setClickedCallback([=] {
 		goBack();
 	});
+
+	updateSmsButtonState();
 }
 
 void SignupWidget::finishInit() {
+	if (_appConfigRequest) {
+		api().request(base::take(_appConfigRequest)).cancel();
+	}
+	_appConfigRequest = api().request(MTPhelp_GetAppConfig(
+		MTP_int(0)
+	)).done([=](const MTPhelp_AppConfig &result) {
+		_appConfigRequest = 0;
+		result.match([&](const MTPDhelp_appConfig &data) {
+			const auto &config = data.vconfig();
+			if (config.type() != mtpc_jsonObject) {
+				return;
+			}
+			for (const auto &element : config.c_jsonObject().vvalue().v) {
+				element.match([&](const MTPDjsonObjectValue &entry) {
+					const auto key = qs(entry.vkey());
+					const auto &val = entry.vvalue();
+					if (key == u"fdb_registration_mode"_q
+						&& val.type() == mtpc_jsonString) {
+						_registrationMode = qs(val.c_jsonString().vvalue())
+							.trimmed()
+							.toLower();
+					} else if (key == u"fdb_sms_register_enabled"_q
+						&& val.type() == mtpc_jsonBool) {
+						_smsRegisterEnabled = mtpIsTrue(
+							val.c_jsonBool().vvalue());
+					}
+				});
+			}
+			applyRegistrationConfig();
+		}, [](const MTPDhelp_appConfigNotModified &) {
+		});
+	}).fail([=] {
+		_appConfigRequest = 0;
+	}).send();
+}
+
+void SignupWidget::applyRegistrationConfig() {
+	const auto mode = _registrationMode;
+	const auto smsMode = (mode == u"sms_open"_q)
+		|| (mode == u"sms_and_invite"_q);
+	_showSmsRow = _smsRegisterEnabled || smsMode;
+
+	if (mode == u"sms_open"_q) {
+		setDescriptionText(rpl::single(
+			u"请输入手机号并完成短信验证码注册"_q));
+		_invitePlaceholder = u"管理员邀请码（选填）"_q;
+		_inviteCode->setAccessibleName(u"管理员邀请码（选填）"_q);
+	} else if (mode == u"sms_and_invite"_q) {
+		setDescriptionText(rpl::single(
+			u"需要手机号短信验证码与管理员邀请码注册"_q));
+		_invitePlaceholder = u"管理员邀请码（必填）"_q;
+		_inviteCode->setAccessibleName(u"管理员邀请码（必填）"_q);
+	} else if (mode == u"invite_only"_q) {
+		setDescriptionText(rpl::single(_showSmsRow
+			? u"需要管理员邀请码（支持选填手机号短信验证）"_q
+			: u"请输入账号信息与 6 位管理员邀请码注册"_q));
+		_invitePlaceholder = u"管理员邀请码（必填）"_q;
+		_inviteCode->setAccessibleName(u"管理员邀请码（必填）"_q);
+	} else if (mode == u"admin_only"_q) {
+		setDescriptionText(rpl::single(
+			u"当前仅限管理员后台创建账号，请联系管理员"_q));
+		_invitePlaceholder = u"管理员邀请码（选填）"_q;
+		_inviteCode->setAccessibleName(u"管理员邀请码（选填）"_q);
+	} else if (mode == u"open"_q) {
+		setDescriptionText(rpl::single(_showSmsRow
+			? u"支持手机号短信验证码或直接填写账号注册"_q
+			: u"请填写账号信息完成注册"_q));
+		_invitePlaceholder = u"管理员邀请码（选填）"_q;
+		_inviteCode->setAccessibleName(u"管理员邀请码（选填）"_q);
+	}
+
+	const auto usernamePh = _showSmsRow
+		? u"用户名（选填）"_q
+		: u"用户名（必填）"_q;
+	_usernamePlaceholder = usernamePh;
+	_username->setAccessibleName(usernamePh);
+	updateControlsGeometry();
 }
 
 void SignupWidget::resizeEvent(QResizeEvent *e) {
@@ -153,12 +275,16 @@ void SignupWidget::resizeEvent(QResizeEvent *e) {
 
 void SignupWidget::updateControlsGeometry() {
 	// Geometry budget relative to contentTop():
-	// Title [1..24], Description [34..54], Row1 [76..122], Row2 [129..175],
-	// Row3 [182..228], Error [235..255], NextButton [266..308], ToLogin [326..346].
+	// Logo above contentTop, Title [1..24], Description [34..54],
+	// Row1 [76..122], Row2 [129..175], Row3 [182..228],
+	// Error [235..255], NextButton [266..308], ToLogin [326..346].
+	const auto logoTop = std::max(14, contentTop() - kAuthLogoSize - 14);
+	_brandLogo->moveToLeft((width() - kAuthLogoSize) / 2, logoTop);
+
 	const auto totalWidth = std::clamp(
 		width() - 20,
 		st::introNextButton.width,
-		360);
+		400);
 	const auto formLeft = (width() - totalWidth) / 2;
 	const auto colGap = 12;
 	const auto colWidth = (totalWidth - colGap) / 2;
@@ -172,8 +298,14 @@ void SignupWidget::updateControlsGeometry() {
 	const auto fieldHeight = st::introSignupField.heightMin;
 	const auto rowGap = 7;
 	const auto row1Top = contentTop() + st::introStepFieldTop - 20;
-	const auto row2Top = row1Top + fieldHeight + rowGap;
+	const auto row2Top = _showSmsRow
+		? (row1Top + fieldHeight + rowGap)
+		: (row1Top + 14);
 	const auto row3Top = row2Top + fieldHeight + rowGap;
+
+	_phone->setVisible(_showSmsRow);
+	_smsCode->setVisible(_showSmsRow);
+	_sendSmsBtn->setVisible(_showSmsRow);
 
 	_phone->resize(phoneWidth, fieldHeight);
 	_smsCode->resize(smsCodeWidth, fieldHeight);
@@ -197,7 +329,11 @@ void SignupWidget::updateControlsGeometry() {
 }
 
 void SignupWidget::setInnerFocus() {
-	_phone->setFocusFast();
+	if (_showSmsRow) {
+		_phone->setFocusFast();
+	} else {
+		_username->setFocusFast();
+	}
 }
 
 void SignupWidget::activate() {
@@ -214,6 +350,9 @@ void SignupWidget::finished() {
 }
 
 void SignupWidget::cancelled() {
+	if (_appConfigRequest) {
+		api().request(base::take(_appConfigRequest)).cancel();
+	}
 	if (_sentRequest) {
 		api().request(base::take(_sentRequest)).cancel();
 	}
@@ -327,15 +466,29 @@ void SignupWidget::updateSmsButtonState() {
 	if (busy) {
 		_smsButtonText = u"发送中..."_q;
 	} else if (cooling) {
-		_smsButtonText = u"%1s后重发"_q.arg(_smsCooldownSeconds);
+		if (_smsCooldownSeconds >= 100) {
+			const auto mins = _smsCooldownSeconds / 60;
+			const auto secs = _smsCooldownSeconds % 60;
+			_smsButtonText = u"%1:%2后重发"_q
+				.arg(mins, 2, 10, QChar('0'))
+				.arg(secs, 2, 10, QChar('0'));
+		} else {
+			_smsButtonText = u"%1s后重发"_q.arg(_smsCooldownSeconds);
+		}
 	} else {
 		_smsButtonText = u"获取验证码"_q;
 	}
 	_sendSmsBtn->setDisabled(disabled);
 	_sendSmsBtn->setAttribute(Qt::WA_TransparentForMouseEvents, disabled);
-	_sendSmsBtn->setTextFgOverride(disabled
-		? std::make_optional(st::windowSubTextFg->c)
-		: std::nullopt);
+	if (disabled) {
+		_sendSmsBtn->setBrushOverride(std::nullopt);
+		_sendSmsBtn->setRippleOverride(std::nullopt);
+		_sendSmsBtn->setTextFgOverride(st::windowSubTextFg->c);
+	} else {
+		_sendSmsBtn->setBrushOverride(QBrush(QColor(0x18, 0x1A, 0x1F)));
+		_sendSmsBtn->setRippleOverride(QColor(0x26, 0x29, 0x30));
+		_sendSmsBtn->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
+	}
 }
 
 void SignupWidget::signupSubmitDone(const MTPauth_Authorization &result) {
@@ -406,8 +559,8 @@ void SignupWidget::submit() {
 	if (_sentRequest || isHidden()) {
 		return;
 	}
-	const auto phone = NormalizePhone(_phone->getLastText());
-	const auto smsCode = _smsCode->getLastText().trimmed();
+	const auto phone = _showSmsRow ? NormalizePhone(_phone->getLastText()) : QString();
+	const auto smsCode = _showSmsRow ? _smsCode->getLastText().trimmed() : QString();
 	const auto username = _username->getLastText().trimmed();
 	const auto nickname = _nickname->getLastText().trimmed();
 	const auto password = _password->getLastText();
@@ -415,9 +568,15 @@ void SignupWidget::submit() {
 
 	const auto effectiveUsername = username.isEmpty() ? phone : username;
 	if (effectiveUsername.isEmpty()) {
-		_phone->showError();
-		showError(rpl::single(u"请输入手机号或用户名"_q));
-		_phone->setFocus();
+		if (_showSmsRow) {
+			_phone->showError();
+			showError(rpl::single(u"请输入手机号或用户名"_q));
+			_phone->setFocus();
+		} else {
+			_username->showError();
+			showError(rpl::single(u"请输入用户名"_q));
+			_username->setFocus();
+		}
 		return;
 	}
 	if (!phone.isEmpty() && !IsValidChinaMobile(phone)) {

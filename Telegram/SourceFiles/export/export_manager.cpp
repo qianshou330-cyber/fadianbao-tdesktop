@@ -90,6 +90,14 @@ void Manager::setupPanel(not_null<Main::Session*> session) {
 		stop();
 	}, _panel->lifetime());
 
+	session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (IsExportBlockedByPolicy(session)) {
+			LOG(("Export Info: Stop forced by policy refresh."));
+			stop();
+		}
+	}, _panel->lifetime());
+
 	_viewChanges.fire(_panel.get());
 
 	_panel->stopRequests(

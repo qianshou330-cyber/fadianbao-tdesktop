@@ -23,7 +23,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/username_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
-#include "core/fdb_server_override.h"
 #include "data/components/credits.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_chat_filters.h"
@@ -126,6 +125,7 @@ private:
 	const not_null<Window::SessionController*> _controller;
 	const not_null<UserData*> _user;
 	Info::Profile::EmojiStatusPanel _emojiStatusPanel;
+	Info::Profile::Badge _verified;
 	Info::Profile::Badge _badge;
 
 	object_ptr<Ui::UserpicButton> _userpic;
@@ -148,6 +148,18 @@ Cover::Cover(
 		+ st::settingsPhotoBottom)
 , _controller(controller)
 , _user(user)
+, _verified(
+	this,
+	st::settingsCoverBadge,
+	&user->session(),
+	Info::Profile::VerifiedContentForPeer(user),
+	nullptr,
+	[=] {
+		return controller->isGifPausedAtLeastFor(
+			Window::GifPauseReason::Layer);
+	},
+	0, // customStatusLoopsLimit
+	Info::Profile::BadgeType::Verified)
 , _badge(
 	this,
 	st::settingsCoverBadge,
@@ -238,7 +250,10 @@ Cover::Cover(
 			_badge.widget(),
 			_badge.sizeTag());
 	});
-	_badge.updated() | rpl::on_next([=] {
+	rpl::merge(
+		_verified.updated(),
+		_badge.updated()
+	) | rpl::on_next([=] {
 		refreshNameGeometry(width());
 	}, _name->lifetime());
 
@@ -329,14 +344,27 @@ void Cover::refreshNameGeometry(int newWidth) {
 		- nameLeft
 		- st::infoProfileCover.rightSkip
 		- qrButtonWidth;
-	if (const auto width = _badge.widget() ? _badge.widget()->width() : 0) {
-		nameWidth -= st::infoVerifiedCheckPosition.x() + width;
+	const auto verifiedWidth = _verified.widget()
+		? _verified.widget()->width()
+		: 0;
+	const auto badgeWidth = _badge.widget()
+		? _badge.widget()->width()
+		: 0;
+	if (verifiedWidth > 0) {
+		nameWidth -= st::settingsCoverBadge.position.x() + verifiedWidth;
 	}
-	_name->resizeToNaturalWidth(nameWidth);
+	if (badgeWidth > 0) {
+		nameWidth -= st::settingsCoverBadge.position.x() + badgeWidth;
+	}
+	_name->resizeToNaturalWidth(std::max(0, nameWidth));
 	_name->moveToLeft(nameLeft, nameTop, newWidth);
-	const auto badgeLeft = nameLeft + _name->width();
+	auto badgeLeft = nameLeft + _name->width();
 	const auto badgeTop = nameTop;
 	const auto badgeBottom = nameTop + _name->height();
+	if (verifiedWidth > 0) {
+		_verified.move(badgeLeft, badgeTop, badgeBottom);
+		badgeLeft += st::settingsCoverBadge.position.x() + verifiedWidth;
+	}
 	_badge.move(badgeLeft, badgeTop, badgeBottom);
 }
 
@@ -504,17 +532,6 @@ void BuildSectionButtons(SectionBuilder &builder) {
 				u"fdb_admin_invite_code"_q,
 				QString()).trimmed().isEmpty();
 		}) | rpl::distinct_until_changed(),
-	});
-
-	builder.addButton({
-		.id = u"main/fdb-server-settings"_q,
-		.title = rpl::single(u"私有服务器设置"_q),
-		.icon = { &st::menuIconManage },
-		.label = rpl::single(FdbConfig::DisplayEndpoint()),
-		.onClick = [=] {
-			controller->show(Box(FdbServerSettingsBox));
-		},
-		.keywords = { u"server"_q, u"host"_q, u"node"_q, u"endpoint"_q },
 	});
 
 	builder.addButton({

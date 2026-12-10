@@ -1216,17 +1216,10 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 	auto install = (Ui::SettingsButton*)nullptr;
 	auto check = (Ui::SettingsButton*)nullptr;
 	builder.scope([&] {
-		install = (cAlphaVersion()
-			|| Core::BuildIsCanary
-			|| KSandbox::isInside())
-			? nullptr
-			: builder.addButton({
-				.id = u"advanced/install_beta"_q,
-				.title = tr::lng_settings_install_beta(),
-				.st = &st::settingsButtonNoIcon,
-				.toggled = rpl::single(cInstallBetaVersion()),
-				.keywords = { u"beta"_q, u"update"_q, u"version"_q },
-			});
+		if (cInstallBetaVersion()) {
+			cSetInstallBetaVersion(false);
+		}
+		install = nullptr;
 
 		check = builder.addButton({
 			.id = u"advanced/check_update"_q,
@@ -1306,7 +1299,6 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 void BuildExportSection(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	const auto session = builder.session();
-	const auto showOther = builder.showOther();
 	builder.addSkip();
 	builder.addDivider();
 	builder.addSkip();
@@ -1336,14 +1328,6 @@ void BuildExportSection(SectionBuilder &builder) {
 			return cfg.get<bool>(u"fdb_allow_media_download"_q, true)
 				&& !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
 		}) | rpl::distinct_until_changed(),
-	});
-
-	builder.addButton({
-		.id = u"advanced/experimental"_q,
-		.title = tr::lng_settings_experimental(),
-		.icon = { &st::menuIconExperimental },
-		.onClick = [showOther] { showOther(Experimental::Id()); },
-		.keywords = { u"experimental"_q, u"beta"_q, u"features"_q },
 	});
 }
 
@@ -1510,14 +1494,10 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 			container,
 			object_ptr<Ui::VerticalLayout>(container)));
 	const auto inner = options->entity();
-	const auto install = (cAlphaVersion()
-		|| Core::BuildIsCanary
-		|| KSandbox::isInside())
-		? nullptr
-		: inner->add(object_ptr<Button>(
-			inner,
-			tr::lng_settings_install_beta(),
-			st::settingsButtonNoIcon));
+	if (cInstallBetaVersion()) {
+		cSetInstallBetaVersion(false);
+	}
+	const auto install = (Button*)nullptr;
 
 	const auto check = inner->add(object_ptr<Button>(
 		inner,

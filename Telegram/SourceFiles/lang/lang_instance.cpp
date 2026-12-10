@@ -20,6 +20,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "lang_auto_counts.h" // kKeysCount, kTagsCount.
 
+#include <QtCore/QLocale>
+
 namespace Lang {
 namespace {
 
@@ -761,6 +763,13 @@ void Instance::updatePluralRules() {
 	}
 	UpdatePluralRules(_pluralId);
 	Ui::Text::SetUpperLanguage(_pluralId);
+	if (_pluralId.startsWith(u"zh"_q, Qt::CaseInsensitive)
+		|| _id.startsWith(u"zh"_q, Qt::CaseInsensitive)) {
+		QLocale::setDefault(QLocale(
+			QLocale::Chinese,
+			QLocale::SimplifiedChineseScript,
+			QLocale::China));
+	}
 }
 
 void Instance::resetValue(const QByteArray &key) {

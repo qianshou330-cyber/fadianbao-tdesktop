@@ -14,6 +14,8 @@ recompiling the native Windows binary.
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QMutex>
+#include <QtCore/QMutexLocker>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QString>
@@ -94,39 +96,49 @@ inline QString DeriveUpdateUrlPrefix(const QString &host) {
 	if (normalized.isEmpty()) {
 		return QString::fromUtf8(FdbConfig::kUpdateUrlPrefix);
 	}
-	QUrl builtIn(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
-	if (builtIn.isValid() && !builtIn.scheme().isEmpty()) {
-		builtIn.setHost(normalized);
-		return builtIn.toString();
-	}
 	QHostAddress addr;
-	const auto formattedHost = (addr.setAddress(normalized)
+	const auto isRawIp = addr.setAddress(normalized);
+	const auto formattedHost = (isRawIp
 		&& addr.protocol() == QAbstractSocket::IPv6Protocol)
 		? QStringLiteral("[%1]").arg(normalized)
 		: normalized;
+	QUrl builtIn(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+	if (builtIn.isValid() && !builtIn.scheme().isEmpty()) {
+		if (isRawIp
+			&& builtIn.scheme().compare(
+				QStringLiteral("https"),
+				Qt::CaseInsensitive) == 0) {
+			builtIn.setScheme(QStringLiteral("http"));
+			if (builtIn.port() <= 0 || builtIn.port() == 443) {
+				builtIn.setPort(18800);
+			}
+		}
+		builtIn.setHost(normalized);
+		return builtIn.toString();
+	}
 	return QStringLiteral("http://%1:18800/downloads/tdesktop")
 		.arg(formattedHost);
 }
 
 inline QStringList OverrideCandidatePaths() {
 	QStringList candidates;
-	// User-writable AppConfigLocation MUST take precedence over potentially
-	// read-only exeDir (e.g. C:\Program Files\FaDianBao) so UI-saved server
-	// overrides survive restarts.
-	const auto appCfgDir = QStandardPaths::writableLocation(
-		QStandardPaths::AppConfigLocation);
-	if (!appCfgDir.isEmpty()) {
-		candidates.push_back(
-			QDir(appCfgDir).filePath(QStringLiteral("fdb_server.json")));
-	}
+	// Portable drop-in `fdb_server.json` next to `FaDianBao.exe` takes
+	// highest precedence for zero-rebuild ops server migration, followed by
+	// user-writable AppConfigLocation and current working directory.
 	if (QCoreApplication::instance()) {
 		const auto exeDir = QCoreApplication::applicationDirPath();
 		if (!exeDir.isEmpty()) {
-			const auto path = QDir(exeDir).filePath(
-				QStringLiteral("fdb_server.json"));
-			if (!candidates.contains(path)) {
-				candidates.push_back(path);
-			}
+			candidates.push_back(
+				QDir(exeDir).filePath(QStringLiteral("fdb_server.json")));
+		}
+	}
+	const auto appCfgDir = QStandardPaths::writableLocation(
+		QStandardPaths::AppConfigLocation);
+	if (!appCfgDir.isEmpty()) {
+		const auto path = QDir(appCfgDir).filePath(
+			QStringLiteral("fdb_server.json"));
+		if (!candidates.contains(path)) {
+			candidates.push_back(path);
 		}
 	}
 	const auto cwdPath = QDir::current().filePath(
@@ -194,17 +206,23 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 	return out;
 }
 
-inline RuntimeOverride &MutableRuntimeOverride() {
+inline QMutex &RuntimeOverrideMutex() {
+	static QMutex sMutex;
+	return sMutex;
+}
+
+inline RuntimeOverride &MutableRuntimeOverrideLocked() {
 	static RuntimeOverride sCached = ReadRuntimeOverrideFromDisk();
 	return sCached;
 }
 
-inline const RuntimeOverride &LoadRuntimeOverride() {
-	return MutableRuntimeOverride();
+inline RuntimeOverride LoadRuntimeOverride() {
+	QMutexLocker lock(&RuntimeOverrideMutex());
+	return MutableRuntimeOverrideLocked();
 }
 
 inline QString DisplayEndpoint() {
-	const auto &cfg = LoadRuntimeOverride();
+	const auto cfg = LoadRuntimeOverride();
 	const auto host = cfg.mtprotoHost.empty()
 		? QString::fromUtf8(FdbConfig::kMtprotoHost)
 		: QString::fromStdString(cfg.mtprotoHost);
@@ -239,17 +257,25 @@ inline bool SaveRuntimeOverride(
 	}
 	const auto payload = QJsonDocument(obj).toJson(QJsonDocument::Indented);
 
-	for (const auto &path : OverrideCandidatePaths()) {
+	const auto candidates = OverrideCandidatePaths();
+	for (const auto &path : candidates) {
+		const auto existed = QFile::exists(path);
 		const QFileInfo fi(path);
 		QDir().mkpath(fi.absolutePath());
 		QFile f(path);
 		if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
 			if (f.write(payload) == payload.size()) {
 				f.close();
-				MutableRuntimeOverride() = ReadRuntimeOverrideFromDisk();
+				const auto refreshed = ReadRuntimeOverrideFromDisk();
+				QMutexLocker lock(&RuntimeOverrideMutex());
+				MutableRuntimeOverrideLocked() = refreshed;
 				return true;
 			}
 			f.close();
+		} else if (existed) {
+			// A higher-priority override file already exists and is read-only;
+			// writing a lower-priority file would be shadowed on next launch.
+			return false;
 		}
 	}
 	return false;
@@ -264,7 +290,9 @@ inline bool ResetRuntimeOverride() {
 			}
 		}
 	}
-	MutableRuntimeOverride() = ReadRuntimeOverrideFromDisk();
+	const auto refreshed = ReadRuntimeOverrideFromDisk();
+	QMutexLocker lock(&RuntimeOverrideMutex());
+	MutableRuntimeOverrideLocked() = refreshed;
 	return allRemoved;
 }
 

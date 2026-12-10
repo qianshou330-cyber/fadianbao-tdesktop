@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_story.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "media/stories/media_stories_view.h"
 #include "media/view/media_view_group_thumbs.h"
 #include "platform/platform_specific.h"
@@ -20,6 +22,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Media::View {
 
 bool OverlayWidget::contentNeedsScreenshotProtection() const {
+	if (_session
+		&& _session->appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false)) {
+		return true;
+	}
 	if (const auto story = _stories ? _stories->story() : nullptr) {
 		return story->forbidsForward();
 	}

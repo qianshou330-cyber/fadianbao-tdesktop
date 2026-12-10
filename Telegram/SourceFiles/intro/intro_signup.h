@@ -44,6 +44,7 @@ protected:
 
 private:
 	void updateControlsGeometry();
+	void applyRegistrationConfig();
 	void sendSmsCode();
 	void sendSmsDone(const MTPauth_SentCode &result);
 	void sendSmsFail(const MTP::Error &error);
@@ -53,17 +54,24 @@ private:
 	void signupSubmitDone(const MTPauth_Authorization &result);
 	void signupSubmitFail(const MTP::Error &error);
 
+	object_ptr<Ui::RpWidget> _brandLogo;
 	object_ptr<Ui::InputField> _phone;
 	object_ptr<Ui::InputField> _smsCode;
 	rpl::variable<QString> _smsButtonText;
 	object_ptr<Ui::RoundButton> _sendSmsBtn;
+	rpl::variable<QString> _usernamePlaceholder;
 	object_ptr<Ui::InputField> _username;
 	object_ptr<Ui::InputField> _nickname;
 	object_ptr<Ui::PasswordInput> _password;
+	rpl::variable<QString> _invitePlaceholder;
 	object_ptr<Ui::InputField> _inviteCode;
 	QPointer<Ui::LinkButton> _toLogin;
 	base::Timer _smsTimer;
+	QString _registrationMode;
+	bool _smsRegisterEnabled = true;
+	bool _showSmsRow = true;
 	int _smsCooldownSeconds = 0;
+	mtpRequestId _appConfigRequest = 0;
 	mtpRequestId _sendSmsRequest = 0;
 	mtpRequestId _sentRequest = 0;
 

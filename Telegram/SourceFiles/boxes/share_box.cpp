@@ -2480,7 +2480,7 @@ void FastShareMessageToSelf(
 		return;
 	}
 	if (!cfg.get<bool>(u"fdb_allow_saved_messages"_q, true)) {
-		show->showToast(u"管理员已关闭收藏夹功能"_q);
+		show->showToast(u"管理员已关闭我的收藏功能"_q);
 		return;
 	}
 	const auto self = show->session().user();

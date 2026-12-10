@@ -2135,7 +2135,9 @@ void AddSaveRichMessageHtmlActionForItem(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item,
 		Fn<void()> done) {
-	if (!item->richPage() || item->forbidsForward()) {
+	if (!item->richPage()
+		|| item->forbidsForward()
+		|| item->forbidsSaving()) {
 		return;
 	}
 	const auto itemId = item->fullId();
@@ -2159,7 +2161,7 @@ void AddSaveRichMessageHtmlAction(
 	}
 	const auto item = controller->session().data().message(
 		selectedItems.front().msgId);
-	if (!item) {
+	if (!item || list->hasCopyMediaRestriction(item)) {
 		return;
 	}
 	AddSaveRichMessageHtmlActionForItem(
@@ -2178,7 +2180,7 @@ void AddSaveRichMessageHtmlAction(
 		not_null<Window::SessionController*> controller,
 		const std::vector<not_null<HistoryItem*>> &items,
 		not_null<HistoryInner*> list) {
-	if (items.size() != 1) {
+	if (items.size() != 1 || list->hasCopyMediaRestriction(items.front())) {
 		return;
 	}
 	AddSaveRichMessageHtmlActionForItem(

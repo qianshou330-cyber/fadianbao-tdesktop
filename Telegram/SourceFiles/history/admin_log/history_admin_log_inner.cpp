@@ -54,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_reply_markup.h"
 #include "history/history_item_text.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
@@ -2284,15 +2285,21 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 	const auto fromId = PeerId(link
 		? link->property(kPeerLinkPeerIdProperty).toULongLong()
 		: 0);
+	const auto &policyCfg = session().appConfig();
+	const auto forbidCopy = policyCfg.get<bool>(
+		u"fdb_global_protect_content"_q,
+		false);
+	const auto forbidMediaSave = forbidCopy
+		|| !policyCfg.get<bool>(u"fdb_allow_media_download"_q, true);
 	if (lnkPhoto || lnkDocument) {
-		if (isUponSelected > 0) {
+		if (isUponSelected > 0 && !forbidCopy) {
 			_menu->addAction(tr::lng_context_copy_selected(tr::now), [=] {
 				copySelectedText();
 			}, &st::menuIconCopy);
 		}
 		if (lnkPhoto) {
 			const auto media = lnkPhoto->activeMediaView();
-			if (!lnkPhoto->isNull() && media && media->loaded()) {
+			if (!forbidMediaSave && !lnkPhoto->isNull() && media && media->loaded()) {
 				_menu->addAction(tr::lng_context_save_image(tr::now), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [=] {
 					savePhotoToFile(lnkPhoto);
 				}), &st::menuIconSaveImage);
@@ -2334,14 +2341,18 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						}, &st::menuIconShowInChat);
 					}
 				}
-				if (!lnkDocument->filepath(true).isEmpty()) {
+				if (!forbidMediaSave
+					&& !lnkDocument->forbidsFileSave()
+					&& !lnkDocument->filepath(true).isEmpty()) {
 					_menu->addAction(Platform::IsMac() ? tr::lng_context_show_in_finder(tr::now) : tr::lng_context_show_in_folder(tr::now), [=] {
 						showContextInFolder(lnkDocument);
 					}, &st::menuIconShowInFolder);
 				}
-				_menu->addAction(lnkIsVideo ? tr::lng_context_save_video(tr::now) : (lnkIsVoice ? tr::lng_context_save_audio(tr::now) : (lnkIsAudio ?  tr::lng_context_save_audio_file(tr::now) :  tr::lng_context_save_file(tr::now))), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [this, lnkDocument] {
-					saveDocumentToFile(lnkDocument);
-				}), &st::menuIconDownload);
+				if (!forbidMediaSave && !lnkDocument->forbidsFileSave()) {
+					_menu->addAction(lnkIsVideo ? tr::lng_context_save_video(tr::now) : (lnkIsVoice ? tr::lng_context_save_audio(tr::now) : (lnkIsAudio ?  tr::lng_context_save_audio_file(tr::now) :  tr::lng_context_save_file(tr::now))), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [this, lnkDocument] {
+						saveDocumentToFile(lnkDocument);
+					}), &st::menuIconDownload);
+				}
 
 				HistoryView::AddCopyFilename(
 					_menu,
@@ -2383,10 +2394,12 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		_antiSpamValidator.addAction(_menu, itemId);
 
 		if (isUponSelected > 0) {
-			_menu->addAction(
-				tr::lng_context_copy_selected(tr::now),
-				[this] { copySelectedText(); },
-				&st::menuIconCopy);
+			if (!forbidCopy) {
+				_menu->addAction(
+					tr::lng_context_copy_selected(tr::now),
+					[this] { copySelectedText(); },
+					&st::menuIconCopy);
+			}
 			if (item && !Ui::SkipTranslate(getSelectedText().rich)) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
@@ -2404,13 +2417,16 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				const auto media = view->media();
 				const auto mediaHasTextForCopy = media && media->hasTextForCopy();
 				if (const auto document = media ? media->getDocument() : nullptr) {
-					if (document->sticker()) {
+					if (document->sticker()
+						&& !forbidMediaSave
+						&& !document->forbidsFileSave()) {
 						_menu->addAction(tr::lng_context_save_image(tr::now), base::fn_delayed(st::defaultDropdownMenu.menu.ripple.hideDuration, this, [this, document] {
 							saveDocumentToFile(document);
 						}), &st::menuIconDownload);
 					}
 				}
-				if (!item->isService()
+				if (!forbidCopy
+					&& !item->isService()
 					&& !link
 					&& (view->hasVisibleText()
 						|| mediaHasTextForCopy

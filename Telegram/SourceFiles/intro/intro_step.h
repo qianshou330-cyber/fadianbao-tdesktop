@@ -226,6 +226,7 @@ private:
 	CoverAnimation _coverAnimation;
 	std::unique_ptr<Ui::SlideAnimation> _slideAnimation;
 	QPixmap _coverMask;
+	QPixmap _coverLogo;
 
 };
 

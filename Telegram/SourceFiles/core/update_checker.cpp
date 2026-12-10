@@ -759,6 +759,7 @@ void HttpChecker::start() {
 	auto url = QUrl(path);
 	DEBUG_LOG(("Update Info: requesting update state"));
 	auto request = QNetworkRequest(url);
+	request.setTransferTimeout(15000);
 	// Qt's HTTP/2 backend does not apply the read-buffer limit.
 	request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 	_manager = std::make_unique<QNetworkAccessManager>();
@@ -965,6 +966,7 @@ void HttpLoaderActor::start() {
 
 void HttpLoaderActor::sendRequest() {
 	auto request = QNetworkRequest(_url);
+	request.setTransferTimeout(30000);
 	const auto rangeHeaderValue = "bytes="
 		+ QByteArray::number(_parent->alreadySize())
 		+ "-";

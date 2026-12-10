@@ -614,6 +614,13 @@ SendError FileRestrictionError(
 		return RestrictionError(peer, Restriction::SendVoiceMessages);
 	}
 	if (file.type == Type::Photo
+		&& !file.isSticker()
+		&& !peer->session().appConfig().get<bool>(
+			u"fdb_allow_send_image"_q,
+			true)) {
+		return u"管理员已关闭发送图片功能"_q;
+	}
+	if (file.type == Type::Photo
 		&& compress == false
 		&& !file.isSticker()
 		&& !peer->session().appConfig().get<bool>(

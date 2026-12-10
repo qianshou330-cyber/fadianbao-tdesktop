@@ -150,7 +150,14 @@ base::options::toggle OptionExternalMediaViewer({
 	.description = "Use system media viewer instead of the internal one.",
 });
 
-[[nodiscard]] bool HasSavingRestriction(HistoryItem *item) {
+[[nodiscard]] bool HasSavingRestriction(
+		not_null<Main::Session*> session,
+		HistoryItem *item) {
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return true;
+	}
 	return item
 		&& (item->forbidsSaving()
 			|| !item->history()->peer->allowsForwarding());
@@ -1534,7 +1541,7 @@ void SessionNavigation::showSublist(
 		&& !session().appConfig().get<bool>(
 			u"fdb_allow_saved_messages"_q,
 			true)) {
-		showToast(u"管理员已关闭收藏夹功能"_q);
+		showToast(u"管理员已关闭我的收藏功能"_q);
 		return;
 	}
 	using namespace HistoryView;
@@ -3404,7 +3411,7 @@ void SessionController::showPeerHistory(
 		&& !session().appConfig().get<bool>(
 			u"fdb_allow_saved_messages"_q,
 			true)) {
-		showToast(u"管理员已关闭收藏夹功能"_q);
+		showToast(u"管理员已关闭我的收藏功能"_q);
 		return;
 	}
 	if (const auto peer = session().data().peerLoaded(peerId)) {
@@ -3656,7 +3663,7 @@ bool SessionController::openPhotoExternal(
 		Data::FileOrigin origin,
 		HistoryItem *item) {
 	if (!OptionExternalMediaViewer.value()
-		|| HasSavingRestriction(item)) {
+		|| HasSavingRestriction(&session(), item)) {
 		return false;
 	}
 	const auto media = photo->createMediaView();
@@ -3734,7 +3741,8 @@ void SessionController::openDocument(
 	} else if (showInMediaView) {
 		if (OptionExternalMediaViewer.value()
 			&& !document->isTheme()
-			&& !HasSavingRestriction(item)) {
+			&& !document->forbidsFileSave()
+			&& !HasSavingRestriction(&session(), item)) {
 			const auto filepath = document->filepath();
 			if (filepath.isEmpty()) {
 				if (document->loadedInMediaCache()) {

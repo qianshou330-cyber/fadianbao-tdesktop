@@ -321,6 +321,15 @@ MainMenu::MainMenu(
 , _toggleAccounts(this, &controller->session().account())
 , _setEmojiStatus(this, SetStatusLabel(&controller->session()))
 , _emojiStatusPanel(std::make_unique<Info::Profile::EmojiStatusPanel>())
+, _verified(std::make_unique<Info::Profile::Badge>(
+	this,
+	st::settingsInfoPeerBadge,
+	&controller->session(),
+	Info::Profile::VerifiedContentForPeer(controller->session().user()),
+	nullptr,
+	[=] { return controller->isGifPausedAtLeastFor(GifPauseReason::Layer); },
+	0,
+	Info::Profile::BadgeType::Verified))
 , _badge(std::make_unique<Info::Profile::Badge>(
 	this,
 	st::settingsInfoPeerBadge,
@@ -424,9 +433,12 @@ MainMenu::MainMenu(
 
 	rpl::combine(
 		_toggleAccounts->rightSkipValue(),
-		rpl::single(rpl::empty) | rpl::then(_badge->updated())
+		rpl::single(rpl::empty) | rpl::then(rpl::merge(
+			_verified->updated(),
+			_badge->updated()))
 	) | rpl::on_next([=] {
 		moveBadge();
+		update();
 	}, lifetime());
 	_badge->setPremiumClickCallback([=] {
 		chooseEmojiStatus();
@@ -481,19 +493,44 @@ MainMenu::MainMenu(
 MainMenu::~MainMenu() = default;
 
 void MainMenu::moveBadge() {
-	if (!_badge->widget()) {
+	const auto verifiedWidth = _verified->widget()
+		? _verified->widget()->width()
+		: 0;
+	const auto badgeWidth = _badge->widget()
+		? _badge->widget()->width()
+		: 0;
+	if (!verifiedWidth && !badgeWidth) {
 		return;
 	}
-	const auto available = width()
-		- st::mainMenuCoverNameLeft
-		- _toggleAccounts->rightSkip()
-		- _badge->widget()->width();
-	const auto left = st::mainMenuCoverNameLeft
-		+ std::min(_name.maxWidth() + st::semiboldFont->spacew, available);
-	_badge->move(
-		left,
-		st::mainMenuCoverNameTop,
-		st::mainMenuCoverNameTop + st::semiboldFont->height);
+	const auto badgesTotal = (verifiedWidth
+			? (st::semiboldFont->spacew + verifiedWidth)
+			: 0)
+		+ (badgeWidth
+			? (st::semiboldFont->spacew + badgeWidth)
+			: 0);
+	const auto available = std::max(
+		0,
+		width()
+			- st::mainMenuCoverNameLeft
+			- _toggleAccounts->rightSkip()
+			- badgesTotal);
+	auto left = st::mainMenuCoverNameLeft
+		+ std::min(_name.maxWidth(), available);
+	if (verifiedWidth) {
+		left += st::semiboldFont->spacew;
+		_verified->move(
+			left,
+			st::mainMenuCoverNameTop,
+			st::mainMenuCoverNameTop + st::semiboldFont->height);
+		left += verifiedWidth;
+	}
+	if (badgeWidth) {
+		left += st::semiboldFont->spacew;
+		_badge->move(
+			left,
+			st::mainMenuCoverNameTop,
+			st::mainMenuCoverNameTop + st::semiboldFont->height);
+	}
 }
 
 void MainMenu::setupArchive() {
@@ -951,14 +988,17 @@ void MainMenu::drawName(Painter &p) {
 	}
 	p.setFont(st::semiboldFont);
 	p.setPen(st::windowBoldFg);
+	const auto verifiedSkip = _verified->widget()
+		? (st::semiboldFont->spacew + _verified->widget()->width())
+		: 0;
+	const auto badgeSkip = _badge->widget()
+		? (st::semiboldFont->spacew + _badge->widget()->width())
+		: 0;
 	_name.drawLeftElided(
 		p,
 		st::mainMenuCoverNameLeft,
 		st::mainMenuCoverNameTop,
-		(widthText
-			- (_badge->widget()
-				? (st::semiboldFont->spacew + _badge->widget()->width())
-				: 0)),
+		std::max(0, widthText - verifiedSkip - badgeSkip),
 		width());
 }
 

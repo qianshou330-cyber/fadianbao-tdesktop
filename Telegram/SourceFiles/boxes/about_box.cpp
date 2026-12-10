@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QMouseEvent>
 
 void AboutBox(not_null<Ui::GenericBox*> box) {
 	box->setTitle(rpl::single(u"关于发电报"_q));
@@ -46,9 +47,8 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
 	auto layout = box->verticalLayout();
 
 	const auto versionText = u"版本 %1"_q.arg(currentVersionText());
-	const auto endpointText = FdbConfig::DisplayEndpoint();
 
-	layout->add(
+	const auto versionLabel = layout->add(
 		object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(versionText),
@@ -58,6 +58,35 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
 			0,
 			st::boxRowPadding.right(),
 			st::boxRowPadding.bottom()));
+
+	struct OpsTapState {
+		int count = 0;
+		crl::time lastTapMs = 0;
+	};
+	const auto opsTap = box->lifetime().make_state<OpsTapState>();
+	const auto weakAbout = base::make_weak(box);
+	versionLabel->events(
+	) | rpl::on_next([=](not_null<QEvent*> e) {
+		if (e->type() != QEvent::MouseButtonPress) {
+			return;
+		}
+		const auto mouse = static_cast<QMouseEvent*>(e.get());
+		if (mouse->button() != Qt::LeftButton) {
+			return;
+		}
+		const auto now = crl::now();
+		if (opsTap->lastTapMs > 0 && (now - opsTap->lastTapMs) > 2000) {
+			opsTap->count = 0;
+		}
+		opsTap->lastTapMs = now;
+		if (++opsTap->count >= 7) {
+			opsTap->count = 0;
+			opsTap->lastTapMs = 0;
+			if (weakAbout) {
+				weakAbout->uiShow()->show(Box(FdbServerSettingsBox));
+			}
+		}
+	}, versionLabel->lifetime());
 
 	Ui::AddSkip(layout, st::aboutTopSkip);
 
@@ -72,15 +101,12 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
 	};
 
 	addText(u"发电报（FaDianBao）是一款私有部署、全链路加密的高性能即时通讯客户端，支持 Windows、Android、iOS 与 Web 端实时消息同步。"_q);
-	addText(u"当前连接节点：%1"_q.arg(endpointText));
 	addText(u"媒体自动下载默认关闭「文件」格式，企业功能策略由管理后台实时下发控制。"_q);
 
 	box->addLeftButton(rpl::single(u"复制版本信息"_q), [=] {
 		QGuiApplication::clipboard()->setText(
-			u"发电报桌面端 %1 | 节点 %2"_q
-				.arg(currentVersionText())
-				.arg(endpointText));
-		box->uiShow()->showToast(u"已复制版本与节点信息"_q);
+			u"发电报桌面端 %1"_q.arg(currentVersionText()));
+		box->uiShow()->showToast(u"已复制版本信息"_q);
 	});
 	box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 
@@ -92,7 +118,7 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 	box->setWidth(st::boxWideWidth);
 
 	const auto layout = box->verticalLayout();
-	const auto &cfg = FdbConfig::LoadRuntimeOverride();
+	const auto cfg = FdbConfig::LoadRuntimeOverride();
 	const auto currentHost = cfg.mtprotoHost.empty()
 		? QString::fromUtf8(FdbConfig::kMtprotoHost)
 		: QString::fromStdString(cfg.mtprotoHost);
@@ -107,7 +133,7 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(
-				u"修改私有服务器地址后会自动写入 fdb_server.json，保存后需重启发电报以生效。若切换至不同服务器主机，将安全退出当前登录态以避免会话异常。"_q),
+				u"修改私有服务器地址后会自动写入 fdb_server.json，保存后需重启发电报以生效。若切换至不同服务器主机或端口，将安全退出当前登录态以避免会话异常。"_q),
 			st::boxLabel),
 		st::boxRowPadding);
 	Ui::AddSkip(layout);
@@ -160,6 +186,8 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		Core::Restart();
 	};
 
+	const auto weakBox = base::make_weak(box);
+
 	const auto applySave = [=](
 			const QString &normalizedHost,
 			int port,
@@ -169,8 +197,10 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 				normalizedHost,
 				port,
 				updatePrefix)) {
-			box->uiShow()->showToast(
-				u"保存配置文件失败，请检查配置目录写入权限"_q);
+			if (weakBox) {
+				weakBox->uiShow()->showToast(
+					u"保存配置文件失败，请检查配置目录写入权限"_q);
+			}
 			return;
 		}
 		if (!updatePrefix.isEmpty()) {
@@ -178,7 +208,9 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		} else {
 			Local::clearAutoupdatePrefix();
 		}
-		box->closeBox();
+		if (weakBox) {
+			weakBox->closeBox();
+		}
 		if (shouldLogout) {
 			forceLogoutAllAndRestart();
 		} else {
@@ -187,6 +219,9 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 	};
 
 	const auto saveAndRestart = [=] {
+		if (!weakBox) {
+			return;
+		}
 		const auto rawHost = hostField->getLastText().trimmed();
 		const auto normalizedHost = FdbConfig::NormalizeHost(rawHost);
 		auto okPort = false;
@@ -196,39 +231,42 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		if (normalizedHost.isEmpty()) {
 			hostField->showError();
 			hostField->setFocus();
-			box->uiShow()->showToast(u"请输入服务器 IP 或域名"_q);
+			weakBox->uiShow()->showToast(u"请输入服务器 IP 或域名"_q);
 			return;
 		}
 		if (!FdbConfig::IsValidHost(normalizedHost)) {
 			hostField->showError();
 			hostField->setFocus();
-			box->uiShow()->showToast(
+			weakBox->uiShow()->showToast(
 				u"服务器地址格式无效，请填写合法域名或 IPv4/IPv6 地址（不含协议或端口）"_q);
 			return;
 		}
 		if (!okPort || port <= 0 || port > 65535) {
 			portField->showError();
 			portField->setFocus();
-			box->uiShow()->showToast(u"请输入 1 - 65535 之间的有效端口号"_q);
+			weakBox->uiShow()->showToast(u"请输入 1 - 65535 之间的有效端口号"_q);
 			return;
 		}
 		if (!FdbConfig::IsValidUpdateUrlPrefix(updatePrefix)) {
 			updateField->showError();
 			updateField->setFocus();
-			box->uiShow()->showToast(
+			weakBox->uiShow()->showToast(
 				u"更新源前缀格式无效，需以 http:// 或 https:// 开头"_q);
 			return;
 		}
 
 		const auto prevHost = FdbConfig::NormalizeHost(currentHost);
-		const auto hostChanged = (normalizedHost.compare(
+		const auto endpointChanged = (normalizedHost.compare(
 			prevHost,
-			Qt::CaseInsensitive) != 0);
-		if (hostChanged && hasAuthedAccounts()) {
-			box->uiShow()->show(Ui::MakeConfirmBox({
-				.text = u"切换服务器主机将安全退出当前登录账号并重启发电报，是否继续？"_q,
+			Qt::CaseInsensitive) != 0) || (port != currentPort);
+		if (endpointChanged && hasAuthedAccounts()) {
+			weakBox->uiShow()->show(Ui::MakeConfirmBox({
+				.text = u"切换服务器地址或端口将安全退出当前登录账号并重启发电报，是否继续？"_q,
 				.confirmed = [=](Fn<void()> close) {
 					close();
+					if (!weakBox) {
+						return;
+					}
 					applySave(normalizedHost, port, updatePrefix, true);
 				},
 				.confirmText = u"退出并重启"_q,
@@ -240,12 +278,16 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 
 	const auto applyReset = [=](bool shouldLogout) {
 		if (!FdbConfig::ResetRuntimeOverride()) {
-			box->uiShow()->showToast(
-				u"恢复默认失败：安装目录中的 fdb_server.json 为只读，请以管理员权限删除后重试"_q);
+			if (weakBox) {
+				weakBox->uiShow()->showToast(
+					u"恢复默认失败：安装目录中的 fdb_server.json 为只读，请以管理员权限删除后重试"_q);
+			}
 			return;
 		}
 		Local::clearAutoupdatePrefix();
-		box->closeBox();
+		if (weakBox) {
+			weakBox->closeBox();
+		}
 		if (shouldLogout) {
 			forceLogoutAllAndRestart();
 		} else {
@@ -261,17 +303,23 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 	) | rpl::to_empty | rpl::on_next(saveAndRestart, updateField->lifetime());
 
 	box->addLeftButton(rpl::single(u"恢复默认"_q), [=] {
+		if (!weakBox) {
+			return;
+		}
 		const auto builtInHost = FdbConfig::NormalizeHost(
 			QString::fromUtf8(FdbConfig::kMtprotoHost));
 		const auto prevHost = FdbConfig::NormalizeHost(currentHost);
-		const auto hostChanged = (builtInHost.compare(
+		const auto endpointChanged = (builtInHost.compare(
 			prevHost,
-			Qt::CaseInsensitive) != 0);
-		if (hostChanged && hasAuthedAccounts()) {
-			box->uiShow()->show(Ui::MakeConfirmBox({
+			Qt::CaseInsensitive) != 0) || (FdbConfig::kMtprotoPort != currentPort);
+		if (endpointChanged && hasAuthedAccounts()) {
+			weakBox->uiShow()->show(Ui::MakeConfirmBox({
 				.text = u"恢复默认服务器将安全退出当前登录账号并重启发电报，是否继续？"_q,
 				.confirmed = [=](Fn<void()> close) {
 					close();
+					if (!weakBox) {
+						return;
+					}
 					applyReset(true);
 				},
 				.confirmText = u"退出并重启"_q,

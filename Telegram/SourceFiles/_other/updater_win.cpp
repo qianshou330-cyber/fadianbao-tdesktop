@@ -15,6 +15,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <limits>
 #include <memory>
+#include <stdio.h>
+#include <wchar.h>
 
 #ifdef ShellExecute
 #undef ShellExecute // shellapi.h would rename the IShellDispatch2 method
@@ -239,6 +241,10 @@ bool ReplaceSharedFile(const wstring &from, const wstring &to) {
 }
 
 void fullClearPath(const wstring &dir) {
+	if (dir.empty() || dir.size() >= 4094) {
+		writeLog(L"Error: path empty or too long to clear!");
+		return;
+	}
 	WCHAR path[4096];
 	memcpy(path, dir.c_str(), (dir.size() + 1) * sizeof(WCHAR));
 	path[dir.size() + 1] = 0;
@@ -445,17 +451,19 @@ void updateRegistry() {
 		if (status == ERROR_SUCCESS) {
 			writeLog(L"Checking registry install location..");
 			static const int bufSize = 4096;
-			DWORD locationType, locationSize = bufSize * 2;
+			DWORD locationType = 0, locationSize = (bufSize - 1) * sizeof(WCHAR);
 			WCHAR locationStr[bufSize], exp[bufSize];
 			if (RegQueryValueEx(rkey, L"InstallLocation", 0, &locationType, (BYTE*)locationStr, &locationSize) == ERROR_SUCCESS) {
-				locationSize /= 2;
-				if (locationStr[locationSize - 1]) {
-					locationStr[locationSize++] = 0;
+				locationSize /= sizeof(WCHAR);
+				if (locationSize >= bufSize) {
+					locationSize = bufSize - 1;
 				}
+				locationStr[locationSize] = 0;
 				if (locationType == REG_EXPAND_SZ) {
 					DWORD copy = ExpandEnvironmentStrings(locationStr, exp, bufSize);
-					if (copy <= bufSize) {
+					if (copy > 0 && copy <= bufSize) {
 						memcpy(locationStr, exp, copy * sizeof(WCHAR));
+						locationStr[bufSize - 1] = 0;
 					}
 				}
 				if (locationType == REG_EXPAND_SZ || locationType == REG_SZ) {
@@ -784,15 +792,26 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE prevInstance, LPWSTR cmdPara
 		writeLog(L"Error: No command line arguments!");
 	}
 
+	const auto quoteArg = [](wstring value) {
+		while (value.size() > 1
+			&& value.back() == L'\\'
+			&& !(value.size() == 3 && value[1] == L':')) {
+			value.pop_back();
+		}
+		if (!value.empty() && value.back() == L'\\') {
+			value.push_back(L'\\');
+		}
+		return L"\"" + value + L"\"";
+	};
 	wstring targs;
 	if (autostart) targs += L" -autostart";
 	if (debug) targs += L" -debug";
 	if (startintray) targs += L" -startintray";
 	if (!customWorkingDir.empty()) {
-		targs += L" -workdir \"" + customWorkingDir + L"\"";
+		targs += L" -workdir " + quoteArg(customWorkingDir);
 	}
 	if (!customKeyFile.empty()) {
-		targs += L" -key \"" + customKeyFile + L"\"";
+		targs += L" -key " + quoteArg(customKeyFile);
 	}
 	writeLog(L"Result arguments: " + targs);
 
@@ -806,7 +825,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE prevInstance, LPWSTR cmdPara
 		if (SUCCEEDED(hres)) {
 			executed = LaunchUnelevated(
 				updateTo + exeName,
-				targs.size() ? targs.substr(1) : targs,
+				L"-noupdate" + targs,
 				updateTo);
 			if (executed) {
 				writeLog(L"Executed un-elevated through the desktop shell.");
@@ -850,15 +869,22 @@ t_miniDumpWriteDump miniDumpWriteDump = 0;
 
 HANDLE _generateDumpFileAtPath(const WCHAR *path) {
 	static const int maxFileLen = MAX_PATH * 10;
+	if (!path || wcslen(path) + 64 >= maxFileLen) {
+		return 0;
+	}
 
 	WCHAR szPath[maxFileLen];
-	wsprintf(szPath, L"%stdata\\", path);
+	if (swprintf_s(szPath, maxFileLen, L"%stdata\\", path) < 0) {
+		return 0;
+	}
 	if (!CreateDirectory(szPath, NULL)) {
 		if (GetLastError() != ERROR_ALREADY_EXISTS) {
 			return 0;
 		}
 	}
-	wsprintf(szPath, L"%sdumps\\", path);
+	if (swprintf_s(szPath, maxFileLen, L"%sdumps\\", path) < 0) {
+		return 0;
+	}
 	if (!CreateDirectory(szPath, NULL)) {
 		if (GetLastError() != ERROR_ALREADY_EXISTS) {
 			return 0;
@@ -868,22 +894,28 @@ HANDLE _generateDumpFileAtPath(const WCHAR *path) {
 	WCHAR szFileName[maxFileLen];
 	WCHAR szExeName[maxFileLen];
 
-	wcscpy_s(szExeName, _exeName);
+	if (wcscpy_s(szExeName, maxFileLen, _exeName) != 0) {
+		return 0;
+	}
 	WCHAR *dotFrom = wcschr(szExeName, WCHAR(L'.'));
 	if (dotFrom) {
-		wsprintf(dotFrom, L"");
+		*dotFrom = 0;
 	}
 
 	SYSTEMTIME stLocalTime;
 
 	GetLocalTime(&stLocalTime);
 
-	wsprintf(
-		szFileName, L"%s%s-%s-%04d%02d%02d-%02d%02d%02d-%ld-%ld.dmp",
-		szPath, szExeName, updaterVersionStr,
-		stLocalTime.wYear, stLocalTime.wMonth, stLocalTime.wDay,
-		stLocalTime.wHour, stLocalTime.wMinute, stLocalTime.wSecond,
-		GetCurrentProcessId(), GetCurrentThreadId());
+	if (swprintf_s(
+			szFileName,
+			maxFileLen,
+			L"%s%s-%s-%04d%02d%02d-%02d%02d%02d-%ld-%ld.dmp",
+			szPath, szExeName, updaterVersionStr,
+			stLocalTime.wYear, stLocalTime.wMonth, stLocalTime.wDay,
+			stLocalTime.wHour, stLocalTime.wMinute, stLocalTime.wSecond,
+			GetCurrentProcessId(), GetCurrentThreadId()) < 0) {
+		return 0;
+	}
 	return CreateFile(szFileName, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_WRITE|FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
 }
 
@@ -902,20 +934,28 @@ void _generateDump(EXCEPTION_POINTERS* pExceptionPointers) {
 
 	WCHAR szPath[maxFileLen];
 	DWORD len = GetModuleFileName(GetModuleHandle(0), szPath, maxFileLen);
-	if (!len) return;
+	if (!len || len >= maxFileLen) return;
+	szPath[len] = 0;
 
 	WCHAR *pathEnd = szPath + len;
+	const auto exeLen = wcslen(_exeName);
 
-	if (!_wcsicmp(pathEnd - wcslen(_exeName), _exeName)) {
-		wsprintf(pathEnd - wcslen(_exeName), L"");
+	if (len >= exeLen && !_wcsicmp(pathEnd - exeLen, _exeName)) {
+		*(pathEnd - exeLen) = 0;
 		hDumpFile = _generateDumpFileAtPath(szPath);
 	}
 	if (!hDumpFile || hDumpFile == INVALID_HANDLE_VALUE) {
 		WCHAR wstrPath[maxFileLen];
 		DWORD wstrPathLen = GetEnvironmentVariable(L"APPDATA", wstrPath, maxFileLen);
-		if (wstrPathLen) {
-			wsprintf(wstrPath + wstrPathLen, L"\\%s\\", _programName);
-			hDumpFile = _generateDumpFileAtPath(wstrPath);
+		const auto progLen = wcslen(_programName);
+		if (wstrPathLen > 0 && wstrPathLen + progLen + 3 < maxFileLen) {
+			if (swprintf_s(
+					wstrPath + wstrPathLen,
+					maxFileLen - wstrPathLen,
+					L"\\%s\\",
+					_programName) >= 0) {
+				hDumpFile = _generateDumpFileAtPath(wstrPath);
+			}
 		}
 	}
 

@@ -76,14 +76,6 @@ using SessionController = Window::SessionController;
 
 auto GenerateCodes() {
 	auto codes = std::map<QString, Fn<void(SessionController*)>>();
-	codes.emplace(u"debugmode"_q, [](SessionController *window) {
-		QString text = Logs::DebugEnabled()
-			? u"Do you want to disable DEBUG logs?"_q
-			: u"Do you want to enable DEBUG logs?\n\nAll network events will be logged."_q;
-		Ui::show(Ui::MakeConfirmBox({ text, [] {
-			Core::App().switchDebugMode();
-		} }));
-	});
 	codes.emplace(u"viewlogs"_q, [](SessionController *window) {
 		File::ShowInFolder(cWorkingDir() + "log.txt");
 	});
@@ -92,12 +84,6 @@ auto GenerateCodes() {
 			Core::UpdateChecker().test();
 		});
 	}
-	codes.emplace(u"loadlang"_q, [](SessionController *window) {
-		Lang::CurrentCloudManager().switchToLanguage({ u"#custom"_q });
-	});
-	codes.emplace(u"crashplease"_q, [](SessionController *window) {
-		Unexpected("Crashed in Settings!");
-	});
 	codes.emplace(u"moderate"_q, [](SessionController *window) {
 		auto text = Core::App().settings().moderateModeEnabled() ? u"Disable moderate mode?"_q : u"Enable moderate mode?"_q;
 		Ui::show(Ui::MakeConfirmBox({ text, [=] {
@@ -117,47 +103,6 @@ auto GenerateCodes() {
 				Window::Theme::Apply(result.paths.front());
 			}
 		});
-	});
-	codes.emplace(u"endpoints"_q, [](SessionController *window) {
-		if (!Core::App().domain().started()) {
-			return;
-		}
-		const auto weak = window
-			? base::make_weak(&window->session().account())
-			: nullptr;
-		FileDialog::GetOpenPath(Core::App().getFileDialogParent(), "Open DC endpoints", "DC Endpoints (*.tdesktop-endpoints)", [weak](const FileDialog::OpenResult &result) {
-			if (!result.paths.isEmpty()) {
-				const auto loadFor = [&](not_null<Main::Account*> account) {
-					if (!account->mtp().dcOptions().loadFromFile(result.paths.front())) {
-						Ui::show(Ui::MakeInformBox("Could not load endpoints"
-							" :( Errors in 'log.txt'."));
-					}
-				};
-				if (const auto strong = weak.get()) {
-					loadFor(strong);
-				} else {
-					for (const auto &pair : Core::App().domain().accounts()) {
-						loadFor(pair.account.get());
-					}
-				}
-			}
-		});
-	});
-	codes.emplace(u"testmode"_q, [](SessionController *window) {
-		auto &domain = Core::App().domain();
-		if (domain.started()
-			&& (domain.accounts().size() == 1)
-			&& !domain.active().sessionExists()) {
-			const auto environment = domain.active().mtp().environment();
-			domain.addActivated([&] {
-				return (environment == MTP::Environment::Production)
-					? MTP::Environment::Test
-					: MTP::Environment::Production;
-			}());
-			Ui::Toast::Show((environment == MTP::Environment::Production)
-				? "Switched to the test environment."
-				: "Switched to the production environment.");
-		}
 	});
 	codes.emplace(u"folders"_q, [](SessionController *window) {
 		if (window) {

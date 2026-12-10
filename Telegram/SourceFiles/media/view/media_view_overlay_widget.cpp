@@ -2390,6 +2390,7 @@ void OverlayWidget::fillContextMenuActions(
 	}
 	if ((!story || story->canDownloadChecked())
 		&& _document
+		&& !_document->forbidsFileSave()
 		&& !_document->filepath(true).isEmpty()
 		&& !(_message && _message->forbidsSaving())) {
 		const auto text = Platform::IsMac()
@@ -3796,7 +3797,11 @@ void OverlayWidget::saveCancel() {
 }
 
 void OverlayWidget::showInFolder() {
-	if (!_document) return;
+	if (!_document
+		|| _document->forbidsFileSave()
+		|| (_message && _message->forbidsSaving())) {
+		return;
+	}
 
 	auto filepath = _document->filepath(true);
 	if (!filepath.isEmpty()) {
@@ -8282,6 +8287,12 @@ void OverlayWidget::setContext(
 		_message->history()->owner().itemDataChanges(
 		) | rpl::filter(
 			rpl::mappers::_1 == _message
+		) | rpl::on_next([=] {
+			refreshScreenshotProtection(_screenshotProtected);
+		}, _screenshotProtectionLifetime);
+	}
+	if (_session) {
+		_session->appConfig().refreshed(
 		) | rpl::on_next([=] {
 			refreshScreenshotProtection(_screenshotProtected);
 		}, _screenshotProtectionLifetime);

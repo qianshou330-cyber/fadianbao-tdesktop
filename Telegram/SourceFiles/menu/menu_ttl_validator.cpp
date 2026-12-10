@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl.h"
 #include "ui/layers/generic_box.h"
@@ -110,6 +111,11 @@ Args TTLValidator::createArgs() const {
 }
 
 bool TTLValidator::can() const {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_auto_delete"_q,
+			true)) {
+		return false;
+	}
 	return (_peer->isUser()
 			&& !_peer->isSelf()
 			&& !_peer->isNotificationsUser()

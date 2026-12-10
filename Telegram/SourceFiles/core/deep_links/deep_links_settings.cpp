@@ -2168,13 +2168,31 @@ void RegisterSettingsHandlers(Router &router) {
 		},
 	});
 
+	const auto openServerSettings = [](const Context &ctx) {
+		if (ctx.controller) {
+			ctx.controller->show(Box(FdbServerSettingsBox));
+		} else {
+			Ui::show(Box(FdbServerSettingsBox));
+		}
+		return Result::Handled;
+	};
 	router.add(u"settings"_q, {
 		.path = u"server"_q,
+		.action = CodeBlock{ openServerSettings },
+		.requiresAuth = false,
+	});
+	router.add(u"settings"_q, {
+		.path = u"fdb-server"_q,
+		.action = CodeBlock{ openServerSettings },
+		.requiresAuth = false,
+	});
+	router.add(u"settings"_q, {
+		.path = u"about"_q,
 		.action = CodeBlock{ [](const Context &ctx) {
 			if (ctx.controller) {
-				ctx.controller->show(Box(FdbServerSettingsBox));
+				ctx.controller->show(Box(AboutBox));
 			} else {
-				Ui::show(Box(FdbServerSettingsBox));
+				Ui::show(Box(AboutBox));
 			}
 			return Result::Handled;
 		}},

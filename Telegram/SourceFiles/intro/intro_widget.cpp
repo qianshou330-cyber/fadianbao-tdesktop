@@ -68,6 +68,23 @@ using namespace ::Intro::details;
 	return Platform::SystemCountry();
 }
 
+void ApplyObsidianNextButtonStyle(not_null<Ui::RoundButton*> button) {
+	const auto normalBg = QColor(0x18, 0x1A, 0x1F);
+	const auto overBg = QColor(0x26, 0x29, 0x30);
+	const auto rippleBg = QColor(0x34, 0x38, 0x42);
+	button->setBrushOverride(QBrush(normalBg));
+	button->setRippleOverride(rippleBg);
+	button->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
+	button->events(
+	) | rpl::on_next([=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::Enter) {
+			button->setBrushOverride(QBrush(overBg));
+		} else if (e->type() == QEvent::Leave) {
+			button->setBrushOverride(QBrush(normalBg));
+		}
+	}, button->lifetime());
+}
+
 } // namespace
 
 Widget::Widget(
@@ -98,6 +115,7 @@ Widget::Widget(
 		account,
 		rpl::single(true))) {
 	_settings->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	ApplyObsidianNextButtonStyle(_next->entity());
 	controller->setDefaultFloatPlayerDelegate(floatPlayerDelegate());
 
 	getData()->country = ComputeNewAccountCountry();
@@ -319,6 +337,7 @@ void Widget::setupStep() {
 			_next.create(
 				this,
 				object_ptr<Ui::RoundButton>(this, nullptr, *nextStyle));
+			ApplyObsidianNextButtonStyle(_next->entity());
 			showControls();
 			updateControlsGeometry();
 			_next->toggle(wasShown, anim::type::instant);

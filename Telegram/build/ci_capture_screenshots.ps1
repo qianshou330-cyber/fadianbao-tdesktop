@@ -297,7 +297,6 @@ public static class FdbWinCapture {
 
 # Unicode UIA label constants (pure 7-bit ASCII so Windows PowerShell 5.1 never depends on system codepage)
 $LabelSignup = New-Object System.String -ArgumentList (,[char[]]@(0x7ACB, 0x5373, 0x6CE8, 0x518C)) # Signup link (register now)
-$LabelServer = New-Object System.String -ArgumentList (,[char[]]@(0x79C1, 0x6709, 0x670D, 0x52A1, 0x5668, 0x8BBE, 0x7F6E)) # Private server settings link
 $LabelUsername = New-Object System.String -ArgumentList (,[char[]]@(0x8D26, 0x53F7)) # Username field
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -472,15 +471,15 @@ try {
         Write-Warning "[WARN] Step 03 register screen error: $_"
     }
 
-    # 04: Private Server Switch Dialog via fdb://settings/server (also verifies C-P0-4!)
+    # 04: Clean About dialog over Login screen (verifies v4.0.5 + zero visible server IP)
     try {
-        Send-DeepLink -WorkDir $workUser -Url "fdb://settings/server"
-        Capture-Screen -Hwnd $hwnd1 -FileName "04_server_switch_dialog.png" -Required $false | Out-Null
+        Send-DeepLink -WorkDir $workUser -Url "fdb://settings/about"
+        Capture-Screen -Hwnd $hwnd1 -FileName "04_about_no_server_ip.png" -Required $false | Out-Null
         [FdbWinCapture]::FocusWindow($hwnd1)
         [FdbWinCapture]::PressKey(0x1B, $false) # Close modal
         Start-Sleep -Seconds 2
     } catch {
-        Write-Warning "[WARN] Step 04 server switch dialog error: $_"
+        Write-Warning "[WARN] Step 04 about dialog error: $_"
     }
 
     # Logged-in test user screens (05, 06, 07, 09, 10)
@@ -519,7 +518,7 @@ try {
                 Write-Warning "[WARN] Step 07 auto-download error: $_"
             }
 
-            # 09: Feature gate / Privacy & Security cleanliness view
+            # 09: Privacy & Security screen (Change Password without Off + 30d Auto-Delete TTL + zero Premium/commercial rows)
             try {
                 $gateLink = if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_GATE_DEEPLINK)) {
                     $env:FDB_CI_GATE_DEEPLINK
@@ -527,9 +526,10 @@ try {
                     "fdb://settings/privacy"
                 }
                 Send-DeepLink -WorkDir $workUser -Url $gateLink
-                Capture-Screen -Hwnd $hwnd1 -FileName "09_feature_gate_blocked.png" -Required $false | Out-Null
+                Start-Sleep -Seconds 2
+                Capture-Screen -Hwnd $hwnd1 -FileName "09_privacy_security_clean.png" -Required $false | Out-Null
             } catch {
-                Write-Warning "[WARN] Step 09 feature gate screen error: $_"
+                Write-Warning "[WARN] Step 09 privacy & security screen error: $_"
             }
 
             # 10: In-app updater section in Advanced Settings

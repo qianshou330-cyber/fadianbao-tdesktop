@@ -130,9 +130,9 @@ introSignupField: InputField(defaultInputField) {
 	heightMax: 46px;
 }
 introSignupSmsButton: RoundButton(defaultLightButton) {
-	textBg: lightButtonBgOver;
-	textBgOver: lightButtonBgOver;
-	width: 90px;
+	textBg: windowBgOver;
+	textBgOver: windowBgOver;
+	width: 104px;
 	height: 32px;
 	radius: 6px;
 	textTop: 7px;

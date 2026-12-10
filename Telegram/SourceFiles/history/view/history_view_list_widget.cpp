@@ -6048,11 +6048,16 @@ std::unique_ptr<QMimeData> ListWidget::prepareDrag() {
 		}
 
 		auto photoData = PhotoDragData();
-		if (pressedHandler) {
+		const auto &cfg = session().appConfig();
+		const auto forbidMediaDrag = (exactItem
+				&& hasCopyMediaRestriction(exactItem))
+			|| !cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false);
+		if (pressedHandler && !forbidMediaDrag) {
 			const auto lnkDocument = reinterpret_cast<DocumentData*>(
 				pressedHandler->property(
 					kDocumentLinkMediaProperty).toULongLong());
-			if (lnkDocument) {
+			if (lnkDocument && !lnkDocument->forbidsFileSave()) {
 				const auto filepath = lnkDocument->filepath(true);
 				if (!filepath.isEmpty()) {
 					urls.push_back(QUrl::fromLocalFile(filepath));

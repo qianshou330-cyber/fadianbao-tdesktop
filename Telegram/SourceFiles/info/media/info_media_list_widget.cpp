@@ -1584,7 +1584,10 @@ void ListWidget::showContextMenu(
 				},
 				&st::menuIconCancel);
 		} else {
-			const auto filepath = _provider->showInFolderPath(item, document);
+			const auto filepath = (!document->forbidsFileSave()
+				&& (!item || !item->forbidsSaving()))
+				? _provider->showInFolderPath(item, document)
+				: QString();
 			if (!filepath.isEmpty()) {
 				const auto handler = base::fn_delayed(
 					st::defaultDropdownMenu.menu.ripple.hideDuration,
@@ -2563,7 +2566,10 @@ void ListWidget::performDrag() {
 			? _pressState.item->history()->peer.get()
 			: _controller->key().peer();
 		if ((peer && !peer->allowsForwarding())
-			|| (_pressState.item && _pressState.item->forbidsForward())) {
+			|| document->forbidsFileSave()
+			|| (_pressState.item
+				&& (_pressState.item->forbidsForward()
+					|| _pressState.item->forbidsSaving()))) {
 			return;
 		}
 		const auto filepath = document->filepath(true);

@@ -1323,6 +1323,10 @@ void Instance::resolveRichMessage(
 void Instance::exportRichMessageHtml(
 		not_null<Window::SessionController*> controller,
 		FullMsgId itemId) {
+	const auto checkItem = controller->session().data().message(itemId);
+	if (!checkItem || checkItem->forbidsSaving()) {
+		return;
+	}
 	if (Core::App().settings().askDownloadPath()) {
 		const auto weak = base::make_weak(controller);
 		const auto initialPath = [] {
@@ -1369,7 +1373,7 @@ void Instance::exportRichMessageHtml(
 		const QString &basePath) {
 	const auto session = &controller->session();
 	const auto item = session->data().message(itemId);
-	if (basePath.isEmpty() || !item) {
+	if (basePath.isEmpty() || !item || item->forbidsSaving()) {
 		return;
 	}
 	eraseSettledHtmlExports();

@@ -60,6 +60,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/wrap/slide_wrap.h"
@@ -527,56 +528,152 @@ void BuildSecuritySection(
 		.keywords = { u"security"_q, u"password"_q, u"passcode"_q },
 	});
 
-	using State = Core::CloudPasswordState;
-	enum class PasswordState {
-		Loading,
-		On,
-		Off,
-		Unconfirmed,
-	};
-	auto passwordState = rpl::single(
-		PasswordState::Loading
-	) | rpl::then(session->api().cloudPassword().state(
-	) | rpl::map([](const State &state) {
-		return (!state.unconfirmedPattern.isEmpty())
-			? PasswordState::Unconfirmed
-			: state.hasPassword
-			? PasswordState::On
-			: PasswordState::Off;
-	})) | rpl::distinct_until_changed();
+	const auto showChangePasswordBox = [=] {
+		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+			box->setTitle(rpl::single(u"修改登录密码"_q));
+			box->setWidth(st::boxWidth);
 
-	auto cloudPasswordLabel = rpl::duplicate(
-		passwordState
-	) | rpl::map([=](PasswordState state) {
-		return (state == PasswordState::Loading)
-			? tr::lng_profile_loading(tr::now)
-			: (state == PasswordState::On)
-			? tr::lng_settings_cloud_password_on(tr::now)
-			: tr::lng_settings_cloud_password_off(tr::now);
-	});
+			const auto layout = box->verticalLayout();
+			layout->add(
+				object_ptr<Ui::FlatLabel>(
+					box,
+					rpl::single(u"请输入当前密码与新登录密码（至少 6 位）。"_q),
+					st::boxLabel),
+				st::boxRowPadding);
+			Ui::AddSkip(layout);
+
+			const auto oldField = layout->add(
+				object_ptr<Ui::PasswordInput>(
+					box,
+					st::defaultInputField,
+					rpl::single(u"旧密码"_q)),
+				st::boxRowPadding);
+			Ui::AddSkip(layout);
+
+			const auto newField = layout->add(
+				object_ptr<Ui::PasswordInput>(
+					box,
+					st::defaultInputField,
+					rpl::single(u"新密码（至少 6 位）"_q)),
+				st::boxRowPadding);
+			Ui::AddSkip(layout);
+
+			const auto confirmField = layout->add(
+				object_ptr<Ui::PasswordInput>(
+					box,
+					st::defaultInputField,
+					rpl::single(u"确认新密码"_q)),
+				st::boxRowPadding);
+			Ui::AddSkip(layout);
+
+			struct ChangePasswordState {
+				mtpRequestId requestId = 0;
+			};
+			const auto state = box->lifetime().make_state<ChangePasswordState>();
+			const auto weakBox = base::make_weak(box);
+			box->lifetime().add([=] {
+				if (state->requestId) {
+					session->api().request(base::take(state->requestId)).cancel();
+				}
+			});
+
+			const auto submit = [=] {
+				if (state->requestId || !weakBox) {
+					return;
+				}
+				const auto oldPw = oldField->getLastText();
+				const auto newPw = newField->getLastText();
+				const auto confirmPw = confirmField->getLastText();
+				if (oldPw.isEmpty()) {
+					oldField->showError();
+					oldField->setFocus();
+					weakBox->uiShow()->showToast(u"请输入旧密码"_q);
+					return;
+				}
+				if (newPw.size() < 6) {
+					newField->showError();
+					newField->setFocus();
+					weakBox->uiShow()->showToast(u"新密码长度至少需要 6 位"_q);
+					return;
+				}
+				if (newPw != confirmPw) {
+					confirmField->showError();
+					confirmField->setFocus();
+					weakBox->uiShow()->showToast(u"两次输入的新密码不一致"_q);
+					return;
+				}
+
+				using Flag = MTPDaccount_passwordInputSettings::Flag;
+				const auto flags = Flag::f_new_password_hash
+					| Flag::f_hint
+					| Flag::f_email;
+				state->requestId = session->api().request(
+					MTPaccount_UpdatePasswordSettings(
+						MTP_inputCheckPasswordEmpty(),
+						MTP_account_passwordInputSettings(
+							MTP_flags(flags),
+							MTP_passwordKdfAlgoUnknown(),
+							MTP_bytes(newPw.toUtf8()),
+							MTP_string(u"fdb-change-pw"_q),
+							MTP_string(oldPw),
+							MTPSecureSecretSettings()))
+				).done([=] {
+					if (weakBox) {
+						state->requestId = 0;
+						controller->showToast(u"登录密码已修改"_q);
+						weakBox->closeBox();
+					}
+				}).fail([=](const MTP::Error &error) {
+					if (!weakBox) {
+						return;
+					}
+					state->requestId = 0;
+					const auto &err = error.type();
+					if (err == u"PASSWORD_HASH_INVALID"_q
+						|| err == u"SRP_ID_INVALID"_q) {
+						oldField->showError();
+						oldField->setFocus();
+						weakBox->uiShow()->showToast(u"旧密码不正确，请重新输入"_q);
+					} else if (err == u"PASSWORD_TOO_SHORT"_q) {
+						newField->showError();
+						newField->setFocus();
+						weakBox->uiShow()->showToast(u"新密码长度至少需要 6 位"_q);
+					} else {
+						weakBox->uiShow()->showToast(
+							u"修改密码失败：%1"_q.arg(err));
+					}
+				}).handleFloodErrors().send();
+			};
+
+			QObject::connect(
+				oldField,
+				&Ui::PasswordInput::submitted,
+				box.get(),
+				[=] { newField->setFocus(); });
+			QObject::connect(
+				newField,
+				&Ui::PasswordInput::submitted,
+				box.get(),
+				[=] { confirmField->setFocus(); });
+			QObject::connect(
+				confirmField,
+				&Ui::PasswordInput::submitted,
+				box.get(),
+				submit);
+
+			box->addButton(rpl::single(u"保存"_q), submit);
+			box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+			box->setFocusCallback([=] { oldField->setFocusFast(); });
+		}));
+	};
 
 	builder.addButton({
 		.id = u"security/cloud_password"_q,
-		.title = tr::lng_settings_cloud_password_start_title(),
+		.title = rpl::single(u"修改登录密码"_q),
 		.icon = { &st::menuIcon2SV },
-		.label = std::move(cloudPasswordLabel),
-		.onClick = [=, passwordState = base::duplicate(passwordState)] {
-			const auto state = rpl::variable<PasswordState>(
-				base::duplicate(passwordState)).current();
-			if (state == PasswordState::Loading) {
-				return;
-			} else if (state == PasswordState::On) {
-				showOther(CloudPasswordInputId());
-			} else if (state == PasswordState::Off) {
-				showOther(CloudPasswordStartId());
-			} else if (state == PasswordState::Unconfirmed) {
-				showOther(CloudPasswordEmailConfirmId());
-			}
-		},
-		.keywords = { u"password"_q, u"2fa"_q, u"two-factor"_q },
+		.onClick = showChangePasswordBox,
+		.keywords = { u"password"_q, u"login"_q, u"change"_q },
 	});
-
-	session->api().cloudPassword().reload();
 
 	auto ttlLabel = rpl::combine(
 		session->api().selfDestruct().periodDefaultHistoryTTL(),
@@ -590,10 +687,23 @@ void BuildSecuritySection(
 		.title = tr::lng_settings_ttl_title(),
 		.icon = { &st::menuIconTTL },
 		.label = std::move(ttlLabel),
-		.onClick = [showOther] {
+		.onClick = [=] {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				return;
+			}
 			showOther(GlobalTTLId());
 		},
 		.keywords = { u"ttl"_q, u"auto-delete"_q, u"timer"_q },
+		.shown = rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return session->appConfig().get<bool>(
+				u"fdb_allow_auto_delete"_q,
+				true);
+		}) | rpl::distinct_until_changed(),
 	});
 
 	builder.add([session, updateTrigger = rpl::duplicate(updateTrigger)](const WidgetContext &ctx) mutable {
@@ -863,48 +973,6 @@ void BuildPrivacySection(SectionBuilder &builder) {
 	});
 
 	builder.addPrivacyButton({
-		.id = u"privacy/voices"_q,
-		.title = tr::lng_settings_voices_privacy(),
-		.key = Key::Voices,
-		.controllerFactory = [=] {
-			return std::make_unique<VoicesPrivacyController>(session);
-		},
-		.premium = true,
-		.keywords = { u"voice"_q, u"messages"_q },
-	});
-
-	const auto privacy = &session->api().globalPrivacy();
-	auto messagesLabel = rpl::combine(
-		privacy->newRequirePremium(),
-		privacy->newChargeStars()
-	) | rpl::map([=](bool requirePremium, int chargeStars) {
-		return chargeStars
-			? tr::lng_edit_privacy_paid()
-			: requirePremium
-			? tr::lng_edit_privacy_contacts_and_premium()
-			: tr::lng_edit_privacy_everyone();
-	}) | rpl::flatten_latest();
-
-	const auto messagesPremium = !session->appConfig().newRequirePremiumFree();
-	const auto messagesButton = builder.addButton({
-		.id = u"privacy/messages"_q,
-		.title = tr::lng_settings_messages_privacy(),
-		.st = &st::settingsButtonNoIcon,
-		.label = rpl::duplicate(messagesLabel),
-		.onClick = [=] {
-			controller->show(Box(EditMessagesPrivacyBox, controller, QString()));
-		},
-		.keywords = { u"messages"_q, u"new"_q, u"unknown"_q },
-	});
-	if (messagesPremium && messagesButton) {
-		AddPrivacyPremiumStar(
-			messagesButton,
-			session,
-			std::move(messagesLabel),
-			st::settingsButtonNoIcon.padding);
-	}
-
-	builder.addPrivacyButton({
 		.id = u"privacy/birthday"_q,
 		.title = tr::lng_settings_birthday_privacy(),
 		.key = Key::Birthday,
@@ -912,16 +980,6 @@ void BuildPrivacySection(SectionBuilder &builder) {
 			return std::make_unique<BirthdayPrivacyController>();
 		},
 		.keywords = { u"birthday"_q, u"age"_q },
-	});
-
-	builder.addPrivacyButton({
-		.id = u"privacy/gifts"_q,
-		.title = tr::lng_settings_gifts_privacy(),
-		.key = Key::GiftsAutoSave,
-		.controllerFactory = [] {
-			return std::make_unique<GiftsAutoSavePrivacyController>();
-		},
-		.keywords = { u"gifts"_q },
 	});
 
 	builder.addPrivacyButton({
@@ -1147,10 +1205,9 @@ void BuildPrivacySecuritySectionContent(SectionBuilder &builder) {
 	BuildSecuritySection(builder, trigger());
 	BuildPrivacySection(builder);
 	BuildArchiveAndMuteSection(builder);
-	BuildBotsAndWebsitesSection(builder);
 	BuildConfirmationExtensions(builder);
 	BuildTopPeersSection(builder);
-	// FaDianBao (C-P1-10): hide Account Self-Destruct section in private deployments.
+	// FaDianBao (C-P1-10): hide Bots & Payments and Account Self-Destruct sections in private deployments.
 }
 
 class PrivacySecurity : public Section<PrivacySecurity> {
