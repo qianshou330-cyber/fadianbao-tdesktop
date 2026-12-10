@@ -275,6 +275,17 @@ jobs:
           if ($unins.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($unins.ExitCode)" }
           Write-Host "Windows E2E installer & launch smoke test PASSED!"
 
+      - name: Upload Windows Release Binaries Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-v${{ env.RELEASE_VERSION }}-binaries
+          path: |
+            ${{ env.TBUILD }}\release_stage\FaDianBao-Setup-*.exe
+            ${{ env.TBUILD }}\release_stage\FaDianBao-Portable-*.zip
+            ${{ env.TBUILD }}\release_stage\td-update-*
+            ${{ env.TBUILD }}\release_stage\SHA256SUMS.txt
+          retention-days: 14
+
       - name: Real Windows UI Screenshot Capture (PrintWindow + UIA)
         shell: powershell
         continue-on-error: false
