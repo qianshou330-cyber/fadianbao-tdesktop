@@ -25,7 +25,7 @@ StartWidget::StartWidget(
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
 	setTitleText(rpl::single(u"发电报"_q));
-	setDescriptionText(rpl::single(u"安全、极速的私有加密即时通讯\n原生桌面端 · 全面兼容多端实时同步"_q));
+	setDescriptionText(rpl::single(u"安全、流畅的私密即时通讯\n电脑与手机多端实时同步，随时畅聊"_q));
 	show();
 }
 

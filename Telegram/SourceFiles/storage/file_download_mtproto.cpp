@@ -14,7 +14,39 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtp_instance.h"
 #include "mtproto/mtproto_auth_key.h"
 #include "mtproto/mtproto_config.h"
+#include "settings.h"
 #include "storage/cache/storage_cache_types.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+
+namespace {
+
+[[nodiscard]] QByteArray TryLoadBundledSticker(uint64 docId) {
+	if (!docId) {
+		return {};
+	}
+	const auto rel = u"stickers/"_q + QString::number(docId) + u".tgs"_q;
+	const auto tryRead = [&](const QString &baseDir) -> QByteArray {
+		if (baseDir.isEmpty()) {
+			return {};
+		}
+		auto file = QFile(QDir(baseDir).filePath(rel));
+		if (!file.exists() || !file.open(QIODevice::ReadOnly)) {
+			return {};
+		}
+		return file.readAll();
+	};
+	if (auto bytes = tryRead(cExeDir()); !bytes.isEmpty()) {
+		return bytes;
+	}
+	if (auto bytes = tryRead(cWorkingDir()); !bytes.isEmpty()) {
+		return bytes;
+	}
+	return {};
+}
+
+} // namespace
 
 mtpFileLoader::mtpFileLoader(
 	not_null<Main::Session*> session,
@@ -181,6 +213,33 @@ bool mtpFileLoader::setWebFileSizeHook(int64 size) {
 }
 
 void mtpFileLoader::startLoading() {
+	if (_finished) {
+		return;
+	}
+	if (_locationType == DocumentFileLocation) {
+		const auto storageLoc = std::get_if<StorageFileLocation>(
+			&location().data);
+		if (storageLoc
+			&& storageLoc->type() == StorageFileLocation::Type::Document
+			&& !storageLoc->isDocumentThumbnail()) {
+			if (auto bundled = TryLoadBundledSticker(objId());
+				!bundled.isEmpty()) {
+				_fullSize = _loadSize = bundled.size();
+				_lastComplete = true;
+				if (_fileIsOpen) {
+					_file.seek(0);
+					_file.resize(0);
+					_skippedBytes = 0;
+					if (writeResultPart(0, bytes::make_span(bundled))) {
+						finalizeResult();
+					}
+				} else {
+					finishWithBytes(bundled);
+				}
+				return;
+			}
+		}
+	}
 	addToQueue();
 }
 

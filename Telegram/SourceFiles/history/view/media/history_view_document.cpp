@@ -432,7 +432,9 @@ float64 Document::dataProgress() const {
 
 bool Document::dataFinished() const {
 	return !_data->loading()
-		&& (!_data->uploading() || _data->waitingForAlbum());
+		&& (!_data->uploading()
+			|| _data->waitingForAlbum()
+			|| _data->status == FileUploadFailed);
 }
 
 bool Document::dataLoaded() const {
@@ -868,7 +870,9 @@ void Document::draw(
 					: stm->historyFileWaiting;
 			} else if (!mediaEditor
 				&& !cornerDownload
-				&& (_data->loading() || _data->uploading())) {
+				&& (_data->loading()
+					|| (_data->uploading()
+						&& _data->status != FileUploadFailed))) {
 				return _data->isSongWithCover()
 					? sti->historyFileThumbCancel
 					: stm->historyFileCancel;

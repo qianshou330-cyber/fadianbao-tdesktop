@@ -2161,6 +2161,14 @@ void RegisterSettingsHandlers(Router &router) {
 	});
 
 	router.add(u"settings"_q, {
+		.path = u"performance"_q,
+		.action = SettingsControl{
+			::Settings::AdvancedId(),
+			u"advanced/hw_accel"_q,
+		},
+	});
+
+	router.add(u"settings"_q, {
 		.path = u"updates"_q,
 		.action = SettingsControl{
 			::Settings::AdvancedId(),

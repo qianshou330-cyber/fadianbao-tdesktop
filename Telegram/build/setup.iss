@@ -82,6 +82,7 @@ Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{a
 Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion
 #endif
 #endif
+Source: "{#ReleasePath}\stickers\*.tgs"; DestDir: "{app}\stickers"; Flags: ignoreversion
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 
 [Icons]
@@ -113,6 +114,7 @@ Type: filesandordirs; Name: "{app}\tdata"
 Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
 Type: filesandordirs; Name: "{app}\modules"
+Type: filesandordirs; Name: "{app}\stickers"
 Type: dirifempty; Name: "{app}"
 Type: files; Name: "{userappdata}\{#MyAppName}\fdb_server.json"
 Type: files; Name: "{userappdata}\{#MyAppName}\data"
@@ -134,6 +136,7 @@ Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdata"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tcache"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdumps"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\modules"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\stickers"
 Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
 Type: files; Name: "{localappdata}\{#MyAppName}\fdb_server.json"
 Type: dirifempty; Name: "{localappdata}\{#MyAppName}"

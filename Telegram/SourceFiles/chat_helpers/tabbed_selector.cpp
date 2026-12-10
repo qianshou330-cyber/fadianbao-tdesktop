@@ -1335,6 +1335,7 @@ void TabbedSelector::setAllowEmojiWithoutPremium(bool allow) {
 
 void TabbedSelector::createTabsSlider() {
 	_tabsSlider.create(this, _st.tabs);
+	_tabsSlider->setAccessibleName(u"贴纸切换栏"_q);
 
 	fillTabsSliderSections();
 

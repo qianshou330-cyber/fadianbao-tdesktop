@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_chat_filters.h"
 #include "data/data_chat_participant_status.h"
+#include "data/data_document.h"
 #include "data/data_drafts.h"
 #include "data/data_folder.h"
 #include "data/data_forum.h"
@@ -689,7 +690,14 @@ void ApiWrap::sendMessageFail(
 			show->showToast(error);
 		}
 	} else if (show) {
-		show->showToast(error);
+		const auto failedItem = _session->data().message(itemId);
+		const auto failedMedia = failedItem ? failedItem->media() : nullptr;
+		const auto failedDoc = failedMedia ? failedMedia->document() : nullptr;
+		if (failedDoc && failedDoc->isVoiceMessage()) {
+			show->showToast(u"语音发送失败，请点击重发"_q);
+		} else {
+			show->showToast(error);
+		}
 	}
 	if (const auto item = _session->data().message(itemId)) {
 		Assert(randomId != 0);

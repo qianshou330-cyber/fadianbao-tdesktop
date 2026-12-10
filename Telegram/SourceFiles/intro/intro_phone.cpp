@@ -28,6 +28,7 @@ namespace details {
 namespace {
 
 constexpr auto kAuthLogoSize = 52;
+constexpr auto kDefaultSmsCooldownSeconds = 60;
 
 [[nodiscard]] QPixmap LoadAuthLogoPixmap() {
 	const auto ratio = style::DevicePixelRatio();
@@ -46,6 +47,39 @@ constexpr auto kAuthLogoSize = 52;
 	return pixmap;
 }
 
+[[nodiscard]] QString NormalizePhone(const QString &raw) {
+	auto out = QString();
+	out.reserve(raw.size());
+	for (const auto ch : raw) {
+		if (!ch.isSpace() && ch != QChar('-')) {
+			out.append(ch);
+		}
+	}
+	if (out.startsWith(u"+86"_q) && out.size() == 14) {
+		out = out.mid(3);
+	} else if (out.startsWith(u"0086"_q) && out.size() == 15) {
+		out = out.mid(4);
+	} else if (out.startsWith(u"86"_q) && out.size() == 13) {
+		out = out.mid(2);
+	}
+	return out;
+}
+
+[[nodiscard]] bool IsValidChinaMobile(const QString &phone) {
+	if (phone.size() != 11
+		|| phone[0] != QChar('1')
+		|| phone[1] < QChar('3')
+		|| phone[1] > QChar('9')) {
+		return false;
+	}
+	for (const auto ch : phone) {
+		if (ch < QChar('0') || ch > QChar('9')) {
+			return false;
+		}
+	}
+	return true;
+}
+
 } // namespace
 
 PhoneWidget::PhoneWidget(
@@ -55,7 +89,15 @@ PhoneWidget::PhoneWidget(
 : Step(parent, account, data)
 , _brandLogo(this)
 , _username(this, st::introName, rpl::single(u"账号 / 用户名 / 手机号"_q))
-, _password(this, st::introPassword, rpl::single(u"密码"_q)) {
+, _password(this, st::introPassword, rpl::single(u"密码"_q))
+, _phonePrefix(this)
+, _smsPhone(this, st::introSignupField, rpl::single(u"请输入 11 位手机号"_q))
+, _smsCode(this, st::introSignupField, rpl::single(u"6 位短信验证码"_q))
+, _smsButtonText(u"获取验证码"_q)
+, _sendSmsBtn(this, _smsButtonText.value(), st::introSignupSmsButton)
+, _invitePlaceholder(u"邀请码（选填）"_q)
+, _smsInvite(this, st::introSignupField, _invitePlaceholder.value())
+, _smsTimer([=] { onSmsTimerTick(); }) {
 	_brandLogo->resize(kAuthLogoSize, kAuthLogoSize);
 	_brandLogo->setAttribute(Qt::WA_TransparentForMouseEvents);
 	const auto logoPixmap = _brandLogo->lifetime().make_state<QPixmap>(
@@ -72,8 +114,36 @@ PhoneWidget::PhoneWidget(
 			*logoPixmap);
 	}, _brandLogo->lifetime());
 
+	_phonePrefix->resize(48, 32);
+	_phonePrefix->setAttribute(Qt::WA_TransparentForMouseEvents);
+	_phonePrefix->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(_phonePrefix.data());
+		auto hq = PainterHighQualityEnabler(p);
+		const auto rect = QRectF(
+			0.5,
+			0.5,
+			_phonePrefix->width() - 1.,
+			_phonePrefix->height() - 1.);
+		auto border = st::windowSubTextFg->c;
+		border.setAlpha(64);
+		p.setPen(QPen(border, 1.));
+		p.setBrush(st::windowBgOver->c);
+		p.drawRoundedRect(rect, 6., 6.);
+		p.setPen(st::windowFg->c);
+		p.setFont(st::semiboldFont->f);
+		p.drawText(_phonePrefix->rect(), Qt::AlignCenter, u"+86"_q);
+	}, _phonePrefix->lifetime());
+
+	_smsPhone->setMaxLength(18);
+	_smsCode->setMaxLength(6);
+
 	_username->setAccessibleName(u"账号 / 用户名 / 手机号"_q);
 	_password->setAccessibleName(u"密码"_q);
+	_smsPhone->setAccessibleName(u"+86 手机号"_q);
+	_smsCode->setAccessibleName(u"6 位短信验证码"_q);
+	_sendSmsBtn->setAccessibleName(u"获取验证码"_q);
+	_smsInvite->setAccessibleName(u"邀请码（选填）"_q);
 
 	_username->changes(
 	) | rpl::on_next([=] {
@@ -91,13 +161,90 @@ PhoneWidget::PhoneWidget(
 	connect(_password, &Ui::PasswordInput::changed, [=] { hideError(); });
 	connect(_password, &Ui::PasswordInput::submitted, [=] { submit(); });
 
+	_smsPhone->changes(
+	) | rpl::on_next([=] {
+		hideError();
+	}, _smsPhone->lifetime());
+	_smsPhone->submits(
+	) | rpl::on_next([=] {
+		_smsCode->setFocus();
+	}, _smsPhone->lifetime());
+
+	_smsCode->changes(
+	) | rpl::on_next([=] {
+		hideError();
+	}, _smsCode->lifetime());
+	_smsCode->submits(
+	) | rpl::on_next([=] {
+		submit();
+	}, _smsCode->lifetime());
+
+	_smsInvite->changes(
+	) | rpl::on_next([=] {
+		hideError();
+	}, _smsInvite->lifetime());
+	_smsInvite->submits(
+	) | rpl::on_next([=] {
+		submit();
+	}, _smsInvite->lifetime());
+
+	_sendSmsBtn->setClickedCallback([=] {
+		sendSmsCode();
+	});
+
 	setTabOrder(_username, _password);
+	setTabOrder(_smsPhone, _smsCode);
+	setTabOrder(_smsCode, _sendSmsBtn);
+	setTabOrder(_sendSmsBtn, _smsInvite);
 
 	setTitleText(rpl::single(u"登录发电报"_q));
-	setDescriptionText(rpl::single(
-		u"请输入您的发电报账号与密码登录"_q));
 	setErrorCentered(true);
-	setupSignupLink();
+	setupModeLinks();
+	updateSmsButtonState();
+	applyModeState();
+}
+
+void PhoneWidget::finishInit() {
+	if (_appConfigRequest) {
+		api().request(base::take(_appConfigRequest)).cancel();
+	}
+	_appConfigRequest = api().request(MTPhelp_GetAppConfig(
+		MTP_int(0)
+	)).done([=](const MTPhelp_AppConfig &result) {
+		_appConfigRequest = 0;
+		result.match([&](const MTPDhelp_appConfig &data) {
+			const auto &config = data.vconfig();
+			if (config.type() != mtpc_jsonObject) {
+				return;
+			}
+			for (const auto &element : config.c_jsonObject().vvalue().v) {
+				element.match([&](const MTPDjsonObjectValue &entry) {
+					const auto key = qs(entry.vkey());
+					const auto &val = entry.vvalue();
+					if (key == u"fdb_registration_mode"_q
+						&& val.type() == mtpc_jsonString) {
+						_registrationMode = qs(val.c_jsonString().vvalue())
+							.trimmed()
+							.toLower();
+					}
+				});
+			}
+			applyRegistrationConfig();
+		}, [](const MTPDhelp_appConfigNotModified &) {
+		});
+	}).fail([=] {
+		_appConfigRequest = 0;
+	}).send();
+}
+
+void PhoneWidget::applyRegistrationConfig() {
+	const auto requireInvite = (_registrationMode == u"sms_and_invite"_q)
+		|| (_registrationMode == u"invite_only"_q);
+	const auto ph = requireInvite
+		? u"邀请码（新用户必填）"_q
+		: u"邀请码（选填）"_q;
+	_invitePlaceholder = ph;
+	_smsInvite->setAccessibleName(ph);
 }
 
 QString PhoneWidget::accessibilityName() {
@@ -105,14 +252,40 @@ QString PhoneWidget::accessibilityName() {
 }
 
 rpl::producer<QString> PhoneWidget::nextButtonText() const {
-	return rpl::single(u"登录"_q);
+	return _smsMode.value(
+	) | rpl::map([](bool smsMode) {
+		return smsMode ? u"验证码登录 / 注册"_q : u"登录"_q;
+	});
 }
 
-void PhoneWidget::setupSignupLink() {
+void PhoneWidget::setupModeLinks() {
+	const auto toggleMode = Ui::CreateChild<Ui::LinkButton>(
+		this,
+		u"使用 +86 手机号验证码登录 / 注册"_q);
+	toggleMode->setAccessibleName(u"使用 +86 手机号验证码登录 / 注册"_q);
+	_toggleMode = toggleMode;
+	toggleMode->show();
+
+	rpl::combine(
+		sizeValue(),
+		toggleMode->widthValue()
+	) | rpl::on_next([=](QSize size, int linkWidth) {
+		toggleMode->moveToLeft(
+			(size.width() - linkWidth) / 2,
+			contentTop() + st::introNextTop + st::introNextButton.height + 14);
+	}, toggleMode->lifetime());
+
+	toggleMode->setClickedCallback([=] {
+		hideError();
+		_smsMode = !_smsMode.current();
+		applyModeState();
+		setInnerFocus();
+	});
+
 	const auto toSignup = Ui::CreateChild<Ui::LinkButton>(
 		this,
-		u"没有账号？立即注册（短信验证码 / 邀请码）"_q);
-	toSignup->setAccessibleName(u"没有账号？立即注册（短信验证码 / 邀请码）"_q);
+		u"没有账号？立即注册"_q);
+	toSignup->setAccessibleName(u"没有账号？立即注册"_q);
 	_toSignup = toSignup;
 	toSignup->show();
 
@@ -122,7 +295,7 @@ void PhoneWidget::setupSignupLink() {
 	) | rpl::on_next([=](QSize size, int linkWidth) {
 		toSignup->moveToLeft(
 			(size.width() - linkWidth) / 2,
-			contentTop() + st::introNextTop + st::introNextButton.height + 16);
+			contentTop() + st::introNextTop + st::introNextButton.height + 40);
 	}, toSignup->lifetime());
 
 	toSignup->setClickedCallback([=] {
@@ -130,20 +303,266 @@ void PhoneWidget::setupSignupLink() {
 	});
 }
 
-void PhoneWidget::resizeEvent(QResizeEvent *e) {
-	Step::resizeEvent(e);
+void PhoneWidget::applyModeState() {
+	const auto sms = _smsMode.current();
+	setDescriptionText(rpl::single(sms
+		? u"输入 +86 手机号与验证码，未注册将自动创建账号"_q
+		: u"请输入您的发电报账号与密码登录"_q));
+	if (_toggleMode) {
+		const auto label = sms
+			? u"使用账号密码登录"_q
+			: u"使用 +86 手机号验证码登录 / 注册"_q;
+		_toggleMode->setText(label);
+		_toggleMode->setAccessibleName(label);
+	}
+	updateControlsGeometry();
+}
+
+void PhoneWidget::updateControlsGeometry() {
 	const auto logoTop = std::max(14, contentTop() - kAuthLogoSize - 14);
 	_brandLogo->moveToLeft((width() - kAuthLogoSize) / 2, logoTop);
+
+	const auto sms = _smsMode.current();
+	_username->setVisible(!sms);
+	_password->setVisible(!sms);
+	_phonePrefix->setVisible(sms);
+	_smsPhone->setVisible(sms);
+	_smsCode->setVisible(sms);
+	_sendSmsBtn->setVisible(sms);
+	_smsInvite->setVisible(sms);
+
 	const auto firstTop = contentTop() + st::introStepFieldTop - 8;
 	const auto secondTop = firstTop + st::introName.heightMin + st::introPhoneTop + 2;
 	_username->moveToLeft(contentLeft(), firstTop);
 	_password->moveToLeft(contentLeft(), secondTop);
+
+	const auto totalWidth = st::introNextButton.width;
+	const auto formLeft = contentLeft();
+	const auto fieldHeight = st::introSignupField.heightMin;
+	const auto rowGap = 7;
+	const auto colGap = 8;
+	const auto row1Top = contentTop() + st::introStepFieldTop - 22;
+	const auto row2Top = row1Top + fieldHeight + rowGap;
+	const auto row3Top = row2Top + fieldHeight + rowGap;
+
+	const auto prefixW = _phonePrefix->width();
+	const auto phoneW = totalWidth - prefixW - colGap;
+	const auto btnW = st::introSignupSmsButton.width;
+	const auto btnH = st::introSignupSmsButton.height;
+	const auto codeW = totalWidth - btnW - colGap;
+
+	_phonePrefix->moveToLeft(
+		formLeft,
+		row1Top + fieldHeight - _phonePrefix->height() - 2);
+	_smsPhone->resize(phoneW, fieldHeight);
+	_smsPhone->moveToLeft(formLeft + prefixW + colGap, row1Top);
+
+	_smsCode->resize(codeW, fieldHeight);
+	_smsCode->moveToLeft(formLeft, row2Top);
+	_sendSmsBtn->resize(btnW, btnH);
+	_sendSmsBtn->moveToLeft(
+		formLeft + codeW + colGap,
+		row2Top + fieldHeight - btnH - 2);
+
+	_smsInvite->resize(totalWidth, fieldHeight);
+	_smsInvite->moveToLeft(formLeft, row3Top);
+}
+
+void PhoneWidget::resizeEvent(QResizeEvent *e) {
+	Step::resizeEvent(e);
+	updateControlsGeometry();
+}
+
+void PhoneWidget::sendSmsCode() {
+	if (_sendSmsRequest || _smsCooldownSeconds > 0 || isHidden()) {
+		return;
+	}
+	const auto phone = NormalizePhone(_smsPhone->getLastText());
+	if (!IsValidChinaMobile(phone)) {
+		_smsPhone->showError();
+		showError(rpl::single(u"请输入正确的 11 位中国大陆手机号"_q));
+		_smsPhone->setFocus();
+		return;
+	}
+
+	cancelNearestDcRequest();
+	hideError();
+	const auto invite = _smsInvite->getLastText().trimmed();
+	const auto target = u"sms-auth:"_q + phone + u"|"_q + invite;
+	_sendSmsRequest = api().request(MTPauth_SendCode(
+		MTP_string(target),
+		MTP_int(ApiId),
+		MTP_string(ApiHash),
+		MTP_codeSettings(
+			MTP_flags(0),
+			MTPVector<MTPbytes>(),
+			MTPstring(),
+			MTPBool())
+	)).done([=](const MTPauth_SentCode &result) {
+		sendSmsDone(result, phone);
+	}).fail([=](const MTP::Error &error) {
+		sendSmsFail(error);
+	}).handleFloodErrors().send();
+	updateSmsButtonState();
+}
+
+void PhoneWidget::sendSmsDone(
+		const MTPauth_SentCode &result,
+		const QString &phone) {
+	_sendSmsRequest = 0;
+	auto cooldown = kDefaultSmsCooldownSeconds;
+	auto finishedAuth = false;
+	result.match([&](const MTPDauth_sentCode &data) {
+		_smsPhoneCodeHash = qs(data.vphone_code_hash());
+		_smsPhoneSent = phone;
+		const auto timeout = data.vtimeout().value_or(kDefaultSmsCooldownSeconds);
+		if (timeout > 0) {
+			cooldown = timeout;
+		}
+	}, [&](const MTPDauth_sentCodeSuccess &data) {
+		finishedAuth = true;
+		finish(data.vauthorization());
+	}, [](const MTPDauth_sentCodePaymentRequired &) {
+	});
+	if (finishedAuth) {
+		return;
+	}
+	hideError();
+	startSmsCooldown(cooldown);
+	_smsCode->setFocus();
+}
+
+void PhoneWidget::sendSmsFail(const MTP::Error &error) {
+	_sendSmsRequest = 0;
+	const auto &err = error.type();
+	if (err == u"PHONE_NUMBER_INVALID"_q) {
+		_smsPhone->showError();
+		showError(rpl::single(u"手机号格式不正确，请输入 11 位中国大陆手机号"_q));
+		_smsPhone->setFocus();
+	} else if (err == u"INVITE_REQUIRED"_q) {
+		_smsInvite->showError();
+		showError(rpl::single(u"新用户注册需要填写有效的邀请码"_q));
+		_smsInvite->setFocus();
+	} else if (err == u"INVITE_HASH_INVALID"_q || err == u"INVITE_HASH_EXPIRED"_q) {
+		_smsInvite->showError();
+		showError(rpl::single(u"邀请码无效或已过期，请重新核对"_q));
+		_smsInvite->setFocus();
+	} else if (err == u"SMS_DISABLED"_q) {
+		showError(rpl::single(u"当前未开启短信登录，请使用账号密码登录"_q));
+	} else if (err == u"SIGNUP_DISABLED"_q) {
+		showError(rpl::single(u"当前暂未开放新用户注册，请联系管理员"_q));
+	} else if (err == u"PHONE_NUMBER_BANNED"_q || err == u"USER_DEACTIVATED_BAN"_q) {
+		showError(rpl::single(u"该账号已被管理员禁用"_q));
+	} else if (err == u"SMS_SEND_FAILED"_q) {
+		showError(rpl::single(u"短信验证码发送失败，请稍后重试"_q));
+	} else if (err.startsWith(u"FLOOD_WAIT_"_q)) {
+		const auto seconds = err.mid(u"FLOOD_WAIT_"_q.size()).toInt();
+		if (seconds > 0) {
+			startSmsCooldown(seconds);
+			showError(rpl::single(u"发送过于频繁，请 %1 秒后再试"_q.arg(seconds)));
+		} else {
+			showError(rpl::single(u"发送过于频繁，请稍后再试"_q));
+		}
+	} else if (MTP::IsFloodError(error)) {
+		showError(rpl::single(u"发送过于频繁，请稍后再试"_q));
+	} else if (!MTP::IgnoreError(error)) {
+		showError(rpl::single(u"短信验证码发送失败，请稍后重试"_q));
+	}
+	updateSmsButtonState();
+}
+
+void PhoneWidget::startSmsCooldown(int seconds) {
+	_smsCooldownSeconds = std::max(seconds, 1);
+	updateSmsButtonState();
+	_smsTimer.callEach(1000);
+}
+
+void PhoneWidget::onSmsTimerTick() {
+	if (_smsCooldownSeconds > 0) {
+		--_smsCooldownSeconds;
+	}
+	if (_smsCooldownSeconds <= 0) {
+		_smsCooldownSeconds = 0;
+		_smsTimer.cancel();
+	}
+	updateSmsButtonState();
+}
+
+void PhoneWidget::updateSmsButtonState() {
+	const auto busy = (_sendSmsRequest != 0);
+	const auto cooling = (_smsCooldownSeconds > 0);
+	const auto disabled = busy || cooling;
+	if (busy) {
+		_smsButtonText = u"发送中..."_q;
+	} else if (cooling) {
+		if (_smsCooldownSeconds >= 100) {
+			const auto mins = _smsCooldownSeconds / 60;
+			const auto secs = _smsCooldownSeconds % 60;
+			_smsButtonText = u"%1:%2后重发"_q
+				.arg(mins, 2, 10, QChar('0'))
+				.arg(secs, 2, 10, QChar('0'));
+		} else {
+			_smsButtonText = u"%1s后重发"_q.arg(_smsCooldownSeconds);
+		}
+	} else {
+		_smsButtonText = u"获取验证码"_q;
+	}
+	_sendSmsBtn->setDisabled(disabled);
+	_sendSmsBtn->setAttribute(Qt::WA_TransparentForMouseEvents, disabled);
+	if (disabled) {
+		_sendSmsBtn->setBrushOverride(std::nullopt);
+		_sendSmsBtn->setRippleOverride(std::nullopt);
+		_sendSmsBtn->setTextFgOverride(st::windowSubTextFg->c);
+	} else {
+		_sendSmsBtn->setBrushOverride(QBrush(QColor(0x18, 0x1A, 0x1F)));
+		_sendSmsBtn->setRippleOverride(QColor(0x26, 0x29, 0x30));
+		_sendSmsBtn->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
+	}
 }
 
 void PhoneWidget::submit() {
 	if (_sentRequest || isHidden()) {
 		return;
 	}
+	if (_smsMode.current()) {
+		const auto phone = NormalizePhone(_smsPhone->getLastText());
+		const auto code = _smsCode->getLastText().trimmed();
+		if (!IsValidChinaMobile(phone)) {
+			_smsPhone->showError();
+			showError(rpl::single(u"请输入正确的 11 位中国大陆手机号"_q));
+			_smsPhone->setFocus();
+			return;
+		}
+		if (code.isEmpty()) {
+			_smsCode->showError();
+			showError(rpl::single(u"请输入 6 位短信验证码"_q));
+			_smsCode->setFocus();
+			return;
+		}
+		if (_smsPhoneCodeHash.isEmpty() || _smsPhoneSent != phone) {
+			_smsCode->showError();
+			showError(rpl::single(u"请先点击“获取验证码”接收短信"_q));
+			_smsPhone->setFocus();
+			return;
+		}
+
+		cancelNearestDcRequest();
+		hideError();
+		api().instance().setUserPhone(phone);
+		_sentRequest = api().request(MTPauth_SignIn(
+			MTP_flags(MTPauth_SignIn::Flag::f_phone_code),
+			MTP_string(phone),
+			MTP_string(_smsPhoneCodeHash),
+			MTP_string(code),
+			MTP_emailVerificationCode(MTP_string(QString()))
+		)).done([=](const MTPauth_Authorization &result) {
+			loginSubmitDone(result);
+		}).fail([=](const MTP::Error &error) {
+			loginSubmitFail(error);
+		}).handleFloodErrors().send();
+		return;
+	}
+
 	const auto username = _username->getLastText().trimmed();
 	const auto password = _password->getLastText();
 	if (username.isEmpty()) {
@@ -184,20 +603,51 @@ void PhoneWidget::loginSubmitDone(const MTPauth_Authorization &result) {
 void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 	_sentRequest = 0;
 	const auto &err = error.type();
+	const auto sms = _smsMode.current();
 	if (err == u"PHONE_CODE_INVALID"_q || err == u"PASSWORD_HASH_INVALID"_q) {
-		_password->showError();
-		showError(rpl::single(u"账号或密码错误，请重新输入"_q));
-		_password->setFocus();
+		if (sms) {
+			_smsCode->showError();
+			showError(rpl::single(u"短信验证码错误，请重新核对"_q));
+			_smsCode->setFocus();
+		} else {
+			_password->showError();
+			showError(rpl::single(u"账号或密码错误，请重新输入"_q));
+			_password->setFocus();
+		}
+	} else if (err == u"PHONE_CODE_EXPIRED"_q) {
+		_smsCode->showError();
+		showError(rpl::single(u"短信验证码已过期，请重新获取"_q));
+		_smsCode->setFocus();
+	} else if (err == u"PHONE_CODE_EMPTY"_q) {
+		_smsCode->showError();
+		showError(rpl::single(u"请输入 6 位短信验证码"_q));
+		_smsCode->setFocus();
+	} else if (err == u"PHONE_NUMBER_INVALID"_q) {
+		_smsPhone->showError();
+		showError(rpl::single(u"手机号格式不正确，请输入 11 位中国大陆手机号"_q));
+		_smsPhone->setFocus();
+	} else if (err == u"INVITE_REQUIRED"_q) {
+		_smsInvite->showError();
+		showError(rpl::single(u"新用户注册需要填写有效的邀请码"_q));
+		_smsInvite->setFocus();
+	} else if (err == u"INVITE_HASH_INVALID"_q || err == u"INVITE_HASH_EXPIRED"_q) {
+		_smsInvite->showError();
+		showError(rpl::single(u"邀请码无效或已过期，请重新核对"_q));
+		_smsInvite->setFocus();
+	} else if (err == u"SMS_DISABLED"_q) {
+		showError(rpl::single(u"当前未开启短信登录，请使用账号密码登录"_q));
+	} else if (err == u"SIGNUP_DISABLED"_q) {
+		showError(rpl::single(u"当前暂未开放新用户注册，请联系管理员"_q));
 	} else if (err == u"PHONE_NUMBER_BANNED"_q || err == u"USER_DEACTIVATED_BAN"_q) {
 		showError(rpl::single(u"该账号已被管理员禁用"_q));
 	} else if (err == u"PHONE_NUMBER_UNOCCUPIED"_q) {
 		_username->showError();
-		showError(rpl::single(u"账号不存在，请先注册账号"_q));
+		showError(rpl::single(u"账号不存在，请先注册或使用手机号验证码登录"_q));
 		_username->setFocus();
 	} else if (MTP::IsFloodError(error)) {
 		showError(rpl::single(u"请求过于频繁，请稍后再试"_q));
 	} else if (!MTP::IgnoreError(error)) {
-		showError(rpl::single(err));
+		showError(rpl::single(u"登录失败，请检查网络连接后重试"_q));
 	}
 }
 
@@ -206,7 +656,13 @@ void PhoneWidget::selectCountry(const QString &country) {
 }
 
 void PhoneWidget::setInnerFocus() {
-	if (_username->getLastText().isEmpty()) {
+	if (_smsMode.current()) {
+		if (_smsPhone->getLastText().isEmpty()) {
+			_smsPhone->setFocusFast();
+		} else {
+			_smsCode->setFocusFast();
+		}
+	} else if (_username->getLastText().isEmpty()) {
 		_username->setFocusFast();
 	} else {
 		_password->setFocusFast();
@@ -216,6 +672,7 @@ void PhoneWidget::setInnerFocus() {
 void PhoneWidget::activate() {
 	Step::activate();
 	showChildren();
+	updateControlsGeometry();
 	setInnerFocus();
 }
 
@@ -226,7 +683,18 @@ void PhoneWidget::finished() {
 }
 
 void PhoneWidget::cancelled() {
-	api().request(base::take(_sentRequest)).cancel();
+	if (_appConfigRequest) {
+		api().request(base::take(_appConfigRequest)).cancel();
+	}
+	if (_sendSmsRequest) {
+		api().request(base::take(_sendSmsRequest)).cancel();
+	}
+	if (_sentRequest) {
+		api().request(base::take(_sentRequest)).cancel();
+	}
+	_smsTimer.cancel();
+	_smsCooldownSeconds = 0;
+	updateSmsButtonState();
 }
 
 } // namespace details

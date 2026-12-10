@@ -548,15 +548,11 @@ void Application::showOpenGLCrashNotification() {
 		close();
 	};
 	_lastActivePrimaryWindow->show(Ui::MakeConfirmBox({
-		.text = ""
-		"There may be a problem with your graphics drivers and OpenGL. "
-		"Try updating your drivers.\n\n"
-		"OpenGL has been disabled. You can try to enable it again "
-		"or keep it disabled if crashes continue.",
+		.text = u"检测到当前显卡驱动与画面加速存在兼容问题，建议更新显卡驱动。\n\n已自动切换至兼容画面模式以确保稳定运行。如果后续运行稳定，您也可以重新开启流畅加速。"_q,
 		.confirmed = enable,
 		.cancelled = keepDisabled,
-		.confirmText = "Enable",
-		.cancelText = "Keep Disabled",
+		.confirmText = u"重新开启"_q,
+		.cancelText = u"保持兼容模式"_q,
 	}));
 }
 

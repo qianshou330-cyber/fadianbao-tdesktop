@@ -258,6 +258,9 @@ void Uploader::processDocumentProgress(FullMsgId itemId) {
 void Uploader::processPhotoFailed(FullMsgId itemId) {
 	if (const auto item = session().data().message(itemId)) {
 		sendProgressUpdate(item, Api::SendProgressType::UploadPhoto, -1);
+		if (item->isSending() && !item->hasFailed()) {
+			item->sendFailed();
+		}
 	}
 }
 
@@ -265,12 +268,19 @@ void Uploader::processDocumentFailed(FullMsgId itemId) {
 	if (const auto item = session().data().message(itemId)) {
 		const auto media = item->media();
 		const auto document = media ? media->document() : nullptr;
-		const auto sendAction = (document && document->isVoiceMessage())
+		const auto isVoice = (document && document->isVoiceMessage());
+		const auto sendAction = isVoice
 			? Api::SendProgressType::UploadVoice
 			: (document && document->isVideoMessage())
 			? Api::SendProgressType::UploadRound
 			: Api::SendProgressType::UploadFile;
 		sendProgressUpdate(item, sendAction, -1);
+		if (item->isSending() && !item->hasFailed()) {
+			item->sendFailed();
+			if (isVoice && !_cancelling) {
+				Ui::Toast::Show(u"语音发送失败，请点击重发"_q);
+			}
+		}
 	}
 }
 
@@ -932,10 +942,14 @@ void Uploader::maybeSend() {
 }
 
 void Uploader::cancel(FullMsgId itemId) {
+	const auto wasCancelling = std::exchange(_cancelling, true);
+	const auto guard = gsl::finally([&] { _cancelling = wasCancelling; });
 	failed(itemId);
 }
 
 void Uploader::cancelAll() {
+	const auto wasCancelling = std::exchange(_cancelling, true);
+	const auto guard = gsl::finally([&] { _cancelling = wasCancelling; });
 	while (!_queue.empty()) {
 		failed(_queue.front().itemId);
 	}

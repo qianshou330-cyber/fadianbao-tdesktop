@@ -605,7 +605,7 @@ void SetupRows(
 
 	const auto showChangePhone = [=] {
 		controller->show(Ui::MakeInformBox(
-			u"发电报使用账号与密码登录，暂不支持自助修改绑定手机号。"_q));
+			u"如需更换绑定的手机号，请联系管理员协助处理。"_q));
 		controller->window().activate();
 	};
 	const auto phoneButton = AddRow(

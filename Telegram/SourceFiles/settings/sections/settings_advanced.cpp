@@ -827,110 +827,6 @@ void BuildSystemIntegrationSection(SectionBuilder &builder) {
 	builder.addSkip();
 }
 
-#ifdef DESKTOP_APP_USE_ANGLE
-void BuildANGLEOption(SectionBuilder &builder) {
-	const auto controller = builder.controller();
-	using ANGLE = Ui::GL::ANGLE;
-
-	const auto options = std::vector{
-		tr::lng_settings_angle_backend_auto(tr::now),
-		tr::lng_settings_angle_backend_d3d11(tr::now),
-		tr::lng_settings_angle_backend_d3d9(tr::now),
-		tr::lng_settings_angle_backend_d3d11on12(tr::now),
-		tr::lng_settings_angle_backend_disabled(tr::now),
-	};
-	const auto disabled = int(options.size()) - 1;
-	const auto backendIndex = [=] {
-		if (Core::App().settings().disableOpenGL()) {
-			return disabled;
-		} else switch (Ui::GL::CurrentANGLE()) {
-		case ANGLE::Auto: return 0;
-		case ANGLE::D3D11: return 1;
-		case ANGLE::D3D9: return 2;
-		case ANGLE::D3D11on12: return 3;
-		}
-		Unexpected("Ui::GL::CurrentANGLE value in BuildANGLEOption.");
-	}();
-
-	builder.addButton({
-		.id = u"advanced/angle_backend"_q,
-		.title = tr::lng_settings_angle_backend(),
-		.st = &st::settingsButtonNoIcon,
-		.label = rpl::single(options[backendIndex]),
-		.onClick = [=] {
-			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-				const auto save = [=](int index) {
-					if (index == backendIndex) {
-						return;
-					}
-					const auto confirmed = [=] {
-						const auto nowDisabled = (index == disabled);
-						if (!nowDisabled) {
-							Ui::GL::ChangeANGLE([&] {
-								switch (index) {
-								case 0: return ANGLE::Auto;
-								case 1: return ANGLE::D3D11;
-								case 2: return ANGLE::D3D9;
-								case 3: return ANGLE::D3D11on12;
-								}
-								Unexpected("Index in BuildANGLEOption.");
-							}());
-						}
-						const auto wasDisabled = (backendIndex == disabled);
-						if (nowDisabled != wasDisabled) {
-							Core::App().settings().setDisableOpenGL(nowDisabled);
-							Local::writeSettings();
-						}
-						Core::Restart();
-					};
-					controller->show(Ui::MakeConfirmBox({
-						.text = tr::lng_settings_need_restart(),
-						.confirmed = confirmed,
-						.confirmText = tr::lng_settings_restart_now(),
-					}));
-				};
-				SingleChoiceBox(box, {
-					.title = tr::lng_settings_angle_backend(),
-					.options = options,
-					.initialSelection = backendIndex,
-					.callback = save,
-				});
-			}));
-		},
-		.keywords = { u"angle"_q, u"opengl"_q, u"d3d"_q, u"graphics"_q },
-	});
-}
-#else
-void BuildOpenGLOption(SectionBuilder &builder) {
-	const auto controller = builder.controller();
-	const auto opengl = builder.addButton({
-		.id = u"advanced/opengl"_q,
-		.title = tr::lng_settings_enable_opengl(),
-		.st = &st::settingsButtonNoIcon,
-		.toggled = rpl::single(!Core::App().settings().disableOpenGL()),
-		.keywords = { u"opengl"_q, u"graphics"_q, u"gpu"_q },
-	});
-
-	if (opengl) {
-		opengl->toggledValue(
-		) | rpl::filter([](bool enabled) {
-			return (enabled == Core::App().settings().disableOpenGL());
-		}) | rpl::on_next([=](bool enabled) {
-			const auto confirmed = crl::guard(opengl, [=] {
-				Core::App().settings().setDisableOpenGL(!enabled);
-				Local::writeSettings();
-				Core::Restart();
-			});
-			controller->show(Ui::MakeConfirmBox({
-				.text = tr::lng_settings_need_restart(),
-				.confirmed = confirmed,
-				.confirmText = tr::lng_settings_restart_now(),
-			}));
-		}, opengl->lifetime());
-	}
-}
-#endif
-
 void BuildPerformanceSection(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	builder.addDivider();
@@ -970,14 +866,6 @@ void BuildPerformanceSection(SectionBuilder &builder) {
 			Core::App().saveSettingsDelayed();
 		}, hwAccel->lifetime());
 	}
-
-#ifdef DESKTOP_APP_USE_ANGLE
-	BuildANGLEOption(builder);
-#else
-	if constexpr (!Platform::IsMac()) {
-		BuildOpenGLOption(builder);
-	}
-#endif
 
 	builder.addSkip();
 }

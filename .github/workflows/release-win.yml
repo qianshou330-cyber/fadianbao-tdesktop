@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.5)'
+        description: 'Release semver (e.g. 4.0.6)'
         required: false
-        default: '4.0.5'
+        default: '4.0.6'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -65,7 +65,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.5"
+              VER="4.0.6"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -158,14 +158,29 @@ jobs:
             Copy-Item "$outRel\modules" "$stage\modules" -Recurse -Force
           }
 
+          # Stage 282 local-bundled official dynamic .tgs stickers next to FaDianBao.exe
+          $stickersSrc = "$env:TBUILD\fdb\Telegram\Resources\fdb_stickers"
+          if (-not (Test-Path $stickersSrc)) {
+            throw "Missing local-bundled stickers directory: $stickersSrc"
+          }
+          New-Item -ItemType Directory -Force -Path "$stage\stickers" | Out-Null
+          Copy-Item "$stickersSrc\*.tgs" "$stage\stickers\" -Force
+          $stickerCount = (Get-ChildItem "$stage\stickers\*.tgs").Count
+          if ($stickerCount -lt 282) {
+            throw "Expected at least 282 local-bundled .tgs stickers, found $stickerCount"
+          }
+          Write-Host "Staged $stickerCount local-bundled .tgs stickers into $stage\stickers"
+
           # Pack Ed25519 V2 signed auto-update archive using Packer.exe
           $updStage = "$env:TBUILD\update_stage"
           New-Item -ItemType Directory -Force -Path $updStage | Out-Null
           Copy-Item "$stage\FaDianBao.exe" "$updStage\FaDianBao.exe"
           Copy-Item "$stage\Updater.exe" "$updStage\Updater.exe"
+          Copy-Item "$stage\stickers" "$updStage\stickers" -Recurse -Force
           $packArgs = @(
             "-path", "$updStage\FaDianBao.exe",
-            "-path", "$updStage\Updater.exe"
+            "-path", "$updStage\Updater.exe",
+            "-path", "$updStage\stickers"
           )
           if (Test-Path "$stage\modules") {
             Copy-Item "$stage\modules" "$updStage\modules" -Recurse -Force
@@ -211,6 +226,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $portDir | Out-Null
           Copy-Item "$stage\FaDianBao.exe" "$portDir\"
           Copy-Item "$stage\Updater.exe" "$portDir\"
+          Copy-Item "$stage\stickers" "$portDir\stickers" -Recurse -Force
           if (Test-Path "$stage\modules") {
             Copy-Item "$stage\modules" "$portDir\modules" -Recurse -Force
           }
@@ -240,7 +256,9 @@ jobs:
 
           if (-not (Test-Path "$installDir\FaDianBao.exe")) { throw "Missing installed FaDianBao.exe" }
           if (-not (Test-Path "$installDir\Updater.exe")) { throw "Missing installed Updater.exe" }
-          Write-Host "Installed size: $((Get-Item "$installDir\FaDianBao.exe").Length / 1MB) MB"
+          $installedStickers = (Get-ChildItem "$installDir\stickers\*.tgs" -ErrorAction SilentlyContinue).Count
+          if ($installedStickers -lt 282) { throw "Missing installed bundled stickers: found $installedStickers (expected >= 282)" }
+          Write-Host "Installed size: $((Get-Item "$installDir\FaDianBao.exe").Length / 1MB) MB, bundled stickers: $installedStickers"
 
           Write-Host "Launching FaDianBao.exe for startup DLL/crash smoke test..."
           $app = Start-Process -FilePath "$installDir\FaDianBao.exe" -WorkingDirectory $installDir -PassThru

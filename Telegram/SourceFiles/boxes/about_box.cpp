@@ -100,8 +100,8 @@ void AboutBox(not_null<Ui::GenericBox*> box) {
 		Ui::AddSkip(layout, st::aboutSkip);
 	};
 
-	addText(u"发电报（FaDianBao）是一款私有部署、全链路加密的高性能即时通讯客户端，支持 Windows、Android、iOS 与 Web 端实时消息同步。"_q);
-	addText(u"媒体自动下载默认关闭「文件」格式，企业功能策略由管理后台实时下发控制。"_q);
+	addText(u"发电报（FaDianBao）是一款安全、流畅的私密即时通讯应用，支持电脑与手机多端实时同步。"_q);
+	addText(u"大文件默认按需手动下载，帮您节省流量与设备存储空间。"_q);
 
 	box->addLeftButton(rpl::single(u"复制版本信息"_q), [=] {
 		QGuiApplication::clipboard()->setText(
@@ -151,7 +151,7 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 		object_ptr<Ui::InputField>(
 			box,
 			st::defaultInputField,
-			rpl::single(u"MTProto 端口（默认 18802）"_q),
+			rpl::single(u"服务端口（默认 18802）"_q),
 			QString::number(currentPort)),
 		st::boxRowPadding);
 	Ui::AddSkip(layout);

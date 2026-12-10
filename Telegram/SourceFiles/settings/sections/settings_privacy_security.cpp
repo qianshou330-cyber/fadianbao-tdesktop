@@ -638,9 +638,10 @@ void BuildSecuritySection(
 						newField->showError();
 						newField->setFocus();
 						weakBox->uiShow()->showToast(u"新密码长度至少需要 6 位"_q);
+					} else if (MTP::IsFloodError(error)) {
+						weakBox->uiShow()->showToast(u"操作过于频繁，请稍后再试"_q);
 					} else {
-						weakBox->uiShow()->showToast(
-							u"修改密码失败：%1"_q.arg(err));
+						weakBox->uiShow()->showToast(u"修改密码失败，请稍后重试"_q);
 					}
 				}).handleFloodErrors().send();
 			};

@@ -281,21 +281,44 @@ void BottomInfo::paint(
 	auto right = position.x() + width();
 	const auto firstLineBottom = position.y() + st::msgDateFont->height;
 	if (_data.flags & Data::Flag::OutLayout) {
-		const auto &icon = (_data.flags & Data::Flag::Sending)
-			? (inverted
-				? st->historySendingInvertedIcon()
-				: st->historySendingIcon())
-			: unread
-			? (inverted
-				? st->historySentInvertedIcon()
-				: stm->historySentIcon)
-			: (inverted
-				? st->historyReceivedInvertedIcon()
-				: stm->historyReceivedIcon);
-		icon.paint(
-			p,
-			QPoint(right, firstLineBottom) + st::historySendStatePosition,
-			outer(right + st::historySendStatePosition.x(), icon));
+		if (_data.flags & Data::Flag::Failed) {
+			auto hq = PainterHighQualityEnabler(p);
+			const auto badgeSize = std::max(12, st::historySendStateSpace - st::lineWidth * 4);
+			const auto bx = right - badgeSize - st::lineWidth * 2;
+			const auto by = firstLineBottom - badgeSize - st::lineWidth * 2;
+			const auto badgeRect = QRectF(bx, by, badgeSize, badgeSize);
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor(0xE5, 0x39, 0x35));
+			p.drawEllipse(badgeRect);
+			p.setBrush(QColor(0xFF, 0xFF, 0xFF));
+			const auto cx = badgeRect.center().x();
+			const auto barW = std::max(1.6, badgeSize * 0.16);
+			const auto barH = badgeSize * 0.38;
+			const auto barTop = badgeRect.top() + badgeSize * 0.21;
+			p.drawRoundedRect(
+				QRectF(cx - barW / 2., barTop, barW, barH),
+				barW / 2.,
+				barW / 2.);
+			const auto dotD = barW;
+			const auto dotTop = badgeRect.top() + badgeSize * 0.67;
+			p.drawEllipse(QRectF(cx - dotD / 2., dotTop, dotD, dotD));
+		} else {
+			const auto &icon = (_data.flags & Data::Flag::Sending)
+				? (inverted
+					? st->historySendingInvertedIcon()
+					: st->historySendingIcon())
+				: unread
+				? (inverted
+					? st->historySentInvertedIcon()
+					: stm->historySentIcon)
+				: (inverted
+					? st->historyReceivedInvertedIcon()
+					: stm->historyReceivedIcon);
+			icon.paint(
+				p,
+				QPoint(right, firstLineBottom) + st::historySendStatePosition,
+				outer(right + st::historySendStatePosition.x(), icon));
+		}
 		right -= st::historySendStateSpace;
 	}
 
@@ -720,6 +743,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	}
 	if (item->isSending() || item->hasFailed()) {
 		result.flags |= Flag::Sending;
+	}
+	if (item->hasFailed()) {
+		result.flags |= Flag::Failed;
 	}
 	if (item->isEphemeral()
 		&& !message->hasBubble()

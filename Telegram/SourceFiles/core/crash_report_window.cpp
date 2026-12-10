@@ -579,7 +579,7 @@ void LastCrashedWindow::sendReport() {
 	}
 
 	// FaDianBao (C-P2-3): never upload crash reports to tdesktop.com/crash.php.
-	_pleaseSendReport.setText(u"私密部署版本已禁用远程崩溃上传，请点击保存报告后联系管理员。"_q);
+	_pleaseSendReport.setText(u"为保护您的隐私，发电报不会自动上传错误日志。如需协助，请保存报告后联系管理员。"_q);
 	_sendingState = SendingUnofficial;
 	_reportShown = false;
 	updateControls();
@@ -599,7 +599,7 @@ void LastCrashedWindow::checkingFinished() {
 		_checkReply->deleteLater();
 		_checkReply = nullptr;
 	}
-	_pleaseSendReport.setText(u"私密部署版本已禁用远程崩溃上传，请保存报告后联系管理员。"_q);
+	_pleaseSendReport.setText(u"为保护您的隐私，发电报不会自动上传错误日志。如需协助，请保存报告后联系管理员。"_q);
 	_sendingState = SendingUnofficial;
 	updateControls();
 }

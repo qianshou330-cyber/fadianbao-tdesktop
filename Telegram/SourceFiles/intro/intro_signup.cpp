@@ -87,7 +87,7 @@ SignupWidget::SignupWidget(
 	not_null<Data*> data)
 : Step(parent, account, data)
 , _brandLogo(this)
-, _phone(this, st::introSignupField, rpl::single(u"手机号（11位）"_q))
+, _phone(this, st::introSignupField, rpl::single(u"+86 手机号（11位）"_q))
 , _smsCode(this, st::introSignupField, rpl::single(u"6位短信验证码"_q))
 , _smsButtonText(u"获取验证码"_q)
 , _sendSmsBtn(this, _smsButtonText.value(), st::introSignupSmsButton)
@@ -117,7 +117,7 @@ SignupWidget::SignupWidget(
 	_phone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
 
-	_phone->setAccessibleName(u"手机号（11位）"_q);
+	_phone->setAccessibleName(u"+86 手机号（11位）"_q);
 	_smsCode->setAccessibleName(u"6位短信验证码"_q);
 	_sendSmsBtn->setAccessibleName(u"获取验证码"_q);
 	_username->setAccessibleName(u"用户名（选填）"_q);
@@ -437,7 +437,7 @@ void SignupWidget::sendSmsFail(const MTP::Error &error) {
 	} else if (MTP::IsFloodError(error)) {
 		showError(rpl::single(u"发送过于频繁，请稍后再试"_q));
 	} else if (!MTP::IgnoreError(error)) {
-		showError(rpl::single(err));
+		showError(rpl::single(u"短信验证码发送失败，请稍后重试"_q));
 	}
 	updateSmsButtonState();
 }
@@ -551,7 +551,7 @@ void SignupWidget::signupSubmitFail(const MTP::Error &error) {
 	} else if (MTP::IsFloodError(error)) {
 		showError(rpl::single(u"操作过于频繁，请稍后再试"_q));
 	} else if (!MTP::IgnoreError(error)) {
-		showError(rpl::single(err));
+		showError(rpl::single(u"注册失败，请检查信息或网络后重试"_q));
 	}
 }
 

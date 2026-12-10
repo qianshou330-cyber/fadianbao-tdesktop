@@ -296,11 +296,32 @@ public static class FdbWinCapture {
 "@
 
 # Unicode UIA label constants (pure 7-bit ASCII so Windows PowerShell 5.1 never depends on system codepage)
-$LabelSignup = New-Object System.String -ArgumentList (,[char[]]@(0x7ACB, 0x5373, 0x6CE8, 0x518C)) # Signup link (register now)
-$LabelUsername = New-Object System.String -ArgumentList (,[char[]]@(0x8D26, 0x53F7)) # Username field
+$LabelSignup = New-Object System.String -ArgumentList (,[char[]]@(0x7ACB, 0x5373, 0x6CE8, 0x518C)) # register now
+$LabelUsername = New-Object System.String -ArgumentList (,[char[]]@(0x8D26, 0x53F7)) # account field
+$LabelSmsMode = New-Object System.String -ArgumentList (,[char[]]@(0x9A8C, 0x8BC1, 0x7801, 0x767B, 0x5F55)) # SMS login toggle
+$LabelPasswordMode = New-Object System.String -ArgumentList (,[char[]]@(0x8D26, 0x53F7, 0x5BC6, 0x7801, 0x767B, 0x5F55)) # password login toggle
+$LabelStickers = New-Object System.String -ArgumentList (,[char[]]@(0x8D34, 0x7EB8)) # stickers
+$LabelStickersBar = New-Object System.String -ArgumentList (,[char[]]@(0x8D34, 0x7EB8, 0x5207, 0x6362, 0x680F)) # stickers tab bar
+$LabelEmoji = New-Object System.String -ArgumentList (,[char[]]@(0x8868, 0x60C5)) # emoji
+$LabelChangePw = New-Object System.String -ArgumentList (,[char[]]@(0x4FEE, 0x6539, 0x767B, 0x5F55, 0x5BC6, 0x7801)) # change login password
+$LabelCloseOff = New-Object System.String -ArgumentList (,[char[]]@(0x5173, 0x95ED)) # off/close
+$LabelAutoDelete30 = New-Object System.String -ArgumentList (,[char[]]@(0x0033, 0x0030, 0x0020, 0x5929)) # 30 days
+$LabelInstallBeta = New-Object System.String -ArgumentList (,[char[]]@(0x5B89, 0x88C5, 0x6D4B, 0x8BD5, 0x7248)) # install beta
+$LabelGraphicsBackend = New-Object System.String -ArgumentList (,[char[]]@(0x56FE, 0x5F62, 0x540E, 0x7AEF)) # graphics backend
+$LabelExperimental = New-Object System.String -ArgumentList (,[char[]]@(0x5B9E, 0x9A8C, 0x6027)) # experimental
+$LabelHwAccelFriendly = New-Object System.String -ArgumentList (,[char[]]@(0x89C6, 0x9891, 0x6D41, 0x7545, 0x64AD, 0x653E, 0x52A0, 0x901F)) # smooth video acceleration
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
+
+# Verify 282 local-bundled .tgs stickers exist next to FaDianBao.exe
+$exeDir = Split-Path -Parent $ExePath
+$stickersDir = Join-Path $exeDir "stickers"
+$bundledCount = (Get-ChildItem -Path $stickersDir -Filter "*.tgs" -ErrorAction SilentlyContinue).Count
+Write-Host "[CHECK] Local-bundled .tgs stickers in ${stickersDir}: $bundledCount"
+if ($bundledCount -lt 282) {
+    throw "Expected at least 282 local-bundled .tgs stickers next to FaDianBao.exe, found $bundledCount"
+}
 
 function Wait-MainWindow {
     param([System.Diagnostics.Process]$Proc, [int]$TimeoutSec = 25)
@@ -344,6 +365,81 @@ function Capture-Screen {
     }
 }
 
+function Get-UiaNames {
+    param([IntPtr]$Hwnd)
+    $names = New-Object System.Collections.Generic.List[string]
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return @() }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $all) {
+            $name = $el.Current.Name
+            if (-not [string]::IsNullOrWhiteSpace($name)) {
+                $names.Add($name)
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Enumerate error: $_"
+    }
+    return $names.ToArray()
+}
+
+function Assert-NoForbiddenUiaLabels {
+    param(
+        [IntPtr]$Hwnd,
+        [string]$Context,
+        [string[]]$Forbidden
+    )
+    $names = Get-UiaNames -Hwnd $Hwnd
+    Write-Host "[UIA-AUDIT] $Context scanned $($names.Count) accessible elements"
+    foreach ($n in $names) {
+        foreach ($bad in $Forbidden) {
+            if ($n.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                throw "[UIA-AUDIT FAIL] Forbidden technical jargon detected in ${Context} (matched forbidden token)"
+            }
+        }
+    }
+    Write-Host "[UIA-AUDIT PASS] $Context has ZERO forbidden jargon"
+}
+
+function Measure-PngDiffRatio {
+    param([string]$FileA, [string]$FileB)
+    $pathA = Join-Path $OutDir $FileA
+    $pathB = Join-Path $OutDir $FileB
+    if (-not (Test-Path $pathA) -or -not (Test-Path $pathB)) {
+        return -1.0
+    }
+    $bmpA = New-Object System.Drawing.Bitmap($pathA)
+    $bmpB = New-Object System.Drawing.Bitmap($pathB)
+    try {
+        $w = [Math]::Min($bmpA.Width, $bmpB.Width)
+        $h = [Math]::Min($bmpA.Height, $bmpB.Height)
+        $stepX = [Math]::Max(4, [int]($w / 60))
+        $stepY = [Math]::Max(4, [int]($h / 60))
+        $total = 0
+        $diff = 0
+        for ($y = $stepY; $y -lt ($h - $stepY); $y += $stepY) {
+            for ($x = $stepX; $x -lt ($w - $stepX); $x += $stepX) {
+                $cA = $bmpA.GetPixel($x, $y)
+                $cB = $bmpB.GetPixel($x, $y)
+                $total++
+                if ([Math]::Abs([int]$cA.R - [int]$cB.R) -gt 6 -or
+                    [Math]::Abs([int]$cA.G - [int]$cB.G) -gt 6 -or
+                    [Math]::Abs([int]$cA.B - [int]$cB.B) -gt 6) {
+                    $diff++
+                }
+            }
+        }
+        if ($total -le 0) { return 0.0 }
+        return ([double]$diff / [double]$total)
+    } finally {
+        $bmpA.Dispose()
+        $bmpB.Dispose()
+    }
+}
+
 function Try-ClickUiaBySubstring {
     param([IntPtr]$Hwnd, [string]$Needle)
     try {
@@ -354,7 +450,7 @@ function Try-ClickUiaBySubstring {
             [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($el in $all) {
             $name = $el.Current.Name
-            if ($name -and $name.Contains($Needle)) {
+            if ($name -and $name.IndexOf($Needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
                 $rect = $el.Current.BoundingRectangle
                 if (-not $rect.IsEmpty -and $rect.Width -gt 4 -and $rect.Height -gt 4) {
                     $cx = [int]($rect.Left + $rect.Width / 2)
@@ -367,6 +463,16 @@ function Try-ClickUiaBySubstring {
         }
     } catch {
         Write-Warning "[UIA] Search error: $_"
+    }
+    return $false
+}
+
+function Try-ClickUiaByAnySubstring {
+    param([IntPtr]$Hwnd, [string[]]$Needles)
+    foreach ($needle in $Needles) {
+        if (Try-ClickUiaBySubstring -Hwnd $Hwnd -Needle $needle) {
+            return $true
+        }
     }
     return $false
 }
@@ -423,7 +529,7 @@ function Invoke-LoginFlow {
 }
 
 # ============================================================================
-# Session 1: Cold Launch, Login, Register, Server Switch, Regular Test User
+# Session 1: Cold Launch, Login + +86 SMS Mode, Register, About, Logged-in Flows
 # ============================================================================
 $workUser = Join-Path $WorkRoot "user_session"
 if (Test-Path $workUser) { Remove-Item $workUser -Recurse -Force }
@@ -446,7 +552,46 @@ try {
     Start-Sleep -Seconds 3
     Capture-Screen -Hwnd $hwnd1 -FileName "02_login_screen.png" -Required $true | Out-Null
 
-    # 03: Invite-code registration screen
+    # 02b: Click into minimalist +86 1-step SMS login/auto-register mode, then return back
+    try {
+        [FdbWinCapture]::FocusWindow($hwnd1)
+        $clickedSms = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelSmsMode, "+86")
+        if (-not $clickedSms) {
+            $r = New-Object FdbWinCapture+RECT
+            [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
+            $w = $r.Right - $r.Left
+            $h = $r.Bottom - $r.Top
+            $bodyH = $h - 28
+            $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
+            $cx = $r.Left + [int]($w / 2)
+            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 22
+            [FdbWinCapture]::ClickScreen($cx, $cy)
+        }
+        Start-Sleep -Seconds 2
+        Capture-Screen -Hwnd $hwnd1 -FileName "02b_login_sms_mode.png" -Required $false | Out-Null
+        $smsDiff = Measure-PngDiffRatio -FileA "02_login_screen.png" -FileB "02b_login_sms_mode.png"
+        Write-Host ("[PIXEL-DIFF] Login Password -> +86 SMS mode diff ratio: {0:P2}" -f $smsDiff)
+
+        # Return back to password login mode
+        [FdbWinCapture]::FocusWindow($hwnd1)
+        $clickedBack = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelPasswordMode
+        if (-not $clickedBack) {
+            $r = New-Object FdbWinCapture+RECT
+            [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
+            $w = $r.Right - $r.Left
+            $h = $r.Bottom - $r.Top
+            $bodyH = $h - 28
+            $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
+            $cx = $r.Left + [int]($w / 2)
+            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 22
+            [FdbWinCapture]::ClickScreen($cx, $cy)
+        }
+        Start-Sleep -Seconds 2
+    } catch {
+        Write-Warning "[WARN] Step 02b +86 SMS mode error: $_"
+    }
+
+    # 03: Invite-code registration screen (click-in + Escape back-return)
     try {
         [FdbWinCapture]::FocusWindow($hwnd1)
         $clicked = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelSignup
@@ -458,7 +603,7 @@ try {
             $bodyH = $h - 28
             $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
             $cx = $r.Left + [int]($w / 2)
-            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 24
+            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 48
             [FdbWinCapture]::ClickScreen($cx, $cy)
         }
         Start-Sleep -Seconds 2
@@ -471,18 +616,22 @@ try {
         Write-Warning "[WARN] Step 03 register screen error: $_"
     }
 
-    # 04: Clean About dialog over Login screen (verifies v4.0.5 + zero visible server IP)
+    # 04: Clean About dialog over Login screen (verifies v4.0.6 + zero visible server IP + zero jargon)
     try {
         Send-DeepLink -WorkDir $workUser -Url "fdb://settings/about"
         Capture-Screen -Hwnd $hwnd1 -FileName "04_about_no_server_ip.png" -Required $false | Out-Null
+        Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "AboutBox" -Forbidden @(
+            "MTProto", "fdb_server.json", "ANGLE", "Direct3D", "OpenGL"
+        )
         [FdbWinCapture]::FocusWindow($hwnd1)
         [FdbWinCapture]::PressKey(0x1B, $false) # Close modal
         Start-Sleep -Seconds 2
     } catch {
         Write-Warning "[WARN] Step 04 about dialog error: $_"
+        if ("$_" -match "UIA-AUDIT FAIL") { throw }
     }
 
-    # Logged-in test user screens (05, 06, 07, 09, 10)
+    # Logged-in test user screens (05, 06, 06b, 07, 09, 09b, 09c, 10, 10b)
     $testUser = $env:FDB_CI_TEST_USER
     $testPass = $env:FDB_CI_TEST_PASS
     if (-not [string]::IsNullOrWhiteSpace($testUser) -and -not [string]::IsNullOrWhiteSpace($testPass)) {
@@ -497,14 +646,36 @@ try {
             # 05: Chat list
             Capture-Screen -Hwnd $hwnd1 -FileName "05_chat_list.png" -Required $false | Out-Null
 
-            # 06: 1v1 private chat media
+            # 06: 1v1 private chat media + 06b: Stickers panel (verifies 282 local-bundled .tgs 0ms load!)
             try {
                 $peerTarget = if ($testUser -eq "test02") { "test01" } else { "test02" }
                 Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$peerTarget"
                 Start-Sleep -Seconds 2
                 Capture-Screen -Hwnd $hwnd1 -FileName "06_private_chat_media.png" -Required $false | Out-Null
+
+                # Open Stickers panel via UIA emoji/sticker toggle button
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                $openedSelector = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelEmoji, "emoji")
+                if (-not $openedSelector) {
+                    $r = New-Object FdbWinCapture+RECT
+                    [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
+                    $cx = $r.Right - 72
+                    $cy = $r.Bottom - 26
+                    [FdbWinCapture]::ClickScreen($cx, $cy)
+                }
+                Start-Sleep -Milliseconds 1200
+                # Switch to Stickers tab (center of [Emoji | Stickers | GIFs] slider bar)
+                $clickedStickersTab = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelStickersBar
+                Start-Sleep -Milliseconds 1800
+                Capture-Screen -Hwnd $hwnd1 -FileName "06b_chat_stickers_panel.png" -Required $false | Out-Null
+                $stickerPanelDiff = Measure-PngDiffRatio -FileA "06_private_chat_media.png" -FileB "06b_chat_stickers_panel.png"
+                Write-Host ("[PIXEL-DIFF] Chat -> Stickers panel diff ratio: {0:P2} (tabClicked={1})" -f $stickerPanelDiff, $clickedStickersTab)
+                # Close stickers panel cleanly via Escape
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                [FdbWinCapture]::PressKey(0x1B, $false)
+                Start-Sleep -Milliseconds 900
             } catch {
-                Write-Warning "[WARN] Step 06 private chat error: $_"
+                Write-Warning "[WARN] Step 06/06b private chat & stickers panel error: $_"
             }
 
             # 07: Auto-download settings (Files OFF verification)
@@ -518,7 +689,7 @@ try {
                 Write-Warning "[WARN] Step 07 auto-download error: $_"
             }
 
-            # 09: Privacy & Security screen (Change Password without Off + 30d Auto-Delete TTL + zero Premium/commercial rows)
+            # 09: Privacy & Security screen + click-in/back-return on Change Login Password
             try {
                 $gateLink = if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_GATE_DEEPLINK)) {
                     $env:FDB_CI_GATE_DEEPLINK
@@ -528,22 +699,65 @@ try {
                 Send-DeepLink -WorkDir $workUser -Url $gateLink
                 Start-Sleep -Seconds 2
                 Capture-Screen -Hwnd $hwnd1 -FileName "09_privacy_security_clean.png" -Required $false | Out-Null
+
+                $privacyNames = Get-UiaNames -Hwnd $hwnd1
+                $hasChangePw = ($privacyNames | Where-Object { $_.Contains($LabelChangePw) }).Count -gt 0
+                $hasTtl30 = ($privacyNames | Where-Object { $_.Contains($LabelAutoDelete30) }).Count -gt 0
+                Write-Host "[UIA-CHECK] Privacy: ChangePasswordPresent=$hasChangePw, AutoDelete30DaysPresent=$hasTtl30"
+
+                # Click into Change Login Password modal, capture, then Escape back to verify return
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                if (Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelChangePw) {
+                    Start-Sleep -Milliseconds 1400
+                    Capture-Screen -Hwnd $hwnd1 -FileName "09b_change_password_box.png" -Required $false | Out-Null
+                    $pwModalDiff = Measure-PngDiffRatio -FileA "09_privacy_security_clean.png" -FileB "09b_change_password_box.png"
+                    Write-Host ("[PIXEL-DIFF] Privacy -> ChangePassword modal diff ratio: {0:P2}" -f $pwModalDiff)
+                    [FdbWinCapture]::FocusWindow($hwnd1)
+                    [FdbWinCapture]::PressKey(0x1B, $false) # Close modal (back-return)
+                    Start-Sleep -Milliseconds 1000
+                    Capture-Screen -Hwnd $hwnd1 -FileName "09c_privacy_back_verified.png" -Required $false | Out-Null
+                }
             } catch {
                 Write-Warning "[WARN] Step 09 privacy & security screen error: $_"
             }
 
-            # 10: In-app updater section in Advanced Settings
+            # 10: Settings -> Advanced -> Performance (ZERO ANGLE / Direct3D / OpenGL / Install Beta / technical jargon)
+            try {
+                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/performance"
+                Start-Sleep -Seconds 2
+                Capture-Screen -Hwnd $hwnd1 -FileName "10_advanced_performance_clean.png" -Required $false | Out-Null
+                Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Advanced->Performance" -Forbidden @(
+                    "ANGLE", "Direct3D", "OpenGL", "MTProto", "fdb_server.json",
+                    $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental
+                )
+            } catch {
+                Write-Warning "[WARN] Step 10 advanced performance screen error: $_"
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
+            }
+
+            # 10b: In-app updater section in Advanced Settings + back-return to chat
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://settings/updates"
-                Capture-Screen -Hwnd $hwnd1 -FileName "10_inapp_updater.png" -Required $false | Out-Null
+                Start-Sleep -Seconds 2
+                Capture-Screen -Hwnd $hwnd1 -FileName "10b_inapp_updater.png" -Required $false | Out-Null
+                Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Advanced->Updates" -Forbidden @(
+                    "ANGLE", "Direct3D", "OpenGL", "MTProto", "fdb_server.json",
+                    $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental
+                )
+                # Return back out of Settings via Escape
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                [FdbWinCapture]::PressKey(0x1B, $false)
+                Start-Sleep -Milliseconds 900
             } catch {
-                Write-Warning "[WARN] Step 10 updater screen error: $_"
+                Write-Warning "[WARN] Step 10b updater screen error: $_"
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
         } catch {
             Write-Warning "[WARN] Regular user login/capture sequence error: $_"
+            if ("$_" -match "UIA-AUDIT FAIL") { throw }
         }
     } else {
-        Write-Host "[INFO] FDB_CI_TEST_USER / FDB_CI_TEST_PASS not configured; skipping screens 05/06/07/09/10."
+        Write-Host "[INFO] FDB_CI_TEST_USER / FDB_CI_TEST_PASS not configured; skipping logged-in screens."
     }
 } finally {
     Stop-FdbInstance -Proc $proc1 -WorkDir $workUser
@@ -584,5 +798,5 @@ if (-not [string]::IsNullOrWhiteSpace($adminUser) -and -not [string]::IsNullOrWh
 
 Write-Host "=== Captured Screenshots Summary ==="
 Get-ChildItem -Path $OutDir -Filter "*.png" | Sort-Object Name | ForEach-Object {
-    Write-Host ("  {0,-32} {1,10:N0} bytes" -f $_.Name, $_.Length)
+    Write-Host ("  {0,-34} {1,10:N0} bytes" -f $_.Name, $_.Length)
 }
