@@ -188,6 +188,8 @@ public:
 
 	[[nodiscard]] bool canCopySelected() const;
 	[[nodiscard]] bool canDeleteSelected() const;
+	[[nodiscard]] bool hasCopyMediaRestriction(
+		not_null<HistoryItem*> item) const;
 
 	[[nodiscard]] auto getSelectionState() const
 		-> HistoryView::TopBarWidget::SelectedState;
@@ -574,8 +576,6 @@ private:
 	void setupSharingDisallowed();
 	void setupSwipeReplyAndBack();
 	[[nodiscard]] bool hasCopyRestriction(HistoryItem *item = nullptr) const;
-	[[nodiscard]] bool hasCopyMediaRestriction(
-		not_null<HistoryItem*> item) const;
 	bool showCopyRestriction(HistoryItem *item = nullptr);
 	bool showCopyMediaRestriction(not_null<HistoryItem*> item);
 	[[nodiscard]] bool hasCopyRestrictionForSelected() const;
