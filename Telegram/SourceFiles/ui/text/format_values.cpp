@@ -610,8 +610,26 @@ QString FormatPhone(QString phone) {
 		return phone;
 	}
 	phone = phone.remove(QChar::Space);
+	const auto hasPlus = (phone.at(0) == '+');
+	auto stripped = hasPlus ? phone.mid(1) : phone;
+	if (!hasPlus
+		&& stripped.size() == 11
+		&& stripped.at(0) == '1'
+		&& stripped.at(1) >= '3'
+		&& stripped.at(1) <= '9') {
+		auto allDigits = true;
+		for (const auto ch : stripped) {
+			if (!ch.isDigit()) {
+				allDigits = false;
+				break;
+			}
+		}
+		if (allDigits) {
+			stripped.prepend(u"86"_q);
+		}
+	}
 	return Countries::Instance().format({
-		.phone = (phone.at(0) == '+') ? phone.mid(1) : phone,
+		.phone = stripped,
 	}).formatted;
 }
 

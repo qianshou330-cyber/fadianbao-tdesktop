@@ -663,7 +663,10 @@ void SetupRows(
 			if (controller->showFrozenError()) {
 				return;
 			}
-			if (!session->appConfig().get<bool>(u"fdb_allow_change_username"_q, true)) {
+			if (!session->appConfig().get<bool>(u"fdb_is_admin"_q, false)
+				&& !session->appConfig().get<bool>(
+					u"fdb_allow_change_username"_q,
+					true)) {
 				controller->showToast(u"管理员已关闭修改用户名功能"_q);
 				return;
 			}
@@ -680,7 +683,24 @@ void SetupRows(
 	}
 
 	Ui::AddSkip(container);
-	Ui::AddDividerText(container, tr::lng_settings_username_about());
+	Ui::AddDividerText(
+		container,
+		rpl::combine(
+			session->appConfig().value(),
+			tr::lng_settings_username_about()
+		) | rpl::map([=](auto, const QString &about) {
+			const auto &config = session->appConfig();
+			if (config.get<bool>(u"fdb_is_admin"_q, false)) {
+				return about;
+			} else if (config.get<bool>(u"fdb_username_locked"_q, false)) {
+				return u"用户名仅支持设置一次，已锁定不可修改；如需变更请联系管理员"_q;
+			} else if (config.get<bool>(
+					u"fdb_username_one_time_only"_q,
+					false)) {
+				return u"用户名只能设置一次，设置后不可修改"_q;
+			}
+			return about;
+		}));
 }
 
 void SetupBio(

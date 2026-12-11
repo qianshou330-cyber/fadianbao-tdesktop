@@ -601,18 +601,11 @@ void ApiWrap::sendMessageFail(
 			Ui::MakeInformBox(
 				PeerFloodErrorText(&session(), PeerFloodType::Send)),
 			Ui::LayerOption::CloseOther);
-	} else if (show && error == u"USER_BANNED_IN_CHANNEL"_q) {
-		const auto link = tr::link(
-			tr::lng_cant_more_info(tr::now),
-			session().createInternalLinkFull(u"spambot"_q));
-		show->showBox(
-			Ui::MakeInformBox(
-				tr::lng_error_public_groups_denied(
-					tr::now,
-					lt_more_info,
-					link,
-					tr::marked)),
-			Ui::LayerOption::CloseOther);
+	} else if (show
+		&& (error == u"USER_BANNED_IN_CHANNEL"_q
+			|| error == u"CHAT_WRITE_FORBIDDEN"_q
+			|| error == u"USER_MUTED"_q)) {
+		show->showToast(u"您已被禁言"_q, kJoinErrorDuration);
 	} else if (error.startsWith(u"SLOWMODE_WAIT_"_q)) {
 		const auto chop = u"SLOWMODE_WAIT_"_q.size();
 		const auto left = base::StringViewMid(error, chop).toInt();
@@ -638,10 +631,10 @@ void ApiWrap::sendMessageFail(
 		}
 	} else if (show && error == u"CHAT_FORWARDS_RESTRICTED"_q) {
 		show->showToast(peer->isBroadcast()
-			? tr::lng_error_noforwards_channel(tr::now)
+			? u"该频道已开启禁止转发"_q
 			: peer->isUser()
-			? tr::lng_error_noforwards_user(tr::now)
-			: tr::lng_error_noforwards_group(tr::now), kJoinErrorDuration);
+			? u"对方已开启禁止转发"_q
+			: u"该群已开启禁止转发"_q, kJoinErrorDuration);
 	} else if (error == u"PREMIUM_ACCOUNT_REQUIRED"_q) {
 		Settings::ShowPremium(&session(), "premium_stickers");
 	} else if (error == u"SCHEDULE_TOO_MUCH"_q) {

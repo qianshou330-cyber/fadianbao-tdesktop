@@ -2223,6 +2223,12 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 							tr::now,
 							lt_user,
 							peer->name()));
+				} else if (type == u"CHAT_FORWARDS_RESTRICTED"_q) {
+					show->showToast(u"对方已开启禁止转发"_q);
+				} else if (type == u"CHAT_WRITE_FORBIDDEN"_q
+					|| type == u"USER_BANNED_IN_CHANNEL"_q
+					|| type == u"USER_MUTED"_q) {
+					show->showToast(u"您已被禁言"_q);
 				}
 				state->requests.remove(requestKey);
 				if (state->requests.empty()) {

@@ -1378,7 +1378,7 @@ const QString &PeerData::topBarNameText() const {
 	if (const auto to = migrateTo()) {
 		return to->topBarNameText();
 	} else if (const auto user = asUser()) {
-		if (!user->nameOrPhone.isEmpty()) {
+		if (!user->nameOrPhone.isEmpty() && _name.trimmed().isEmpty()) {
 			return user->nameOrPhone;
 		}
 	}

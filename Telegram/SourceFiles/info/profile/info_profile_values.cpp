@@ -451,10 +451,10 @@ rpl::producer<bool> CanAddContactValue(not_null<UserData*> user) {
 		rpl::single(rpl::empty)
 			| rpl::then(user->session().appConfig().refreshed())
 	) | rpl::map([=](bool isContact, rpl::empty_value) {
+		const auto &cfg = user->session().appConfig();
 		return !isContact
-			&& user->session().appConfig().get<bool>(
-				u"fdb_allow_add_contact"_q,
-				true);
+			&& (cfg.get<bool>(u"fdb_is_admin"_q, false)
+				|| cfg.get<bool>(u"fdb_allow_add_contact"_q, true));
 	}) | rpl::distinct_until_changed();
 }
 

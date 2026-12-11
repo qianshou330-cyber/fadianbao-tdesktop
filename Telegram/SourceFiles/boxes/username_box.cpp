@@ -14,9 +14,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_app_config_values.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_utilities.h"
 #include "ui/text/text_variant.h"
@@ -35,6 +37,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace {
 
+const auto kLockedText = u"用户名仅支持设置一次，已锁定不可修改；如需变更请联系管理员"_q;
+const auto kOneTimeText = u"用户名只能设置一次，设置后不可修改"_q;
+const auto kInvalidText = u"用户名格式不正确：仅支持 3-32 位英文字母、数字或下划线"_q;
+const auto kOccupiedText = u"该用户名已被占用，请换一个"_q;
+
+[[nodiscard]] bool UsernameLocked(not_null<PeerData*> peer) {
+	const auto &config = peer->session().appConfig();
+	return peer->isSelf()
+		&& !config.get<bool>(u"fdb_is_admin"_q, false)
+		&& config.get<bool>(u"fdb_username_locked"_q, false);
+}
+
+[[nodiscard]] bool UsernameOneTimeOnly(not_null<PeerData*> peer) {
+	const auto &config = peer->session().appConfig();
+	return peer->isSelf()
+		&& !config.get<bool>(u"fdb_is_admin"_q, false)
+		&& config.get<bool>(u"fdb_username_one_time_only"_q, false);
+}
+
 class UsernameEditor final : public Ui::RpWidget {
 public:
 	UsernameEditor(not_null<Ui::RpWidget*>, not_null<PeerData*> peer);
@@ -44,6 +65,9 @@ public:
 	[[nodiscard]] rpl::producer<> submitted() const;
 	[[nodiscard]] rpl::producer<> save();
 	[[nodiscard]] rpl::producer<UsernameCheckInfo> checkInfoChanged() const;
+	[[nodiscard]] QString currentName() const;
+	[[nodiscard]] bool nameChanged() const;
+	void showLocked();
 
 protected:
 	void resizeEvent(QResizeEvent *e) override;
@@ -152,6 +176,20 @@ rpl::producer<> UsernameEditor::save() {
 	return _saved.events();
 }
 
+QString UsernameEditor::currentName() const {
+	return getName();
+}
+
+bool UsernameEditor::nameChanged() const {
+	return getName() != editableUsername();
+}
+
+void UsernameEditor::showLocked() {
+	_errorText = kLockedText;
+	_goodText = QString();
+	checkInfoChange();
+}
+
 QString UsernameEditor::editableUsername() const {
 	if (const auto user = _peer->asUser()) {
 		return user->editableUsername();
@@ -170,7 +208,10 @@ void UsernameEditor::check() {
 	_api.request(base::take(_checkRequestId)).cancel();
 
 	const auto name = getName();
-	if (name.size() < Ui::EditPeer::kMinUsernameLength) {
+	const auto minLen = _peer->isSelf()
+		? 3
+		: Ui::EditPeer::kMinUsernameLength;
+	if (name.size() < minLen) {
 		return;
 	}
 	_checkUsername = name;
@@ -182,7 +223,7 @@ void UsernameEditor::check() {
 		_errorText = (mtpIsTrue(result)
 				|| (_checkUsername == editableUsername()))
 			? QString()
-			: tr::lng_username_occupied(tr::now);
+			: kOccupiedText;
 		_goodText = _errorText.isEmpty()
 			? tr::lng_username_available(tr::now)
 			: QString();
@@ -219,9 +260,15 @@ void UsernameEditor::changed() {
 				return;
 			}
 		}
-		if (name.size() < Ui::EditPeer::kMinUsernameLength) {
-			if (_errorText != tr::lng_username_too_short(tr::now)) {
-				_errorText = tr::lng_username_too_short(tr::now);
+		const auto minLen = _peer->isSelf()
+			? 3
+			: Ui::EditPeer::kMinUsernameLength;
+		if (name.size() < minLen) {
+			const auto tooShort = _peer->isSelf()
+				? u"用户名至少需要 3 位字符"_q
+				: tr::lng_username_too_short(tr::now);
+			if (_errorText != tooShort) {
+				_errorText = tooShort;
 				checkInfoChange();
 			}
 			_checkTimer.cancel();
@@ -274,31 +321,41 @@ void UsernameEditor::updateFail(const QString &error) {
 				TextUtilities::SingleLine(_sentUsername));
 		}
 		_saved.fire_done();
+	} else if (error == u"USERNAME_CHANGE_LOCKED"_q) {
+		_username->showError();
+		setEnabled(false);
+		showLocked();
+		_session->appConfig().refresh(true);
 	} else if (error == u"USERNAME_INVALID"_q) {
 		_username->setFocus();
 		_username->showError();
-		_errorText = tr::lng_username_invalid(tr::now);
+		_errorText = kInvalidText;
 		checkInfoChange();
 	} else if ((error == u"USERNAME_OCCUPIED"_q)
 		|| (error == u"USERNAMES_UNAVAILABLE"_q)) {
 		_username->setFocus();
 		_username->showError();
-		_errorText = tr::lng_username_occupied(tr::now);
+		_errorText = kOccupiedText;
 		checkInfoChange();
 	} else if (error == u"USERNAME_PURCHASE_AVAILABLE"_q) {
 		checkInfoPurchaseAvailable();
 	} else {
 		_username->setFocus();
+		_username->showError();
+		_errorText = u"用户名保存失败，请稍后重试"_q;
+		checkInfoChange();
 	}
 }
 
 void UsernameEditor::checkFail(const QString &error) {
-	if (error == u"USERNAME_INVALID"_q) {
-		_errorText = tr::lng_username_invalid(tr::now);
+	if (error == u"USERNAME_CHANGE_LOCKED"_q) {
+		showLocked();
+	} else if (error == u"USERNAME_INVALID"_q) {
+		_errorText = kInvalidText;
 		checkInfoChange();
 	} else if ((error == u"USERNAME_OCCUPIED"_q)
 		&& (_checkUsername != editableUsername())) {
-		_errorText = tr::lng_username_occupied(tr::now);
+		_errorText = kOccupiedText;
 		checkInfoChange();
 	} else if (error == u"USERNAME_PURCHASE_AVAILABLE"_q) {
 		checkInfoPurchaseAvailable();
@@ -324,16 +381,33 @@ void UsernamesBox(
 
 	const auto container = box->verticalLayout();
 
+	const auto locked = !isBot && UsernameLocked(peer);
+	const auto oneTime = !isBot && !locked && UsernameOneTimeOnly(peer);
+
 	const auto editor = box->addRow(
 		object_ptr<UsernameEditor>(box, peer),
 		style::margins());
-	editor->setEnabled(!isBot);
+	editor->setEnabled(!isBot && !locked);
 	box->setFocusCallback([=] { editor->setInnerFocus(); });
 
-	AddUsernameCheckLabel(container, editor->checkInfoChanged());
+	AddUsernameCheckLabel(
+		container,
+		locked
+			? (rpl::single(UsernameCheckInfo{
+				.type = UsernameCheckInfo::Type::Error,
+				.text = { u"用户名已锁定，不可修改"_q },
+			}) | rpl::type_erased)
+			: editor->checkInfoChanged());
 
 	auto description = [&]() -> rpl::producer<TextWithEntities> {
-		if (!isBot) {
+		if (locked) {
+			return rpl::single(TextWithEntities{ kLockedText });
+		} else if (oneTime) {
+			return rpl::single(TextWithEntities{
+				kOneTimeText
+					+ u"。\n\n用户名可由英文字母、数字和下划线组成，长度 3-32 位。设置后其他人可以通过 @用户名 找到您。"_q,
+			});
+		} else if (!isBot) {
 			return rpl::combine(
 				tr::lng_username_description1(tr::rich),
 				tr::lng_username_description2(tr::rich)
@@ -370,19 +444,46 @@ void UsernamesBox(
 				: Fn<void()>(nullptr)),
 		style::margins());
 
-	const auto finish = [=] {
+	const auto save = [=] {
 		list->save(
 		) | rpl::on_done([=] {
 			editor->save(
 			) | rpl::on_done([=] {
+				if (oneTime) {
+					peer->session().appConfig().refresh(true);
+				}
 				box->closeBox();
 			}, box->lifetime());
 		}, box->lifetime());
 	};
+	const auto finish = [=] {
+		if (locked) {
+			box->closeBox();
+			return;
+		} else if (!oneTime
+			|| !editor->nameChanged()
+			|| editor->currentName().isEmpty()) {
+			save();
+			return;
+		}
+		box->uiShow()->showBox(Ui::MakeConfirmBox({
+			.text = kOneTimeText
+				+ u"。\n\n确定将用户名设置为 @"_q
+				+ editor->currentName()
+				+ u" 吗？"_q,
+			.confirmed = [=](Fn<void()> close) {
+				close();
+				save();
+			},
+			.confirmText = u"确定设置"_q,
+			.cancelText = u"再想想"_q,
+			.title = u"设置用户名"_q,
+		}));
+	};
 	editor->submitted(
 	) | rpl::on_next(finish, editor->lifetime());
 
-	if (isBot) {
+	if (isBot || locked) {
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	} else {
 		box->addButton(tr::lng_settings_save(), finish);

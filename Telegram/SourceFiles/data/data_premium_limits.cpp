@@ -180,7 +180,7 @@ int PremiumLimits::aboutLengthPremium() const {
 }
 
 int PremiumLimits::contactNoteLengthCurrent() const {
-	return appConfigLimit("contact_note_length_limit", 128);
+	return appConfigLimit("contact_note_length_limit", 256);
 }
 
 int PremiumLimits::maxBoostLevel() const {

@@ -74,6 +74,7 @@ namespace {
 
 constexpr auto kAnimationStartFrame = 0;
 constexpr auto kAnimationEndFrame = 21;
+constexpr auto kMaxRemarkLength = 128;
 
 QString UserPhone(not_null<UserData*> user) {
 	const auto phone = user->phone();
@@ -92,6 +93,7 @@ void SendRequest(
 		const TextWithEntities &note) {
 	const auto wasContact = user->isContact();
 	if (!wasContact
+		&& !user->session().appConfig().get<bool>(u"fdb_is_admin"_q, false)
 		&& !user->session().appConfig().get<bool>(
 			u"fdb_allow_add_contact"_q,
 			true)) {
@@ -119,6 +121,7 @@ void SendRequest(
 			last,
 			user->nameOrPhone,
 			user->editableUsername());
+		user->setNote(note);
 		user->session().api().applyUpdates(result);
 		if (const auto settings = user->barSettings()) {
 			const auto flags = PeerBarSetting::AddContact
@@ -132,6 +135,10 @@ void SendRequest(
 					tr::lng_new_contact_add_done(tr::now, lt_user, first));
 			}
 			box->closeBox();
+		}
+	}).fail([=](const MTP::Error &error) {
+		if (box) {
+			box->showToast(u"保存备注失败，请稍后重试"_q);
 		}
 	}).send();
 }
@@ -382,6 +389,12 @@ void Controller::initNameFields(
 			return;
 		}
 
+		if (firstValue.size() + lastValue.size() > kMaxRemarkLength) {
+			_box->showToast(u"备注名最多 %1 个字"_q.arg(kMaxRemarkLength));
+			(inverted ? last : first)->showError();
+			return;
+		}
+
 		if (_notesField) {
 			const auto limit = Data::PremiumLimits(
 				&_user->session()).contactNoteLengthCurrent();
@@ -430,8 +443,8 @@ void Controller::initNameFields(
 	};
 	first->submits() | rpl::on_next(submit, first->lifetime());
 	last->submits() | rpl::on_next(submit, last->lifetime());
-	first->setMaxLength(Ui::EditPeer::kMaxUserFirstLastName);
-	first->setMaxLength(Ui::EditPeer::kMaxUserFirstLastName);
+	first->setMaxLength(kMaxRemarkLength);
+	last->setMaxLength(kMaxRemarkLength);
 }
 
 void Controller::setupWarning() {

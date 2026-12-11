@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.6)'
+        description: 'Release semver (e.g. 4.0.7)'
         required: false
-        default: '4.0.6'
+        default: '4.0.7'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -65,7 +65,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.6"
+              VER="4.0.7"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -332,11 +332,13 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端：
-          - 100% 保留原生聊天区空白处按住鼠标拖动多选消息 + 顶部「转发/删除」操作栏
-          - 原生 C++/Qt 极速渲染、60fps 贴纸动画与流畅语音播放
-          - 账号密码登录 + 管理员专属 6 位邀请码注册（自动互加好友并实时打招呼）
-          - 内置独立 Ed25519 签名原生自动更新（Updater.exe）
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.7：
+          - 管理员无视隐私清晰查看普通用户完整手机号（自动规范 `+86` 格式）与 `@用户名`，非联系人顶栏仍优雅展示昵称/备注
+          - 普通用户用户名一次性锁定体验：支持 3-32 位用户名，首次设置二次确认，已锁定时输入框只读禁用并显示清晰中文提示
+          - 联系人长备注（128 字备注名 + 256 字私密备注栏）与资料页实时回显，管理员不受关闭添加联系人限制
+          - 完善禁言（`您已被禁言`）、1v1 防转发（`对方已开启禁止转发`）、账号冻结（`账号已冻结，请联系客服解冻`）中文提示
+          - 大文件上传提速：>10 MB 文件自动启用 512 KB 分片上传
+          - 内置本地 282 枚 0ms 动态贴纸 + 独立 Ed25519 签名原生自动更新（Updater.exe）
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

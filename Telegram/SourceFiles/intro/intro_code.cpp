@@ -285,6 +285,9 @@ void CodeWidget::codeSubmitFail(const MTP::Error &error) {
 		goBack();
 	} else if (err == u"PHONE_CODE_EMPTY"_q || err == u"PHONE_CODE_INVALID"_q) {
 		showCodeError(tr::lng_bad_code());
+	} else if (err == u"USER_DEACTIVATED_BAN"_q
+		|| err == u"ACCOUNT_FROZEN"_q) {
+		showCodeError(rpl::single(u"账号已冻结，请联系客服解冻"_q));
 	} else if (err == u"SESSION_PASSWORD_NEEDED"_q) {
 		_checkRequestTimer.callEach(1000);
 		_sentRequest = api().request(MTPaccount_GetPassword(

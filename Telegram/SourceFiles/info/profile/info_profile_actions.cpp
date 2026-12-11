@@ -813,6 +813,7 @@ void DeleteContactNote(
 	auto allNotesText = user->session().changes().peerFlagsValue(
 		user,
 		Data::PeerUpdate::Flag::FullInfo
+			| Data::PeerUpdate::Flag::ContactNote
 	) | rpl::map([=] {
 		return user->note();
 	});

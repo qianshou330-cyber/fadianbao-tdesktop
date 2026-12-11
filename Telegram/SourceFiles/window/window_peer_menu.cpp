@@ -1185,9 +1185,9 @@ void Filler::addReport() {
 }
 
 void Filler::addNewContact() {
-	if (!_peer->session().appConfig().get<bool>(
-			u"fdb_allow_add_contact"_q,
-			true)) {
+	const auto &cfg = _peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_add_contact"_q, true)) {
 		return;
 	}
 	const auto user = _peer->asUser();
@@ -1675,7 +1675,7 @@ void Filler::addToggleNoForwards() {
 			}
 		}).fail([=](const MTP::Error &error) {
 			if (error.type() != u"CHAT_NOT_MODIFIED"_q) {
-				controller->showToast(error.type());
+				controller->showToast(u"设置失败，请稍后重试"_q);
 			}
 		}).send();
 	};

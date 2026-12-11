@@ -451,7 +451,9 @@ void PhoneWidget::sendSmsFail(const MTP::Error &error) {
 		showError(rpl::single(u"当前未开启短信登录，请使用账号密码登录"_q));
 	} else if (err == u"SIGNUP_DISABLED"_q) {
 		showError(rpl::single(u"当前暂未开放新用户注册，请联系管理员"_q));
-	} else if (err == u"PHONE_NUMBER_BANNED"_q || err == u"USER_DEACTIVATED_BAN"_q) {
+	} else if (err == u"USER_DEACTIVATED_BAN"_q || err == u"ACCOUNT_FROZEN"_q) {
+		showError(rpl::single(u"账号已冻结，请联系客服解冻"_q));
+	} else if (err == u"PHONE_NUMBER_BANNED"_q) {
 		showError(rpl::single(u"该账号已被管理员禁用"_q));
 	} else if (err == u"SMS_SEND_FAILED"_q) {
 		showError(rpl::single(u"短信验证码发送失败，请稍后重试"_q));
@@ -638,7 +640,9 @@ void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 		showError(rpl::single(u"当前未开启短信登录，请使用账号密码登录"_q));
 	} else if (err == u"SIGNUP_DISABLED"_q) {
 		showError(rpl::single(u"当前暂未开放新用户注册，请联系管理员"_q));
-	} else if (err == u"PHONE_NUMBER_BANNED"_q || err == u"USER_DEACTIVATED_BAN"_q) {
+	} else if (err == u"USER_DEACTIVATED_BAN"_q || err == u"ACCOUNT_FROZEN"_q) {
+		showError(rpl::single(u"账号已冻结，请联系客服解冻"_q));
+	} else if (err == u"PHONE_NUMBER_BANNED"_q) {
 		showError(rpl::single(u"该账号已被管理员禁用"_q));
 	} else if (err == u"PHONE_NUMBER_UNOCCUPIED"_q) {
 		_username->showError();

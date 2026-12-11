@@ -54,7 +54,7 @@ constexpr auto kDocumentUploadPartSize2 = 128 * 1024;
 // 256kb for medium document ( <= 750mb )
 constexpr auto kDocumentUploadPartSize3 = 256 * 1024;
 
-// 512kb for large document ( <= 1500mb )
+// 512kb for large document ( > 10mb or <= 1500mb )
 constexpr auto kDocumentUploadPartSize4 = 512 * 1024;
 
 // One part each half second, if not uploaded faster.
@@ -149,7 +149,10 @@ void Uploader::Entry::setDocSize(int64 size) {
 	docSize = size;
 	constexpr auto limit0 = 1024 * 1024;
 	constexpr auto limit1 = 32 * limit0;
-	if (docSize >= limit0 || !setPartSize(kDocumentUploadPartSize0)) {
+	constexpr auto limitBig = 10 * limit0;
+	if (docSize > limitBig) {
+		setPartSize(kDocumentUploadPartSize4);
+	} else if (docSize >= limit0 || !setPartSize(kDocumentUploadPartSize0)) {
 		if (docSize > limit1 || !setPartSize(kDocumentUploadPartSize1)) {
 			if (!setPartSize(kDocumentUploadPartSize2)) {
 				if (!setPartSize(kDocumentUploadPartSize3)) {
