@@ -791,7 +791,7 @@ void GroupCall::toggleVideo(bool active) {
 	if (active
 		&& !_peer->session().appConfig().get<bool>(
 			u"fdb_allow_video_call"_q,
-			true)) {
+			false)) {
 		return;
 	}
 	_cameraState = active

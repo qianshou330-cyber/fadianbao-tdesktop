@@ -21,12 +21,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
+#include "lottie/lottie_animation.h"
+#include "lottie/lottie_single_player.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
+#include "settings.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/confirm_box.h"
@@ -40,6 +43,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_intro.h"
 #include "styles/style_window.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QUrl>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
 
 namespace Intro {
 namespace details {
@@ -664,6 +677,202 @@ void Step::cancelled() {
 
 void Step::finished() {
 	hide();
+}
+
+namespace {
+
+constexpr auto kMinLoginLogoTgsBytes = qint64(32);
+constexpr auto kMaxLoginLogoTgsBytes = qint64(512 * 1024);
+
+[[nodiscard]] QString LoginLogoCacheDir() {
+	const auto working = cWorkingDir();
+	if (!working.isEmpty()) {
+		return working + u"tdata"_q;
+	}
+	return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+}
+
+[[nodiscard]] QString CachedLoginLogoPath() {
+	return LoginLogoCacheDir() + u"/fdb_login_logo.tgs"_q;
+}
+
+[[nodiscard]] QString CachedLoginLogoUrlPath() {
+	return LoginLogoCacheDir() + u"/fdb_login_logo.url"_q;
+}
+
+[[nodiscard]] QPixmap LoadFallbackLogoPixmap(int size) {
+	const auto ratio = style::DevicePixelRatio();
+	auto img = QImage(u":/gui/art/logo_256.png"_q);
+	if (img.isNull()) {
+		return QPixmap();
+	}
+	const auto scaledPx = size * ratio;
+	img = img.scaled(
+		scaledPx,
+		scaledPx,
+		Qt::KeepAspectRatio,
+		Qt::SmoothTransformation);
+	auto pixmap = Ui::PixmapFromImage(std::move(img));
+	pixmap.setDevicePixelRatio(ratio);
+	return pixmap;
+}
+
+} // namespace
+
+void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size) {
+	widget->resize(size, size);
+	widget->setAttribute(Qt::WA_TransparentForMouseEvents);
+	widget->setAccessibleName(u"发电报品牌徽标"_q);
+
+	struct BrandLogoState {
+		QPixmap fallback;
+		std::unique_ptr<Lottie::SinglePlayer> player;
+	};
+	const auto state = widget->lifetime().make_state<BrandLogoState>();
+	state->fallback = LoadFallbackLogoPixmap(size);
+
+	auto lottieContent = QByteArray();
+	const auto cachedPath = CachedLoginLogoPath();
+	const auto cachedInfo = QFileInfo(cachedPath);
+	if (cachedInfo.exists()
+		&& cachedInfo.size() >= kMinLoginLogoTgsBytes
+		&& cachedInfo.size() <= kMaxLoginLogoTgsBytes) {
+		const auto candidate = Lottie::ReadContent(QByteArray(), cachedPath);
+		if (!candidate.isEmpty() && !Lottie::ReadThumbnail(candidate).isNull()) {
+			lottieContent = candidate;
+		} else {
+			QFile::remove(cachedPath);
+			QFile::remove(CachedLoginLogoUrlPath());
+		}
+	}
+	if (lottieContent.isEmpty()) {
+		lottieContent = Lottie::ReadContent(
+			QByteArray(),
+			u":/gui/art/fdb_logo.tgs"_q);
+	}
+	if (!lottieContent.isEmpty()) {
+		const auto ratio = style::DevicePixelRatio();
+		state->player = std::make_unique<Lottie::SinglePlayer>(
+			std::move(lottieContent),
+			Lottie::FrameRequest{ QSize(size, size) * ratio },
+			Lottie::Quality::High);
+		state->player->updates(
+		) | rpl::on_next([=] {
+			widget->update();
+		}, widget->lifetime());
+	}
+
+	widget->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(widget.get());
+		auto hq = PainterHighQualityEnabler(p);
+		if (state->player && state->player->ready()) {
+			const auto image = state->player->frame();
+			if (!image.isNull()) {
+				p.drawImage(QRect(0, 0, size, size), image);
+				state->player->markFrameShown();
+				return;
+			}
+		}
+		if (!state->fallback.isNull()) {
+			p.drawPixmap(QRect(0, 0, size, size), state->fallback);
+		}
+	}, widget->lifetime());
+}
+
+void SyncCloudLoginLogoTgs(const QString &rawUrl) {
+	const auto url = rawUrl.trimmed();
+	const auto tgsPath = CachedLoginLogoPath();
+	const auto urlPath = CachedLoginLogoUrlPath();
+	if (url.isEmpty()) {
+		QFile::remove(tgsPath);
+		QFile::remove(urlPath);
+		return;
+	}
+	const auto parsed = QUrl(url);
+	if (!parsed.isValid()
+		|| (parsed.scheme() != u"https"_q && parsed.scheme() != u"http"_q)) {
+		return;
+	}
+	if (QFileInfo::exists(tgsPath)
+		&& QFileInfo(tgsPath).size() >= kMinLoginLogoTgsBytes) {
+		auto marker = QFile(urlPath);
+		if (marker.open(QIODevice::ReadOnly)) {
+			const auto cachedUrl = QString::fromUtf8(marker.readAll()).trimmed();
+			if (cachedUrl == url) {
+				return;
+			}
+		}
+	}
+
+	static auto InFlightUrl = QString();
+	if (InFlightUrl == url) {
+		return;
+	}
+	InFlightUrl = url;
+
+	static QPointer<QNetworkAccessManager> Manager;
+	if (!Manager) {
+		Manager = new QNetworkAccessManager(QCoreApplication::instance());
+		Manager->setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+	}
+	auto request = QNetworkRequest(parsed);
+	request.setTransferTimeout(15000);
+	request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+	const auto reply = Manager->get(request);
+	QObject::connect(reply, &QNetworkReply::readyRead, reply, [=] {
+		if (reply->bytesAvailable() > kMaxLoginLogoTgsBytes) {
+			reply->abort();
+		}
+	});
+	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
+		if (InFlightUrl == url) {
+			InFlightUrl.clear();
+		}
+		const auto guard = gsl::finally([=] {
+			reply->deleteLater();
+		});
+		if (reply->error() != QNetworkReply::NoError) {
+			return;
+		}
+		const auto status = reply->attribute(
+			QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		if (status != 200) {
+			return;
+		}
+		const auto data = reply->readAll();
+		if (data.size() < kMinLoginLogoTgsBytes
+			|| data.size() > kMaxLoginLogoTgsBytes) {
+			return;
+		}
+		const auto content = Lottie::ReadContent(data, QString());
+		if (content.isEmpty() || Lottie::ReadThumbnail(content).isNull()) {
+			return;
+		}
+		const auto dirPath = QFileInfo(tgsPath).absolutePath();
+		QDir().mkpath(dirPath);
+		const auto tmpPath = tgsPath + u".tmp"_q;
+		{
+			auto out = QFile(tmpPath);
+			if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+				return;
+			}
+			if (out.write(data) != data.size()) {
+				out.close();
+				QFile::remove(tmpPath);
+				return;
+			}
+		}
+		QFile::remove(tgsPath);
+		if (!QFile::rename(tmpPath, tgsPath)) {
+			QFile::remove(tmpPath);
+			return;
+		}
+		auto marker = QFile(urlPath);
+		if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			marker.write(url.toUtf8());
+		}
+	});
 }
 
 } // namespace details

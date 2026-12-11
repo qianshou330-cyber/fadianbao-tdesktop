@@ -1539,7 +1539,7 @@ void Call::toggleCameraSharing(bool enabled) {
 	}
 	if (!_user->session().appConfig().get<bool>(
 			u"fdb_allow_video_call"_q,
-			true)) {
+			false)) {
 		return;
 	}
 	const auto generation = _screenToggleGeneration;

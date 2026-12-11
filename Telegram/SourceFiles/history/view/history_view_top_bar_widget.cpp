@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -152,7 +153,12 @@ TopBarWidget::TopBarWidget(
 	_delete->setClickedCallback([=] { _deleteSelection.fire({}); });
 	_delete->setWidthChangedCallback([=] { updateControlsGeometry(); });
 	_clear->setClickedCallback([=] { _clearSelection.fire({}); });
-	_call->setClickedCallback([=] { call({}); });
+	_call->setClickedCallback([=] {
+		const auto &cfg = session().appConfig();
+		const auto videoOnly = !cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+			&& cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+		call({ .video = videoOnly });
+	});
 	_call->setAcceptBoth(true, true);
 	_call->addClickHandler([=](Qt::MouseButton button) {
 		if (button == Qt::RightButton) {
@@ -251,6 +257,11 @@ TopBarWidget::TopBarWidget(
 			&& (_activeChat.key.peer() == update.peer)) {
 			this->update();
 		}
+	}, lifetime());
+
+	session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		updateControlsVisibility();
 	}, lifetime());
 
 	rpl::combine(
@@ -436,6 +447,9 @@ void TopBarWidget::showPeerMenu() {
 }
 
 void TopBarWidget::showGroupCallMenu(not_null<PeerData*> peer) {
+	if (!session().appConfig().get<bool>(u"fdb_allow_group_call"_q, false)) {
+		return;
+	}
 	const auto created = createMenu(_groupCall);
 	if (!created) {
 		return;
@@ -449,6 +463,12 @@ void TopBarWidget::showGroupCallMenu(not_null<PeerData*> peer) {
 }
 
 void TopBarWidget::showCallMenu() {
+	const auto &appCfg = session().appConfig();
+	const auto allowVoice = appCfg.get<bool>(u"fdb_allow_voice_call"_q, false);
+	const auto allowVideo = appCfg.get<bool>(u"fdb_allow_video_call"_q, false);
+	if (!allowVoice && !allowVideo) {
+		return;
+	}
 	const auto created = createMenu(_call, false);
 	if (!created) {
 		return;
@@ -460,12 +480,16 @@ void TopBarWidget::showCallMenu() {
 			});
 		};
 	};
-	_menu->addAction(
-		tr::lng_profile_action_short_call(tr::now),
-		perform(false));
-	_menu->addAction(
-		tr::lng_call_start_video(tr::now),
-		perform(true));
+	if (allowVoice) {
+		_menu->addAction(
+			tr::lng_profile_action_short_call(tr::now),
+			perform(false));
+	}
+	if (allowVideo) {
+		_menu->addAction(
+			tr::lng_call_start_video(tr::now),
+			perform(true));
+	}
 	_menu->setForcedOrigin(Ui::PanelAnimation::Origin::TopRight);
 	_menu->popup(mapToGlobal(QPoint(
 		_call->x() + _call->width() + st::topBarMenuGroupCallSkip,
@@ -1434,7 +1458,14 @@ void TopBarWidget::updateControlsVisibility() {
 		&& !isOneColumn
 		&& _controller->canShowThirdSection()
 		&& !_chooseForReportReason);
+	const auto &appCfg = session().appConfig();
+	const auto allowVoiceCall = appCfg.get<bool>(u"fdb_allow_voice_call"_q, false);
+	const auto allowVideoCall = appCfg.get<bool>(u"fdb_allow_video_call"_q, false);
+	const auto allowGroupCall = appCfg.get<bool>(u"fdb_allow_group_call"_q, false);
 	const auto callsEnabled = [&] {
+		if (!allowVoiceCall && !allowVideoCall) {
+			return false;
+		}
 		if (const auto peer = _activeChat.key.peer()) {
 			if (const auto user = peer->asUser()) {
 				return !user->isSelf()
@@ -1449,6 +1480,9 @@ void TopBarWidget::updateControlsVisibility() {
 		&& callsEnabled
 		&& !_chooseForReportReason);
 	const auto groupCallsEnabled = [&] {
+		if (!allowGroupCall) {
+			return false;
+		}
 		if (const auto peer = _activeChat.key.peer()) {
 			if (!peer->isUser() && peer->canManageGroupCall()) {
 				return true;

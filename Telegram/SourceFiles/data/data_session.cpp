@@ -3910,12 +3910,12 @@ void Session::photoConvert(
 		}
 
 		original->id = id;
-		original->uploadingData = nullptr;
 
 		if (i->second.get() != original) {
 			photoApplyFields(i->second.get(), data);
 		}
 	}
+	original->uploadingData = nullptr;
 	photoApplyFields(original, data);
 }
 
@@ -4196,13 +4196,13 @@ void Session::documentConvert(
 		}
 
 		original->id = id;
-		original->status = FileReady;
-		original->uploadingData = nullptr;
 
 		if (i->second.get() != original) {
 			documentApplyFields(i->second.get(), data);
 		}
 	}
+	original->status = FileReady;
+	original->uploadingData = nullptr;
 	documentApplyFields(original, data);
 	if (idChanged) {
 		cache().moveIfEmpty(oldCacheKey, original->cacheKey());

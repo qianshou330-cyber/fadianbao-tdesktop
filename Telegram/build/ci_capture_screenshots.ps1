@@ -1,4 +1,4 @@
-# FaDianBao Native Windows CI UI Screenshot Capture Script (Round 5 - 35+ Shots across G1-G10)
+# FaDianBao Native Windows CI UI Screenshot Capture Script (Round 6 - 45+ Shots across G1-G10 + R6 checks)
 # Runs on Windows PowerShell 5.1 (.NET Framework 4.8) so System.Drawing,
 # System.Windows.Forms, and UIAutomationClient are guaranteed available.
 # PURE 7-BIT ASCII: all Chinese UIA labels use Unicode char arrays to avoid codepage issues.
@@ -401,6 +401,18 @@ $LabelLockedHint = New-Object System.String -ArgumentList (,[char[]]@(0x5DF2, 0x
 $LabelSave = New-Object System.String -ArgumentList (,[char[]]@(0x4FDD, 0x5B58)) # save
 $LabelRemark = New-Object System.String -ArgumentList (,[char[]]@(0x6559, 0x4E3B)) # remark keyword 1
 $LabelNoteKeyword = New-Object System.String -ArgumentList (,[char[]]@(0x5C0F, 0x732A)) # remark keyword 2
+$LabelBrandLogo = New-Object System.String -ArgumentList (,[char[]]@(0x53D1, 0x7535, 0x62A5, 0x54C1, 0x724C, 0x5FBD, 0x6807)) # fadianbao brand logo
+$LabelCalls = New-Object System.String -ArgumentList (,[char[]]@(0x901A, 0x8BDD)) # calls
+$LabelCallShort = New-Object System.String -ArgumentList (,[char[]]@(0x547C, 0x53EB)) # call short
+$LabelVoiceCall = New-Object System.String -ArgumentList (,[char[]]@(0x8BED, 0x97F3, 0x901A, 0x8BDD)) # voice call
+$LabelVideoChat = New-Object System.String -ArgumentList (,[char[]]@(0x89C6, 0x9891, 0x804A, 0x5929)) # video chat
+$LabelGeChar = [string][char]0x4E2A # ge measure word
+$LabelMonthChar = [string][char]0x6708 # month char
+$LabelOneMonth = New-Object System.String -ArgumentList (,[char[]]@(0x0031, 0x6708)) # 1 month
+$LabelOneGeMonth = New-Object System.String -ArgumentList (,[char[]]@(0x0031, 0x4E2A, 0x6708)) # 1 ge month
+$LabelServiceNotif = New-Object System.String -ArgumentList (,[char[]]@(0x901A, 0x77E5)) # notifications
+$LabelMiniApp = New-Object System.String -ArgumentList (,[char[]]@(0x5C0F, 0x7A0B, 0x5E8F)) # mini app
+$LabelAppCenter = New-Object System.String -ArgumentList (,[char[]]@(0x5E94, 0x7528)) # app
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
@@ -497,6 +509,146 @@ function Assert-NoForbiddenUiaLabels {
         }
     }
     Write-Host "[UIA-AUDIT PASS] $Context has ZERO forbidden tokens"
+}
+
+function Get-VisibleUiaNames {
+    param([IntPtr]$Hwnd)
+    $names = New-Object System.Collections.Generic.List[string]
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return @() }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $all) {
+            $name = $el.Current.Name
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            $rect = $el.Current.BoundingRectangle
+            if (-not $rect.IsEmpty -and $rect.Width -gt 2 -and $rect.Height -gt 2) {
+                $names.Add($name)
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Visible enumerate error: $_"
+    }
+    return $names.ToArray()
+}
+
+function Assert-NoVisibleUiaExact {
+    param(
+        [IntPtr]$Hwnd,
+        [string]$Context,
+        [string[]]$ForbiddenExact
+    )
+    $names = Get-VisibleUiaNames -Hwnd $Hwnd
+    Write-Host "[UIA-AUDIT] $Context scanned $($names.Count) visible accessible elements"
+    foreach ($n in $names) {
+        $trimmed = $n.Trim()
+        foreach ($bad in $ForbiddenExact) {
+            if ([string]::Equals($trimmed, $bad, [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "[UIA-AUDIT FAIL] Forbidden visible UI element detected in ${Context}"
+            }
+        }
+    }
+    Write-Host "[UIA-AUDIT PASS] $Context has ZERO forbidden visible call elements"
+}
+
+function Assert-NoZeroMonthTtl {
+    param(
+        [IntPtr]$Hwnd,
+        [string]$Context
+    )
+    $names = Get-UiaNames -Hwnd $Hwnd
+    $pattern = '(?<!\d)0\s*' + $LabelGeChar + '?' + $LabelMonthChar
+    foreach ($n in $names) {
+        if ([regex]::IsMatch($n, $pattern)) {
+            throw "[UIA-AUDIT FAIL] Detected 0-month TTL display bug in ${Context}"
+        }
+    }
+    Write-Host "[UIA-AUDIT PASS] $Context has ZERO 0-month TTL strings"
+}
+
+function Get-UiaElementSize {
+    param([IntPtr]$Hwnd, [string]$ExactName)
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return @{ Found = $false; Width = 0; Height = 0 } }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $all) {
+            if ($el.Current.Name -eq $ExactName) {
+                $rect = $el.Current.BoundingRectangle
+                if (-not $rect.IsEmpty -and $rect.Width -gt 0 -and $rect.Height -gt 0) {
+                    return @{ Found = $true; Width = [int]$rect.Width; Height = [int]$rect.Height }
+                }
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Element size lookup error: $_"
+    }
+    return @{ Found = $false; Width = 0; Height = 0 }
+}
+
+function Try-ClickUiaSegment {
+    param([IntPtr]$Hwnd, [string]$Needle, [double]$FractionX = 0.5)
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return $false }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($el in $all) {
+            $name = $el.Current.Name
+            if ($name -and $name.IndexOf($Needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $rect = $el.Current.BoundingRectangle
+                if (-not $rect.IsEmpty -and $rect.Width -gt 4 -and $rect.Height -gt 4) {
+                    $cx = [int]($rect.Left + $rect.Width * $FractionX)
+                    $cy = [int]($rect.Top + $rect.Height / 2)
+                    [FdbWinCapture]::ClickScreen($cx, $cy)
+                    Write-Host "[UIA] Clicked segment (fx=$FractionX) at ($cx,$cy)"
+                    return $true
+                }
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Segment click error: $_"
+    }
+    return $false
+}
+
+function New-TestAnimatedGif {
+    param([string]$Path)
+    $b64 = "R0lGODlhQABAAIEAABiQ/wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAQABAAAAIaQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izagUQEAAh+QQBFAABACwAAAAAQABAAIEixV4AAAAAAAAAAAAIaQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izagUQEAAh+QQBFAABACwAAAAAQABAAIH5cxYAAAAAAAAAAAAIaQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izagUQEAAh+QQBFAABACwAAAAAQABAAIGoVfcAAAAAAAAAAAAIaQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izagUQEAA7"
+    $bytes = [System.Convert]::FromBase64String($b64)
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+}
+
+function Set-ClipboardFileDrop {
+    param([string]$FilePath)
+    $action = {
+        $files = New-Object System.Collections.Specialized.StringCollection
+        [void]$files.Add($FilePath)
+        [System.Windows.Forms.Clipboard]::SetFileDropList($files)
+    }
+    if ([System.Threading.Thread]::CurrentThread.ApartmentState -eq [System.Threading.ApartmentState]::STA) {
+        & $action
+    } else {
+        $err = $null
+        $t = New-Object System.Threading.Thread([System.Threading.ThreadStart]{
+            try {
+                $files = New-Object System.Collections.Specialized.StringCollection
+                [void]$files.Add($FilePath)
+                [System.Windows.Forms.Clipboard]::SetFileDropList($files)
+            } catch {
+                $err = $_
+            }
+        })
+        $t.SetApartmentState([System.Threading.ApartmentState]::STA)
+        $t.Start()
+        $t.Join()
+        if ($err) { throw $err }
+    }
 }
 
 function Measure-PngDiffRatio {
@@ -705,6 +857,22 @@ try {
     Start-Sleep -Seconds 3
     Capture-Screen -Hwnd $hwnd1 -FileName "02_g1_login_password_screen.png" -Required $true | Out-Null
 
+    # 02b (R6): Verify animated Lottie brand logo is visible and animates between frames
+    try {
+        $logoInfo = Get-UiaElementSize -Hwnd $hwnd1 -ExactName $LabelBrandLogo
+        Write-Host ("[R6-CHECK] LoginBrandLogo: Found={0}, Size={1}x{2}" -f $logoInfo.Found, $logoInfo.Width, $logoInfo.Height)
+        if ($logoInfo.Found -and ($logoInfo.Width -lt 44 -or $logoInfo.Height -lt 44)) {
+            throw "[UIA-AUDIT FAIL] LoginBrandLogo rendered too small ($($logoInfo.Width)x$($logoInfo.Height))"
+        }
+        Start-Sleep -Milliseconds 850
+        Capture-Screen -Hwnd $hwnd1 -FileName "02b_r6_login_logo_anim_frame2.png" -Required $false -FocusFirst $false | Out-Null
+        $logoAnimDiff = Measure-PngDiffRatio -FileA "02_g1_login_password_screen.png" -FileB "02b_r6_login_logo_anim_frame2.png"
+        Write-Host ("[R6-CHECK] Login animated Lottie logo frame diff ratio: {0:P4}" -f $logoAnimDiff)
+    } catch {
+        Write-Warning "[WARN] Step 02b login logo check error: $_"
+        if ("$_" -match "UIA-AUDIT FAIL") { throw }
+    }
+
     # 03 (G1): Minimalist +86 1-step SMS login/auto-register mode, then return back
     try {
         [FdbWinCapture]::FocusWindow($hwnd1)
@@ -775,10 +943,10 @@ try {
         Write-Warning "[WARN] Step 05 login error state failed: $_"
     }
 
-    # 06 (G9): Clean About dialog over Login screen (verifies v4.0.7 + zero server IP + zero jargon)
+    # 06 (G9): Clean About dialog over Login screen (verifies v4.0.8 + zero server IP + zero jargon)
     try {
         Send-DeepLink -WorkDir $workUser -Url "fdb://settings/about" -WaitMs 2200
-        Capture-Screen -Hwnd $hwnd1 -FileName "06_g9_about_v407_clean.png" -Required $false | Out-Null
+        Capture-Screen -Hwnd $hwnd1 -FileName "06_g9_about_v408_clean.png" -Required $false | Out-Null
         Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "AboutBox" -Forbidden @(
             "MTProto", "fdb_server.json", "ANGLE", "Direct3D", "OpenGL"
         )
@@ -800,7 +968,20 @@ try {
             # 07 (G2): Main chat list
             Capture-Screen -Hwnd $hwnd1 -FileName "07_g2_chat_list_main.png" -Required $false | Out-Null
 
-            # 08 (G2): Left main menu navigation drawer
+            # 07b (R6): Service Notifications (777000) chat visible & accessible
+            try {
+                Send-DeepLink -WorkDir $workUser -Url "fdb://chats/service-notifications" -WaitMs 2500
+                Capture-Screen -Hwnd $hwnd1 -FileName "07b_r6_service_notifications_777000.png" -Required $false | Out-Null
+                $svcNames = Get-VisibleUiaNames -Hwnd $hwnd1
+                $hasSvc = ($svcNames | Where-Object {
+                    $_.Contains($LabelServiceNotif) -or $_.Contains("777000") -or $_.Contains("Telegram")
+                }).Count -gt 0
+                Write-Host "[R6-CHECK] ServiceNotifications777000: Visible=$hasSvc (scanned $($svcNames.Count) elements)"
+            } catch {
+                Write-Warning "[WARN] Step 07b service notifications 777000 error: $_"
+            }
+
+            # 08 (G2/R6): Left main menu navigation drawer (Calls MUST be hidden; check Mini App menu entry)
             try {
                 [FdbWinCapture]::FocusWindow($hwnd1)
                 $clickedMenu = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelMainMenu
@@ -811,9 +992,20 @@ try {
                 }
                 Start-Sleep -Milliseconds 1400
                 Capture-Screen -Hwnd $hwnd1 -FileName "08_g2_main_menu_drawer.png" -Required $false | Out-Null
+                Assert-NoVisibleUiaExact -Hwnd $hwnd1 -Context "MainMenuDrawer" -ForbiddenExact @(
+                    $LabelCalls, $LabelVoiceCall, "Calls", "Call"
+                )
+                $menuVis = Get-VisibleUiaNames -Hwnd $hwnd1
+                $hasMiniApp = ($menuVis | Where-Object {
+                    $_.Contains($LabelMiniApp) -or $_.Contains($LabelAppCenter) -or
+                    $_.IndexOf("Mini App", [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                    $_.IndexOf("Bot", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                }).Count -gt 0
+                Write-Host "[R6-CHECK] MainMenuDrawer: CallsHidden=True, MiniAppMenuVisible=$hasMiniApp (visibleItems=$($menuVis.Count))"
                 Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
             } catch {
                 Write-Warning "[WARN] Step 08 main menu drawer error: $_"
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
             # 09 (G2): Global search
@@ -846,10 +1038,21 @@ try {
                 Write-Warning "[WARN] Step 11 contacts list error: $_"
             }
 
-            # 12 (G3): 1v1 private chat + 13 context menu + 14 peer menu & 1v1 noforwards dialog + 16/17 emoji/stickers
+            # 12 (G3/R6): 1v1 private chat + calls hidden + 1 month TTL (no 0 month) + context/peer menus + emoji/stickers/GIFs
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$secondaryUser" -WaitMs 2500
                 Capture-Screen -Hwnd $hwnd1 -FileName "12_g3_private_chat_1v1.png" -Required $false | Out-Null
+
+                Assert-NoVisibleUiaExact -Hwnd $hwnd1 -Context "PrivateChat1v1TopBar" -ForbiddenExact @(
+                    $LabelCalls, $LabelCallShort, $LabelVoiceCall, $LabelVideoChat, "Call", "Calls", "Video Chat"
+                )
+                Assert-NoZeroMonthTtl -Hwnd $hwnd1 -Context "PrivateChat1v1"
+                $chatNames = Get-UiaNames -Hwnd $hwnd1
+                $hasOneMonth = ($chatNames | Where-Object {
+                    $_.Contains($LabelOneMonth) -or $_.Contains($LabelOneGeMonth) -or
+                    $_.IndexOf("1 month", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                }).Count -gt 0
+                Write-Host "[R6-CHECK] PrivateChat1v1: CallButtonHidden=True, ZeroMonthAbsent=True, OneMonthPresent=$hasOneMonth"
 
                 # 13 (G3): Right-click message area to open native context menu
                 try {
@@ -891,7 +1094,7 @@ try {
                     Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
                 }
 
-                # 16 (G4): Emoji / Custom Emoji panel & 17 (G4): Local 282 Stickers panel (0ms load)
+                # 16 (G4): Emoji / Custom Emoji panel & 17 (G4): Local 282 Stickers + 17b/c/d (R6): GIFs panel & live GIF send/playback
                 try {
                     [FdbWinCapture]::FocusWindow($hwnd1)
                     $openedSelector = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelEmoji, "emoji")
@@ -909,12 +1112,51 @@ try {
                     Capture-Screen -Hwnd $hwnd1 -FileName "17_g4_stickers_panel_282.png" -Required $false | Out-Null
                     $stickerPanelDiff = Measure-PngDiffRatio -FileA "12_g3_private_chat_1v1.png" -FileB "17_g4_stickers_panel_282.png"
                     Write-Host ("[PIXEL-DIFF] Chat -> Stickers panel diff ratio: {0:P2} (tabClicked={1})" -f $stickerPanelDiff, $clickedStickersTab)
+
+                    # 17b (R6): Switch to GIFs tab (right third of [Emoji | Stickers | GIFs] slider bar)
+                    $clickedGifsTab = Try-ClickUiaSegment -Hwnd $hwnd1 -Needle $LabelStickersBar -FractionX 0.83
+                    Start-Sleep -Milliseconds 1800
+                    Capture-Screen -Hwnd $hwnd1 -FileName "17b_r6_gifs_panel.png" -Required $false | Out-Null
+                    Write-Host "[R6-CHECK] GifsPanelTabClicked=$clickedGifsTab"
                     Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
+
+                    # 17c/17d (R6): Send real animated GIF89a via clipboard paste and verify upload completes (no 828/828 KB stuck) & plays
+                    try {
+                        $gifPath = Join-Path $WorkRoot "ci_r6_anim.gif"
+                        New-TestAnimatedGif -Path $gifPath
+                        Set-ClipboardFileDrop -FilePath $gifPath
+                        [FdbWinCapture]::FocusWindow($hwnd1)
+                        $r = New-Object FdbWinCapture+RECT
+                        [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
+                        $inputX = $r.Left + [int](($r.Right - $r.Left) * 0.62)
+                        $inputY = $r.Bottom - 26
+                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
+                        Start-Sleep -Milliseconds 400
+                        [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
+                        Start-Sleep -Milliseconds 1800
+                        [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send GIF
+                        Start-Sleep -Milliseconds 4500
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17c_r6_gif_sent_playback.png" -Required $false | Out-Null
+                        Start-Sleep -Milliseconds 900
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17d_r6_gif_playback_frame2.png" -Required $false -FocusFirst $false | Out-Null
+                        Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "GifSendPlayback" -Forbidden @(
+                            "828 / 828"
+                        )
+                        $gifPlayDiff = Measure-PngDiffRatio -FileA "17c_r6_gif_sent_playback.png" -FileB "17d_r6_gif_playback_frame2.png"
+                        Write-Host ("[R6-CHECK] GIF send/playback frame diff ratio: {0:P4}" -f $gifPlayDiff)
+                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                    } catch {
+                        Write-Warning "[WARN] Step 17c/17d GIF send & playback check error: $_"
+                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                        if ("$_" -match "UIA-AUDIT FAIL") { throw }
+                    }
                 } catch {
-                    Write-Warning "[WARN] Step 16/17 emoji & stickers panel error: $_"
+                    Write-Warning "[WARN] Step 16/17 emoji, stickers & GIFs panel error: $_"
+                    if ("$_" -match "UIA-AUDIT FAIL") { throw }
                 }
             } catch {
                 Write-Warning "[WARN] Step 12 private chat sequence error: $_"
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
             # 15 (G3): New group dialog
@@ -999,6 +1241,7 @@ try {
                 $hasChangePw = ($privacyNames | Where-Object { $_.Contains($LabelChangePw) }).Count -gt 0
                 $hasTtl30 = ($privacyNames | Where-Object { $_.Contains($LabelAutoDelete30) }).Count -gt 0
                 Write-Host "[UIA-CHECK] Privacy: ChangePasswordPresent=$hasChangePw, AutoDelete30DaysPresent=$hasTtl30"
+                Assert-NoZeroMonthTtl -Hwnd $hwnd1 -Context "Settings->Privacy"
 
                 [FdbWinCapture]::FocusWindow($hwnd1)
                 if (Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelChangePw) {
@@ -1011,6 +1254,7 @@ try {
                 }
             } catch {
                 Write-Warning "[WARN] Step 24-26 privacy & change password error: $_"
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
             # 27 (G9): Phone number privacy screen (test01 = Nobody)
@@ -1116,11 +1360,14 @@ if (-not [string]::IsNullOrWhiteSpace($secondaryUser) -and -not [string]::IsNull
         Start-Sleep -Seconds 9
         $hwnd2 = Wait-MainWindow -Proc $proc2 -TimeoutSec 10
 
-        # 35 (G6): Member viewing test01 profile -> phone MUST be hidden (privacy phoneNumber=nobody)
+        # 35 (G6/R6): Member viewing test01 profile -> phone MUST be hidden AND Call button hidden by default
         Send-DeepLink -WorkDir $workMember2 -Url "fdb://resolve?domain=test01&profile" -WaitMs 3000
         Capture-Screen -Hwnd $hwnd2 -FileName "35_g6_member_view_test01_phone_hidden.png" -Required $false | Out-Null
         Assert-NoForbiddenUiaLabels -Hwnd $hwnd2 -Context "MemberView(test01)" -Forbidden @(
             "13800000001", "138 0000 0001"
+        )
+        Assert-NoVisibleUiaExact -Hwnd $hwnd2 -Context "MemberViewProfile(test01)" -ForbiddenExact @(
+            $LabelCalls, $LabelCallShort, $LabelVoiceCall, "Call", "Calls"
         )
     } catch {
         Write-Warning "[WARN] Session 2 member privacy capture error: $_"

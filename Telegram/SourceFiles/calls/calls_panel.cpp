@@ -454,7 +454,7 @@ void Panel::initControls() {
 		if (enable
 			&& !_user->session().appConfig().get<bool>(
 				u"fdb_allow_video_call"_q,
-				true)) {
+				false)) {
 			uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
 			return;
 		}
@@ -509,7 +509,7 @@ void Panel::initControls() {
 void Panel::addPeople() {
 	if (!_user->session().appConfig().get<bool>(
 			u"fdb_allow_group_call"_q,
-			true)) {
+			false)) {
 		uiShow()->showToast(u"管理员已关闭群通话与多人会议功能"_q);
 		return;
 	}

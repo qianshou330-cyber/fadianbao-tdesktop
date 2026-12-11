@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_top_bar.h"
 #include "lang/lang_keys.h"
 #include "lang/lang_numbers_animation.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "menu/menu_send.h"
@@ -676,23 +677,45 @@ void WrapWidget::addProfileCallsButton() {
 		return;
 	}
 
-	user->session().changes().peerFlagsValue(
-		user,
-		Data::PeerUpdate::Flag::HasCalls
-	) | rpl::filter([=] {
-		return user->hasCalls();
-	}) | rpl::take(
-		1
-	) | rpl::on_next([=] {
-		_topBar->addButton(
-			base::make_unique_q<Ui::IconButton>(
-				_topBar,
-				(wrap() == Wrap::Layer
-					? st::infoLayerTopBarCall
-					: st::infoTopBarCall))
-		)->addClickHandler([=] {
-			Core::App().calls().startOutgoingCall(user, {});
-		});
+	const auto buttonState = _topBar->lifetime().make_state<
+		QPointer<Ui::IconButton>
+	>();
+	rpl::merge(
+		user->session().changes().peerFlagsValue(
+			user,
+			Data::PeerUpdate::Flag::HasCalls
+		) | rpl::to_empty,
+		user->session().appConfig().refreshed()
+	) | rpl::map([=] {
+		const auto &cfg = user->session().appConfig();
+		const auto allowed = cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+			|| cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+		return allowed && user->hasCalls();
+	}) | rpl::distinct_until_changed() | rpl::on_next([=](bool show) {
+		if (show) {
+			if (!*buttonState) {
+				auto button = _topBar->addButton(
+					base::make_unique_q<Ui::IconButton>(
+						_topBar,
+						(wrap() == Wrap::Layer
+							? st::infoLayerTopBarCall
+							: st::infoTopBarCall)));
+				button->addClickHandler([=] {
+					const auto &cfg = user->session().appConfig();
+					const auto videoOnly = !cfg.get<bool>(
+						u"fdb_allow_voice_call"_q,
+						false)
+						&& cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+					Core::App().calls().startOutgoingCall(
+						user,
+						{ .video = videoOnly });
+				});
+				*buttonState = button;
+			}
+			(*buttonState)->show();
+		} else if (*buttonState) {
+			(*buttonState)->hide();
+		}
 	}, _topBar->lifetime());
 
 	if (user && user->callsStatus() == UserData::CallsStatus::Unknown) {

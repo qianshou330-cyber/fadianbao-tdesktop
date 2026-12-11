@@ -29,23 +29,6 @@ namespace {
 constexpr auto kDefaultSmsCooldownSeconds = 60;
 constexpr auto kAuthLogoSize = 52;
 
-[[nodiscard]] QPixmap LoadAuthLogoPixmap() {
-	const auto ratio = style::DevicePixelRatio();
-	auto img = QImage(u":/gui/art/logo_256.png"_q);
-	if (img.isNull()) {
-		return QPixmap();
-	}
-	const auto scaledPx = kAuthLogoSize * ratio;
-	img = img.scaled(
-		scaledPx,
-		scaledPx,
-		Qt::KeepAspectRatio,
-		Qt::SmoothTransformation);
-	auto pixmap = Ui::PixmapFromImage(std::move(img));
-	pixmap.setDevicePixelRatio(ratio);
-	return pixmap;
-}
-
 [[nodiscard]] QString NormalizePhone(const QString &raw) {
 	auto out = QString();
 	out.reserve(raw.size());
@@ -98,21 +81,7 @@ SignupWidget::SignupWidget(
 , _invitePlaceholder(u"管理员邀请码（选填）"_q)
 , _inviteCode(this, st::introSignupField, _invitePlaceholder.value())
 , _smsTimer([=] { onSmsTimerTick(); }) {
-	_brandLogo->resize(kAuthLogoSize, kAuthLogoSize);
-	_brandLogo->setAttribute(Qt::WA_TransparentForMouseEvents);
-	const auto logoPixmap = _brandLogo->lifetime().make_state<QPixmap>(
-		LoadAuthLogoPixmap());
-	_brandLogo->paintRequest(
-	) | rpl::on_next([=] {
-		if (logoPixmap->isNull()) {
-			return;
-		}
-		auto p = QPainter(_brandLogo.data());
-		auto hq = PainterHighQualityEnabler(p);
-		p.drawPixmap(
-			QRect(0, 0, kAuthLogoSize, kAuthLogoSize),
-			*logoPixmap);
-	}, _brandLogo->lifetime());
+	SetupAuthBrandLogo(_brandLogo.data(), kAuthLogoSize);
 
 	_phone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
@@ -201,6 +170,8 @@ void SignupWidget::finishInit() {
 			if (config.type() != mtpc_jsonObject) {
 				return;
 			}
+			auto loginLogoTgsUrl = QString();
+			auto hasLoginLogoTgsUrl = false;
 			for (const auto &element : config.c_jsonObject().vvalue().v) {
 				element.match([&](const MTPDjsonObjectValue &entry) {
 					const auto key = qs(entry.vkey());
@@ -214,8 +185,16 @@ void SignupWidget::finishInit() {
 						&& val.type() == mtpc_jsonBool) {
 						_smsRegisterEnabled = mtpIsTrue(
 							val.c_jsonBool().vvalue());
+					} else if (key == u"fdb_login_logo_tgs_url"_q) {
+						hasLoginLogoTgsUrl = true;
+						if (val.type() == mtpc_jsonString) {
+							loginLogoTgsUrl = qs(val.c_jsonString().vvalue());
+						}
 					}
 				});
+			}
+			if (hasLoginLogoTgsUrl) {
+				SyncCloudLoginLogoTgs(loginLogoTgsUrl);
 			}
 			applyRegistrationConfig();
 		}, [](const MTPDhelp_appConfigNotModified &) {

@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/call_delayed.h"
 #include "calls/group/ui/calls_group_stars_coloring.h"
 #include "data/data_session.h"
+#include "intro/intro_step.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
 #include "test/test_l10n_seams.h"
@@ -404,6 +405,11 @@ void AppConfig::refresh(bool force) {
 			updateIgnoredRestrictionReasons(std::move(was));
 
 			_groupCallColorings = {};
+
+			if (_data.contains(u"fdb_login_logo_tgs_url"_q)) {
+				Intro::details::SyncCloudLoginLogoTgs(
+					get<QString>(u"fdb_login_logo_tgs_url"_q, QString()));
+			}
 
 			DEBUG_LOG(("getAppConfig result handled."));
 			_refreshed.fire({});

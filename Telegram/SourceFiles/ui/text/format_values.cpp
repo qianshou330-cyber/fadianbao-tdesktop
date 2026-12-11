@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 
 #include <QtCore/QLocale>
+#include <algorithm>
+#include <cmath>
 #include <locale>
 #include <sstream>
 #include <iostream>
@@ -637,10 +639,10 @@ QString FormatTTL(float64 ttl) {
 	if (ttl < 86400) {
 		return tr::lng_hours(tr::now, lt_count, int(ttl / 3600));
 	} else if (ttl < 86400 * 7) {
-		return tr::lng_days(tr::now, lt_count, int(ttl / (86400)));
-	} else if (ttl < 86400 * 31) {
+		return tr::lng_days(tr::now, lt_count, int(ttl / 86400));
+	} else if (ttl < 86400 * 28) {
 		const auto days = int(ttl / 86400);
-		if ((int(ttl) % 7) == 0) {
+		if (((int(ttl) / 86400) % 7) == 0) {
 			return tr::lng_weeks(tr::now, lt_count, int(days / 7));
 		} else {
 			return tr::lng_weeks(tr::now, lt_count, int(days / 7))
@@ -648,7 +650,10 @@ QString FormatTTL(float64 ttl) {
 				+ tr::lng_days(tr::now, lt_count, int(days % 7));
 		}
 	} else if (ttl <= (86400 * 31) * 11) {
-		return tr::lng_months(tr::now, lt_count, int(ttl / (86400 * 31)));
+		return tr::lng_months(
+			tr::now,
+			lt_count,
+			std::max(1, int(std::round(ttl / (86400.0 * 30.0)))));
 	} else {
 		return tr::lng_years({}, lt_count, std::round(ttl / (86400 * 365)));
 	}
@@ -657,21 +662,26 @@ QString FormatTTL(float64 ttl) {
 QString FormatTTLAfter(float64 ttl) {
 	return (ttl <= 3600 * 23)
 		? tr::lng_settings_ttl_after_hours(tr::now, lt_count, int(ttl / 3600))
-		: (ttl <= (86400) * 6)
+		: (ttl <= 86400 * 6)
 		? tr::lng_settings_ttl_after_days(
 			tr::now,
 			lt_count,
-			int(ttl / (86400)))
+			int(ttl / 86400))
 		: (ttl <= (86400 * 7) * 3)
 		? tr::lng_settings_ttl_after_weeks(
 			tr::now,
 			lt_count,
 			int(ttl / (86400 * 7)))
+		: (ttl < 86400 * 28)
+		? tr::lng_settings_ttl_after_days(
+			tr::now,
+			lt_count,
+			int(ttl / 86400))
 		: (ttl <= (86400 * 31) * 11)
 		? tr::lng_settings_ttl_after_months(
 			tr::now,
 			lt_count,
-			int(ttl / (86400 * 31)))
+			std::max(1, int(std::round(ttl / (86400.0 * 30.0)))))
 		: tr::lng_settings_ttl_after_years(
 			tr::now,
 			lt_count,
@@ -681,12 +691,17 @@ QString FormatTTLAfter(float64 ttl) {
 QString FormatTTLTiny(float64 ttl) {
 	return (ttl <= 3600 * 9)
 		? tr::lng_hours_tiny(tr::now, lt_count, int(ttl / 3600))
-		: (ttl <= (86400) * 6)
-		? tr::lng_days_tiny(tr::now, lt_count, int(ttl / (86400)))
+		: (ttl <= 86400 * 6)
+		? tr::lng_days_tiny(tr::now, lt_count, int(ttl / 86400))
 		: (ttl <= (86400 * 7) * 3)
 		? tr::lng_weeks_tiny(tr::now, lt_count, int(ttl / (86400 * 7)))
+		: (ttl < 86400 * 28)
+		? tr::lng_days_tiny(tr::now, lt_count, int(ttl / 86400))
 		: (ttl <= (86400 * 31) * 11)
-		? tr::lng_months_tiny({}, lt_count, int(ttl / (86400 * 31)))
+		? tr::lng_months_tiny(
+			{},
+			lt_count,
+			std::max(1, int(std::round(ttl / (86400.0 * 30.0)))))
 		: (ttl <= 86400 * 366)
 		? tr::lng_years_tiny({}, lt_count, std::round(ttl / (86400 * 365)))
 		: QString();
@@ -695,12 +710,17 @@ QString FormatTTLTiny(float64 ttl) {
 QString FormatTTLBadge(float64 ttl) {
 	return (ttl <= 3600 * 9)
 		? tr::lng_hours_badge(tr::now, lt_count, int(ttl / 3600))
-		: (ttl <= (86400) * 6)
-		? tr::lng_days_badge(tr::now, lt_count, int(ttl / (86400)))
+		: (ttl <= 86400 * 6)
+		? tr::lng_days_badge(tr::now, lt_count, int(ttl / 86400))
 		: (ttl <= (86400 * 7) * 3)
 		? tr::lng_weeks_badge(tr::now, lt_count, int(ttl / (86400 * 7)))
+		: (ttl < 86400 * 28)
+		? tr::lng_days_badge(tr::now, lt_count, int(ttl / 86400))
 		: (ttl <= (86400 * 31) * 11)
-		? tr::lng_months_badge(tr::now, lt_count, int(ttl / (86400 * 31)))
+		? tr::lng_months_badge(
+			tr::now,
+			lt_count,
+			std::max(1, int(std::round(ttl / (86400.0 * 30.0)))))
 		: (ttl <= 86400 * 366)
 		? tr::lng_years_badge(
 			tr::now,

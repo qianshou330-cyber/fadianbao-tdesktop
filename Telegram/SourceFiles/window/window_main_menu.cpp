@@ -778,13 +778,27 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			controller->show(PrepareContactsBox(controller));
 		});
-		addAction(
-			tr::lng_menu_calls(),
-			{ &st::menuIconPhone }
-		)->setClickedCallback([=] {
+		const auto session = &controller->session();
+		const auto callsWrap = _menu->add(
+			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+				_menu,
+				CreateButtonWithIcon(
+					_menu,
+					tr::lng_menu_calls(),
+					st::mainMenuButton,
+					{ &st::menuIconPhone })));
+		callsWrap->entity()->setClickedCallback([=] {
 			::Calls::ShowCallsBox(controller);
 		});
-		const auto session = &controller->session();
+		callsWrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				session->appConfig().refreshed()
+			) | rpl::map([=] {
+				const auto &cfg = session->appConfig();
+				return cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+					|| cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+			}) | rpl::distinct_until_changed());
+		callsWrap->finishAnimating();
 		const auto savedWrap = _menu->add(
 			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 				_menu,

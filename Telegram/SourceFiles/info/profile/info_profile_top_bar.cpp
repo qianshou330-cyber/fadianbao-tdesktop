@@ -580,7 +580,8 @@ TopBar::TopBar(
 			Api::NewsAvailableValue(&_peer->session())
 				| rpl::skip(1)
 				| rpl::filter([=] { return _peer->isBroadcast(); })
-				| rpl::to_empty
+				| rpl::to_empty,
+			_peer->session().appConfig().refreshed()
 		) | rpl::on_next([=] {
 			setupActions(controller);
 		}, lifetime());
@@ -1331,17 +1332,25 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 	if (chechMax()) {
 		return;
 	}
+	const auto &appCfg = peer->session().appConfig();
+	const auto allowVoiceCall = appCfg.get<bool>(u"fdb_allow_voice_call"_q, false);
+	const auto allowVideoCall = appCfg.get<bool>(u"fdb_allow_video_call"_q, false);
+	const auto allowGroupCall = appCfg.get<bool>(u"fdb_allow_group_call"_q, false);
 	if (!isSide
 		&& user
 		&& !user->sharedMediaInfo()
 		&& !user->isInaccessible()
-		&& user->callsStatus() != UserData::CallsStatus::Disabled) {
+		&& user->callsStatus() != UserData::CallsStatus::Disabled
+		&& (allowVoiceCall || allowVideoCall)) {
 		const auto call = Ui::CreateChild<TopBarActionButton>(
 			this,
 			tr::lng_profile_action_short_call(tr::now),
 			st::infoProfileTopBarActionCall);
 		call->setClickedCallback([=] {
-			Core::App().calls().startOutgoingCall(user, {});
+			const auto &cfg = user->session().appConfig();
+			const auto videoOnly = !cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+				&& cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+			Core::App().calls().startOutgoingCall(user, { .video = videoOnly });
 		});
 		call->setAccessibleName(tr::lng_profile_action_short_call(tr::now));
 		buttons.push_back(call);
@@ -1428,8 +1437,9 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 	if (chechMax()) {
 		return;
 	}
-	if (peer->groupCall()
-		|| (!peer->isUser() && peer->canManageGroupCall())) {
+	if (allowGroupCall
+		&& (peer->groupCall()
+			|| (!peer->isUser() && peer->canManageGroupCall()))) {
 		const auto broadcast = peer->isBroadcast();
 		const auto text = broadcast
 			? tr::lng_profile_action_short_live_stream(tr::now)

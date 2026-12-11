@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/deep_links/deep_links_router.h"
 
+#include "data/data_peer.h"
 #include "dialogs/dialogs_key.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -32,6 +33,14 @@ Result ShowEmojiStatus(const Context &ctx) {
 	return Result::Handled;
 }
 
+Result ShowServiceNotifications(const Context &ctx) {
+	if (!ctx.controller) {
+		return Result::NeedsAuth;
+	}
+	ctx.controller->showPeerHistory(PeerData::kServiceNotificationsId);
+	return Result::Handled;
+}
+
 } // namespace
 
 void RegisterChatsHandlers(Router &router) {
@@ -44,6 +53,11 @@ void RegisterChatsHandlers(Router &router) {
 	router.add(u"chats"_q, {
 		.path = u"emoji-status"_q,
 		.action = CodeBlock{ ShowEmojiStatus },
+	});
+
+	router.add(u"chats"_q, {
+		.path = u"service-notifications"_q,
+		.action = CodeBlock{ ShowServiceNotifications },
 	});
 }
 

@@ -231,5 +231,8 @@ private:
 };
 
 
+void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size);
+void SyncCloudLoginLogoTgs(const QString &url);
+
 } // namespace details
 } // namespace Intro

@@ -4417,6 +4417,11 @@ bool FillVideoChatMenu(
 	if (!peer || peer->isUser()) {
 		return false;
 	}
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_call"_q,
+			false)) {
+		return false;
+	}
 
 	const auto callback = [=](Calls::StartGroupCallArgs &&args) {
 		controller->startOrJoinGroupCall(peer, std::move(args));

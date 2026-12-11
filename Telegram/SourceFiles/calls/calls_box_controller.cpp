@@ -829,6 +829,12 @@ void ClearCallsBox(
 void ShowCallsBox(
 		not_null<::Window::SessionController*> window,
 		bool highlightStartCall) {
+	const auto &appCfg = window->session().appConfig();
+	if (!appCfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+		&& !appCfg.get<bool>(u"fdb_allow_video_call"_q, false)) {
+		window->showToast(u"管理员已关闭语音/视频通话功能"_q);
+		return;
+	}
 	class CallsDelegate final : public PeerListContentDelegateSimple {
 	public:
 		void showDescriptionIn(not_null<PeerListContent*> content) {
