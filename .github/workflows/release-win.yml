@@ -27,7 +27,7 @@ jobs:
       run:
         shell: cmd
     steps:
-      - name: Free disk space on Windows runner (parallel)
+      - name: Free disk space on Windows runner
         shell: pwsh
         run: |
           $before = (Get-PSDrive C).Free / 1GB
@@ -62,11 +62,9 @@ jobs:
             "C:\Program Files\Mozilla Firefox",
             "C:\ProgramData\Package Cache"
           )
-          $procs = @()
+          $allDirs = [System.Collections.Generic.List[string]]::new()
           foreach ($d in $dirs) {
-            if (Test-Path $d) {
-              $procs += Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$d`"" -WindowStyle Hidden -PassThru
-            }
+            if (Test-Path $d) { $allDirs.Add($d) }
           }
           $globs = @(
             "C:\hostedtoolcache\windows\Go*",
@@ -78,12 +76,21 @@ jobs:
             "C:\rtools*"
           )
           foreach ($g in $globs) {
-            Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object {
-              $procs += Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$($_.FullName)`"" -WindowStyle Hidden -PassThru
-            }
+            Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object { $allDirs.Add($_.FullName) }
           }
-          if ($procs.Count -gt 0) {
-            $procs | Wait-Process -ErrorAction SilentlyContinue
+          # Cap concurrency at 4 so NTFS metadata locks don't thrash
+          $running = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
+          foreach ($d in $allDirs) {
+            while ($running.Count -ge 4) {
+              Start-Sleep -Milliseconds 200
+              for ($i = $running.Count - 1; $i -ge 0; $i--) {
+                if ($running[$i].HasExited) { $running.RemoveAt($i) }
+              }
+            }
+            $running.Add((Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$d`"" -WindowStyle Hidden -PassThru))
+          }
+          if ($running.Count -gt 0) {
+            $running | Wait-Process -ErrorAction SilentlyContinue
           }
           Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
           exit 0
@@ -141,7 +148,7 @@ jobs:
           path: |
             ~/TBuild/ThirdParty
             ~/TBuild/Libraries/win64
-          key: prebuilt-libs-win64-${{ env.LIBS_TAG }}-v1
+          key: ${{ env.LIBS_TAG }}-v1
 
       - name: Download & extract prebuilt Windows x64 Release libraries
         if: steps.cache-prebuilt-libs.outputs.cache-hit != 'true'
@@ -173,13 +180,30 @@ jobs:
           restore-keys: |
             widget-helper-rust-win64-
 
+      # Install ccache 4.13.6 natively via PowerShell Expand-Archive (msys64 unzip was removed during disk cleanup).
       # Use ccache 4.13+ (instead of sccache) because tdesktop requires MSVC PCH (/Yc + /Yu + /FI stdafx.h),
       # which sccache treats as non-cacheable whereas ccache 4.10+ natively caches MSVC PCH + depend_mode.
-      - name: Setup ccache (MSVC PCH-aware C/C++ compiler cache)
+      - name: Install ccache 4.13.6 binary (MSVC PCH-aware)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "4.13.6"
+          $zip = "$env:RUNNER_TEMP\ccache-$ver.zip"
+          $ext = "$env:RUNNER_TEMP\ccache-$ver"
+          $bin = "$env:TBUILD\ccache_bin"
+          Invoke-WebRequest -Uri "https://github.com/ccache/ccache/releases/download/v$ver/ccache-$ver-windows-x86_64.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $ext -Force
+          New-Item -ItemType Directory -Force -Path $bin | Out-Null
+          Copy-Item "$ext\ccache-$ver-windows-x86_64\ccache.exe" "$bin\ccache.exe" -Force
+          Remove-Item $zip, $ext -Recurse -Force -ErrorAction SilentlyContinue
+          & "$bin\ccache.exe" --version
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Setup ccache cache restore & save
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: ccache
-          install: binary
+          install: no
           key: win64-msvc-14.44-release-pch-v1
           max-size: 4G
           verbose: 1
