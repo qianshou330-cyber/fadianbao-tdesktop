@@ -29,10 +29,9 @@ jobs:
     steps:
       - name: Free disk space on Windows runner
         shell: pwsh
+        timeout-minutes: 8
         run: |
           $before = (Get-PSDrive C).Free / 1GB
-          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
-          wsl --shutdown 2> $null
           $dirs = @(
             "C:\Android",
             "C:\Program Files\dotnet",
@@ -40,57 +39,29 @@ jobs:
             "C:\msys64",
             "$env:USERPROFILE\.cargo",
             "$env:USERPROFILE\.rustup",
-            "$env:LOCALAPPDATA\Docker",
-            "C:\ProgramData\DockerDesktop",
+            "C:\ghcup",
+            "C:\vcpkg",
+            "C:\Program Files\LLVM",
             "C:\Program Files\PostgreSQL",
-            "C:\PostgreSQL",
             "C:\Program Files\MongoDB",
             "C:\Program Files\MySQL",
-            "C:\ghcup",
-            "C:\cabal",
-            "C:\Program Files\LLVM",
-            "C:\vcpkg",
-            "C:\tools\kotlinc",
-            "C:\tools\php",
-            "C:\tools\Apache24",
-            "C:\selenium",
-            "C:\SeleniumWebDrivers",
-            "C:\Program Files\R",
-            "C:\Program Files (x86)\R",
-            "C:\Program Files\Google",
-            "C:\Program Files (x86)\Google",
-            "C:\Program Files\Mozilla Firefox",
             "C:\ProgramData\Package Cache"
           )
-          $allDirs = [System.Collections.Generic.List[string]]::new()
           foreach ($d in $dirs) {
-            if (Test-Path $d) { $allDirs.Add($d) }
+            if (Test-Path $d) {
+              cmd /c "rd /s /q `"$d`" 2>nul"
+            }
           }
           $globs = @(
+            "C:\hostedtoolcache\windows\Java_*",
             "C:\hostedtoolcache\windows\Go*",
             "C:\hostedtoolcache\windows\Ruby*",
-            "C:\hostedtoolcache\windows\PyPy*",
-            "C:\hostedtoolcache\windows\Java_*",
-            "C:\hostedtoolcache\windows\NuGet*",
-            "C:\tools\nginx-*",
-            "C:\rtools*"
+            "C:\hostedtoolcache\windows\PyPy*"
           )
           foreach ($g in $globs) {
-            Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object { $allDirs.Add($_.FullName) }
-          }
-          # Cap concurrency at 4 so NTFS metadata locks don't thrash
-          $running = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
-          foreach ($d in $allDirs) {
-            while ($running.Count -ge 4) {
-              Start-Sleep -Milliseconds 200
-              for ($i = $running.Count - 1; $i -ge 0; $i--) {
-                if ($running[$i].HasExited) { $running.RemoveAt($i) }
-              }
+            Get-Item $g -ErrorAction SilentlyContinue | ForEach-Object {
+              cmd /c "rd /s /q `"$($_.FullName)`" 2>nul"
             }
-            $running.Add((Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$d`"" -WindowStyle Hidden -PassThru))
-          }
-          if ($running.Count -gt 0) {
-            $running | Wait-Process -ErrorAction SilentlyContinue
           }
           Write-Host ('Disk freed: {0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
           exit 0
