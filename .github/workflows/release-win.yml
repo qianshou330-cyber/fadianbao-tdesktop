@@ -114,7 +114,7 @@ jobs:
 
       - name: Cache prebuilt Windows x64 Release libraries
         id: cache-prebuilt-libs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/TBuild/ThirdParty
@@ -142,7 +142,7 @@ jobs:
           ls -la "$TBUILD_POSIX/Libraries/win64"
 
       - name: Cache Rust widget helper (TelegramWidgetHelper)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/TBuild/fdb/out/widget_helper_rust/target
