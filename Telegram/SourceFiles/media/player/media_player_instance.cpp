@@ -252,7 +252,10 @@ AudioMsgId::Type Instance::getActiveType() const {
 
 void Instance::handleSongUpdate(const AudioMsgId &audioId) {
 	emitUpdate(audioId.type(), [&](const AudioMsgId &playing) {
-		return (audioId == playing);
+		return (audioId == playing)
+			|| (audioId.audio() == playing.audio()
+				&& audioId.externalPlayId() != 0
+				&& audioId.externalPlayId() == playing.externalPlayId());
 	});
 }
 
@@ -364,6 +367,48 @@ void Instance::setSession(not_null<Data*> data, Main::Session *session) {
 					|| (document && document->isVideoMessage()));
 		}) | rpl::on_next([=] {
 			stopAndClear(data);
+		}, data->sessionLifetime);
+
+		session->data().itemIdChanged(
+		) | rpl::on_next([=](const ::Data::Session::IdChange &change) {
+			const auto oldFullId = FullMsgId(change.newId.peer, change.oldId);
+			auto updated = false;
+			if (data->current.contextId() == oldFullId
+				&& data->current.audio()) {
+				data->current = AudioMsgId(
+					data->current.audio(),
+					change.newId,
+					data->current.externalPlayId());
+				updated = true;
+			}
+			if (data->seeking.contextId() == oldFullId
+				&& data->seeking.audio()) {
+				data->seeking = AudioMsgId(
+					data->seeking.audio(),
+					change.newId,
+					data->seeking.externalPlayId());
+				updated = true;
+			}
+			if (_pendingContextFor.contextId() == oldFullId
+				&& _pendingContextFor.audio()) {
+				_pendingContextFor = AudioMsgId(
+					_pendingContextFor.audio(),
+					change.newId,
+					_pendingContextFor.externalPlayId());
+			}
+			if (data->streamed
+				&& data->streamed->id.contextId() == oldFullId
+				&& data->streamed->id.audio()) {
+				data->streamed->id = AudioMsgId(
+					data->streamed->id.audio(),
+					change.newId,
+					data->streamed->id.externalPlayId());
+				updated = true;
+			}
+			if (updated) {
+				emitUpdate(data->type);
+				refreshPlaylist(data);
+			}
 		}, data->sessionLifetime);
 	} else {
 		stopAndClear(data);
@@ -1421,7 +1466,15 @@ rpl::producer<OrderMode> Instance::orderChanges(
 TrackState Instance::getState(AudioMsgId::Type type) const {
 	if (const auto data = getData(type)) {
 		if (data->streamed) {
-			return data->streamed->instance.player().prepareLegacyState();
+			auto result = data->streamed->instance.player().prepareLegacyState();
+			if (data->streamed->id.audio()
+				&& result.id.audio() == data->streamed->id.audio()) {
+				result.id = AudioMsgId(
+					result.id.audio(),
+					data->streamed->id.contextId(),
+					result.id.externalPlayId());
+			}
+			return result;
 		}
 	}
 	return TrackState();

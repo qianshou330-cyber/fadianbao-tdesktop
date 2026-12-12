@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_chat_filters.h"
 #include "data/data_cloud_themes.h"
+#include "data/data_document_media.h"
 #include "data/data_download_manager.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_file_origin.h"
@@ -4185,20 +4186,25 @@ void Session::documentConvert(
 	const auto oldCacheKey = original->cacheKey();
 	const auto oldGoodKey = original->goodThumbnailCacheKey();
 	const auto idChanged = (original->id != id);
+	DocumentData *existing = nullptr;
 	if (idChanged) {
 		auto i = _documents.find(id);
 		if (i == _documents.end()) {
 			const auto j = _documents.find(original->id);
-			Assert(j != _documents.end());
-			auto owned = std::move(j->second);
-			_documents.erase(j);
-			i = _documents.emplace(id, std::move(owned)).first;
-		}
-
-		original->id = id;
-
-		if (i->second.get() != original) {
-			documentApplyFields(i->second.get(), data);
+			if (j != _documents.end() && j->second.get() == original) {
+				auto owned = std::move(j->second);
+				_documents.erase(j);
+				i = _documents.emplace(id, std::move(owned)).first;
+			}
+			original->id = id;
+		} else if (i->second.get() != original) {
+			existing = i->second.get();
+			existing->status = FileReady;
+			existing->uploadingData = nullptr;
+			documentApplyFields(existing, data);
+			original->id = id;
+		} else {
+			original->id = id;
 		}
 	}
 	original->status = FileReady;
@@ -4209,6 +4215,13 @@ void Session::documentConvert(
 		cache().moveIfEmpty(oldGoodKey, original->goodThumbnailCacheKey());
 		if (stickers().savedGifs().indexOf(original) >= 0) {
 			_session->local().writeSavedGifs();
+		}
+	}
+	if (existing) {
+		const auto existingMedia = existing->activeMediaView();
+		const auto existingLoaded = existingMedia && existingMedia->loaded();
+		if (!existingLoaded) {
+			existing->collectLocalData(original);
 		}
 	}
 }

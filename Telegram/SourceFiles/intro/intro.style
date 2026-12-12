@@ -10,7 +10,7 @@ using "ui/widgets/widgets.style";
 
 countryRipple: defaultRippleAnimation;
 
-introCoverHeight: 208px;
+introCoverHeight: 220px;
 introCoverMaxWidth: 880px;
 introCoverIconsMinSkip: 120px;
 introCoverLeft: icon {{ "intro_left", introCoverIconsFg }};
@@ -35,7 +35,7 @@ introCoverTitle: FlatLabel(defaultFlatLabel) {
 		font: font(22px semibold);
 	}
 }
-introCoverTitleTop: 136px;
+introCoverTitleTop: 140px;
 introCoverDescription: FlatLabel(defaultFlatLabel) {
 	textFg: introDescriptionFg;
 	align: align(center);
@@ -44,7 +44,7 @@ introCoverDescription: FlatLabel(defaultFlatLabel) {
 		lineHeight: 24px;
 	}
 }
-introCoverDescriptionTop: 174px;
+introCoverDescriptionTop: 180px;
 introTitle: FlatLabel(defaultFlatLabel) {
 	textFg: introTitleFg;
 	style: TextStyle(defaultTextStyle) {
@@ -78,9 +78,9 @@ introCoverDuration: 200;
 
 introNextButton: RoundButton(defaultActiveButton) {
 	width: 300px;
-	height: 42px;
-	radius: 6px;
-	textTop: 11px;
+	height: 44px;
+	radius: 10px;
+	textTop: 12px;
 	style: TextStyle(semiboldTextStyle) {
 		font: font(boxFontSize semibold);
 	}

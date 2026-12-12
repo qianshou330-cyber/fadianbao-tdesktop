@@ -164,6 +164,7 @@ struct Args {
 	bool sameOrigin = false;
 	bool allowClipboardRead = false;
 	rpl::producer<DownloadsProgress> downloadsProgress;
+	bool allowInsecureSsl = false;
 };
 
 class Panel final : public base::has_weak_ptr {
@@ -396,6 +397,7 @@ private:
 	bool _headerColorReceived : 1 = false;
 	bool _bodyColorReceived : 1 = false;
 	bool _bottomColorReceived : 1 = false;
+	bool _allowInsecureSsl : 1 = false;
 
 };
 

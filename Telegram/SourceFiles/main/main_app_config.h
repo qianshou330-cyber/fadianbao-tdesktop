@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/algorithm.h"
+#include "base/flat_set.h"
 #include "mtproto/sender.h"
 
 namespace Ui {
@@ -162,6 +163,9 @@ public:
 
 	[[nodiscard]] std::vector<std::vector<int>> craftAttributePermilles() const;
 	[[nodiscard]] bool craftMintedFirstSource() const;
+
+	[[nodiscard]] base::flat_set<QString> miniAppInsecureHosts() const;
+	[[nodiscard]] bool isMiniAppInsecureHost(const QString &urlOrHost) const;
 
 	void refresh(bool force = false);
 

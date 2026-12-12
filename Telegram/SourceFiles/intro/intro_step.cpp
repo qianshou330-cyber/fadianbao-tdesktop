@@ -50,6 +50,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QFileInfo>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
+#include <QtGui/QLinearGradient>
+#include <QtGui/QPainterPath>
+#include <QtGui/QRadialGradient>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
@@ -57,6 +60,58 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Intro {
 namespace details {
 namespace {
+
+constexpr auto kMinLoginLogoTgsBytes = qint64(32);
+constexpr auto kMaxLoginLogoTgsBytes = qint64(512 * 1024);
+
+[[nodiscard]] QString LoginLogoCacheDir() {
+	const auto working = cWorkingDir();
+	if (!working.isEmpty()) {
+		return working + u"tdata"_q;
+	}
+	return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+}
+
+[[nodiscard]] QString CachedLoginLogoPath() {
+	return LoginLogoCacheDir() + u"/fdb_login_logo.tgs"_q;
+}
+
+[[nodiscard]] QString CachedLoginLogoUrlPath() {
+	return LoginLogoCacheDir() + u"/fdb_login_logo.url"_q;
+}
+
+[[nodiscard]] QByteArray ReadLoginLogoTgsContent() {
+	const auto cachedPath = CachedLoginLogoPath();
+	const auto cachedInfo = QFileInfo(cachedPath);
+	if (cachedInfo.exists()
+		&& cachedInfo.size() >= kMinLoginLogoTgsBytes
+		&& cachedInfo.size() <= kMaxLoginLogoTgsBytes) {
+		const auto candidate = Lottie::ReadContent(QByteArray(), cachedPath);
+		if (!candidate.isEmpty() && !Lottie::ReadThumbnail(candidate).isNull()) {
+			return candidate;
+		}
+		QFile::remove(cachedPath);
+		QFile::remove(CachedLoginLogoUrlPath());
+	}
+	return Lottie::ReadContent(QByteArray(), u":/gui/art/fdb_logo.tgs"_q);
+}
+
+[[nodiscard]] QPixmap LoadFallbackLogoPixmap(int size) {
+	const auto ratio = style::DevicePixelRatio();
+	auto img = QImage(u":/gui/art/logo_256.png"_q);
+	if (img.isNull()) {
+		return QPixmap();
+	}
+	const auto scaledPx = size * ratio;
+	img = img.scaled(
+		scaledPx,
+		scaledPx,
+		Qt::KeepAspectRatio,
+		Qt::SmoothTransformation);
+	auto pixmap = Ui::PixmapFromImage(std::move(img));
+	pixmap.setDevicePixelRatio(ratio);
+	return pixmap;
+}
 
 void PrepareSupportMode(not_null<Main::Session*> session) {
 	using ::Data::AutoDownload::Full;
@@ -95,10 +150,7 @@ Step::Step(
 	hide();
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
-		if (!_coverMask.isNull()) {
-			_coverMask = QPixmap();
-			prepareCoverMask();
-		}
+		update();
 	}, lifetime());
 
 	_errorText.value(
@@ -328,7 +380,7 @@ void Step::showFinished() {
 	_a_show.stop();
 	_coverAnimation = CoverAnimation();
 	_slideAnimation.reset();
-	prepareCoverMask();
+	prepareCoverLogo();
 	activate();
 }
 
@@ -432,78 +484,167 @@ void Step::paintContentSnapshot(QPainter &p, const QPixmap &snapshot, float64 al
 	}
 }
 
-void Step::prepareCoverMask() {
-	if (!_coverMask.isNull() && !_coverLogo.isNull()) return;
-
-	const auto ratio = style::DevicePixelRatio();
-	if (_coverMask.isNull()) {
-		auto maskWidth = ratio;
-		auto maskHeight = st::introCoverHeight * ratio;
-		auto mask = QImage(maskWidth, maskHeight, QImage::Format_ARGB32_Premultiplied);
-		auto maskInts = reinterpret_cast<uint32*>(mask.bits());
-		Assert(mask.depth() == (sizeof(uint32) << 3));
-		auto maskIntsPerLineAdded = (mask.bytesPerLine() >> 2) - maskWidth;
-		Assert(maskIntsPerLineAdded >= 0);
-		auto realHeight = static_cast<float64>(maskHeight - 1);
-		const auto topBg = QColor(0x14, 0x15, 0x18);
-		const auto bottomBg = QColor(0x0A, 0x0B, 0x0D);
-		for (auto y = 0; y != maskHeight; ++y) {
-			auto color = anim::color(topBg, bottomBg, y / realHeight);
-			auto colorInt = anim::getPremultiplied(color);
-			for (auto x = 0; x != maskWidth; ++x) {
-				*maskInts++ = colorInt;
-			}
-			maskInts += maskIntsPerLineAdded;
-		}
-		_coverMask = Ui::PixmapFromImage(std::move(mask));
+void Step::prepareCoverLogo() {
+	if (!_coverLogo.isNull()) {
+		return;
 	}
-	if (_coverLogo.isNull()) {
-		constexpr auto kCoverLogoSize = 88;
-		auto img = QImage(u":/gui/art/logo_256.png"_q);
-		if (!img.isNull()) {
-			const auto scaledPx = kCoverLogoSize * ratio;
-			img = img.scaled(
-				scaledPx,
-				scaledPx,
-				Qt::KeepAspectRatio,
-				Qt::SmoothTransformation);
-			_coverLogo = Ui::PixmapFromImage(std::move(img));
-			_coverLogo.setDevicePixelRatio(ratio);
-		}
+	const auto ratio = style::DevicePixelRatio();
+	auto img = QImage();
+	const auto tgsContent = ReadLoginLogoTgsContent();
+	if (!tgsContent.isEmpty()) {
+		img = Lottie::ReadThumbnail(tgsContent);
+	}
+	if (img.isNull()) {
+		img = QImage(u":/gui/art/logo_256.png"_q);
+	}
+	if (!img.isNull()) {
+		const auto scaledPx = kIntroCoverLogoSize * ratio;
+		img = img.scaled(
+			scaledPx,
+			scaledPx,
+			Qt::KeepAspectRatio,
+			Qt::SmoothTransformation);
+		_coverLogo = Ui::PixmapFromImage(std::move(img));
+		_coverLogo.setDevicePixelRatio(ratio);
 	}
 }
 
 void Step::paintCover(QPainter &p, int top) {
-	if (_coverMask.isNull() || _coverLogo.isNull()) {
-		prepareCoverMask();
-	}
-	auto coverHeight = top + st::introCoverHeight;
-	if (coverHeight > 0) {
-		p.drawPixmap(
-			QRect(0, 0, width(), coverHeight),
-			_coverMask,
-			QRect(
-				0,
-				-top * style::DevicePixelRatio(),
-				_coverMask.width(),
-				coverHeight * style::DevicePixelRatio()));
+	const auto coverBottom = top + st::introCoverHeight;
+	if (coverBottom <= 0) {
+		return;
 	}
 
-	if (!_coverLogo.isNull() && coverHeight > 0) {
-		constexpr auto kCoverLogoSize = 88;
-		const auto logoLeft = (width() - kCoverLogoSize) / 2;
-		const auto logoTop = top + (st::introCoverHeight - kCoverLogoSize) / 2;
-		auto hq = PainterHighQualityEnabler(p);
-		p.drawPixmap(
-			QRect(logoLeft, logoTop, kCoverLogoSize, kCoverLogoSize),
-			_coverLogo);
-		p.setPen(QPen(QColor(255, 255, 255, 34), 1.));
-		p.setBrush(Qt::NoBrush);
-		p.drawRoundedRect(
-			QRectF(logoLeft + 0.5, logoTop + 0.5, kCoverLogoSize - 1., kCoverLogoSize - 1.),
-			20.,
-			20.);
+	const auto isDark = (st::windowBg->c.lightness() < 128);
+	const auto w = float64(width());
+	const auto yTop = float64(top);
+	const auto yBottom = float64(coverBottom);
+	const auto yEdge = yBottom - 26.;
+	const auto yCtrl = yBottom + 24.;
+	const auto yStart = std::min(0., yTop);
+
+	auto coverPath = QPainterPath();
+	coverPath.moveTo(0., yStart);
+	coverPath.lineTo(w, yStart);
+	coverPath.lineTo(w, yEdge);
+	coverPath.quadTo(w * 0.5, yCtrl, 0., yEdge);
+	coverPath.closeSubpath();
+
+	auto arcPath = QPainterPath();
+	arcPath.moveTo(0., yEdge);
+	arcPath.quadTo(w * 0.5, yCtrl, w, yEdge);
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+
+	p.save();
+	p.setClipPath(coverPath, Qt::IntersectClip);
+
+	auto bgGrad = QLinearGradient(0., yTop, 0., yBottom);
+	if (isDark) {
+		bgGrad.setColorAt(0., QColor(0x1F, 0x2A, 0x38));
+		bgGrad.setColorAt(0.55, QColor(0x1B, 0x26, 0x33));
+		bgGrad.setColorAt(1., QColor(0x18, 0x22, 0x2E));
+	} else {
+		bgGrad.setColorAt(0., QColor(0xE6, 0xED, 0xF7));
+		bgGrad.setColorAt(0.55, QColor(0xEE, 0xF3, 0xFA));
+		bgGrad.setColorAt(1., QColor(0xF5, 0xF8, 0xFC));
 	}
+	p.setPen(Qt::NoPen);
+	p.setBrush(bgGrad);
+	p.drawRect(QRectF(0., yStart, w, yBottom - yStart));
+
+	const auto logoLeft = (width() - kIntroCoverLogoSize) / 2;
+	const auto logoTop = top + kIntroCoverLogoTop;
+	const auto logoCenter = QPointF(
+		logoLeft + kIntroCoverLogoSize * 0.5,
+		logoTop + kIntroCoverLogoSize * 0.5);
+
+	if (isDark) {
+		auto outerGlow = QRadialGradient(logoCenter, 152.);
+		outerGlow.setColorAt(0., QColor(100, 155, 235, 36));
+		outerGlow.setColorAt(0.5, QColor(100, 155, 235, 14));
+		outerGlow.setColorAt(1., QColor(100, 155, 235, 0));
+		p.setBrush(outerGlow);
+		p.drawEllipse(logoCenter, 152., 152.);
+
+		auto innerGlow = QRadialGradient(logoCenter, 78.);
+		innerGlow.setColorAt(0., QColor(165, 200, 255, 20));
+		innerGlow.setColorAt(1., QColor(165, 200, 255, 0));
+		p.setBrush(innerGlow);
+		p.drawEllipse(logoCenter, 78., 78.);
+	} else {
+		auto outerGlow = QRadialGradient(logoCenter, 156.);
+		outerGlow.setColorAt(0., QColor(148, 178, 224, 38));
+		outerGlow.setColorAt(0.5, QColor(148, 178, 224, 15));
+		outerGlow.setColorAt(1., QColor(148, 178, 224, 0));
+		p.setBrush(outerGlow);
+		p.drawEllipse(logoCenter, 156., 156.);
+
+		auto innerSheen = QRadialGradient(logoCenter, 84.);
+		innerSheen.setColorAt(0., QColor(255, 255, 255, 190));
+		innerSheen.setColorAt(0.55, QColor(255, 255, 255, 72));
+		innerSheen.setColorAt(1., QColor(255, 255, 255, 0));
+		p.setBrush(innerSheen);
+		p.drawEllipse(logoCenter, 84., 84.);
+	}
+
+	// Soft multi-layer rounded drop shadow hugging the 84x84 obsidian card
+	// silhouette inside the 92x92 animated brand logo widget.
+	const auto cardRect = QRectF(
+		logoLeft + 4.,
+		logoTop + 4.,
+		kIntroCoverLogoSize - 8.,
+		kIntroCoverLogoSize - 8.);
+	struct ShadowLayer {
+		float64 dy;
+		float64 spread;
+		float64 radius;
+		int alphaDay;
+		int alphaNight;
+	};
+	constexpr ShadowLayer kShadowLayers[] = {
+		{ 13.,  6.0, 26.0, 10, 18 },
+		{  9.,  3.5, 24.0, 16, 26 },
+		{  6.,  1.5, 22.0, 22, 36 },
+		{  3.5, 0.0, 20.5, 26, 44 },
+		{  1.5,-1.0, 19.5, 22, 34 },
+	};
+	for (const auto &layer : kShadowLayers) {
+		p.setBrush(isDark
+			? QColor(0, 0, 0, layer.alphaNight)
+			: QColor(18, 28, 48, layer.alphaDay));
+		const auto r = cardRect.adjusted(
+			-layer.spread,
+			-layer.spread + layer.dy,
+			layer.spread,
+			layer.spread + layer.dy);
+		p.drawRoundedRect(r, layer.radius, layer.radius);
+	}
+
+	// During the cover slide transition child widgets are hidden; paint the
+	// cached badge snapshot so the logo glides smoothly with the cover.
+	if (_a_show.animating()) {
+		if (_coverLogo.isNull()) {
+			prepareCoverLogo();
+		}
+		if (!_coverLogo.isNull()) {
+			p.drawPixmap(
+				QRect(logoLeft, logoTop, kIntroCoverLogoSize, kIntroCoverLogoSize),
+				_coverLogo);
+		}
+	}
+	p.restore();
+
+	// Crisp 1px pearl/hairline stroke along the curved seam.
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(
+		isDark
+			? QColor(255, 255, 255, 22)
+			: QColor(210, 220, 235, 200),
+		1.));
+	p.drawPath(arcPath);
+	p.restore();
 }
 
 int Step::contentLeft() const {
@@ -558,7 +699,7 @@ void Step::prepareShowAnimated(Step *after) {
 	setInnerFocus();
 	if (hasCover() || after->hasCover()) {
 		_coverAnimation = prepareCoverAnimation(after);
-		prepareCoverMask();
+		prepareCoverLogo();
 	} else {
 		auto leftSnapshot = after->prepareSlideAnimation();
 		auto rightSnapshot = prepareSlideAnimation();
@@ -679,46 +820,6 @@ void Step::finished() {
 	hide();
 }
 
-namespace {
-
-constexpr auto kMinLoginLogoTgsBytes = qint64(32);
-constexpr auto kMaxLoginLogoTgsBytes = qint64(512 * 1024);
-
-[[nodiscard]] QString LoginLogoCacheDir() {
-	const auto working = cWorkingDir();
-	if (!working.isEmpty()) {
-		return working + u"tdata"_q;
-	}
-	return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-}
-
-[[nodiscard]] QString CachedLoginLogoPath() {
-	return LoginLogoCacheDir() + u"/fdb_login_logo.tgs"_q;
-}
-
-[[nodiscard]] QString CachedLoginLogoUrlPath() {
-	return LoginLogoCacheDir() + u"/fdb_login_logo.url"_q;
-}
-
-[[nodiscard]] QPixmap LoadFallbackLogoPixmap(int size) {
-	const auto ratio = style::DevicePixelRatio();
-	auto img = QImage(u":/gui/art/logo_256.png"_q);
-	if (img.isNull()) {
-		return QPixmap();
-	}
-	const auto scaledPx = size * ratio;
-	img = img.scaled(
-		scaledPx,
-		scaledPx,
-		Qt::KeepAspectRatio,
-		Qt::SmoothTransformation);
-	auto pixmap = Ui::PixmapFromImage(std::move(img));
-	pixmap.setDevicePixelRatio(ratio);
-	return pixmap;
-}
-
-} // namespace
-
 void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size) {
 	widget->resize(size, size);
 	widget->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -731,25 +832,7 @@ void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size) {
 	const auto state = widget->lifetime().make_state<BrandLogoState>();
 	state->fallback = LoadFallbackLogoPixmap(size);
 
-	auto lottieContent = QByteArray();
-	const auto cachedPath = CachedLoginLogoPath();
-	const auto cachedInfo = QFileInfo(cachedPath);
-	if (cachedInfo.exists()
-		&& cachedInfo.size() >= kMinLoginLogoTgsBytes
-		&& cachedInfo.size() <= kMaxLoginLogoTgsBytes) {
-		const auto candidate = Lottie::ReadContent(QByteArray(), cachedPath);
-		if (!candidate.isEmpty() && !Lottie::ReadThumbnail(candidate).isNull()) {
-			lottieContent = candidate;
-		} else {
-			QFile::remove(cachedPath);
-			QFile::remove(CachedLoginLogoUrlPath());
-		}
-	}
-	if (lottieContent.isEmpty()) {
-		lottieContent = Lottie::ReadContent(
-			QByteArray(),
-			u":/gui/art/fdb_logo.tgs"_q);
-	}
+	auto lottieContent = ReadLoginLogoTgsContent();
 	if (!lottieContent.isEmpty()) {
 		const auto ratio = style::DevicePixelRatio();
 		state->player = std::make_unique<Lottie::SinglePlayer>(

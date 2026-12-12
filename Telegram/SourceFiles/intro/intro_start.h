@@ -31,7 +31,13 @@ public:
 	void activate() override;
 	void setInnerFocus() override;
 
+protected:
+	void resizeEvent(QResizeEvent *e) override;
+
 private:
+	void updateLogoGeometry();
+
+	object_ptr<Ui::RpWidget> _brandLogo;
 	rpl::event_stream<> _nextButtonFocusRequests;
 
 };

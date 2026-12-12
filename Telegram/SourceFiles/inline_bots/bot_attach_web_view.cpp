@@ -1490,6 +1490,8 @@ void WebViewInstance::show(ShowArgs &&args) {
 		|| (attached != end(bots)
 			&& (attached->inAttachMenu || attached->inMainMenu));
 	const auto downloads = &_session->attachWebView().downloads();
+	const auto allowInsecureSsl = _session->appConfig().isMiniAppInsecureHost(
+		args.result.url);
 	_panelUrl = args.result.url;
 	_panel = Ui::BotWebView::Show({
 		.url = args.result.url,
@@ -1503,6 +1505,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
+		.allowInsecureSsl = allowInsecureSsl,
 	});
 	started(args.result.queryId);
 
@@ -1530,6 +1533,8 @@ void WebViewInstance::showGame() {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
+		.allowInsecureSsl = _session->appConfig().isMiniAppInsecureHost(
+			_panelUrl),
 	});
 }
 

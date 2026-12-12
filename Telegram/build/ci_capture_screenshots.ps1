@@ -1,4 +1,4 @@
-# FaDianBao Native Windows CI UI Screenshot Capture Script (Round 6 - 45+ Shots across G1-G10 + R6 checks)
+# FaDianBao Native Windows CI UI Screenshot Capture Script (Round 7 - 50+ Shots across G1-G10 + R7 Welcome Option-A & Consecutive Voice checks)
 # Runs on Windows PowerShell 5.1 (.NET Framework 4.8) so System.Drawing,
 # System.Windows.Forms, and UIAutomationClient are guaranteed available.
 # PURE 7-BIT ASCII: all Chinese UIA labels use Unicode char arrays to avoid codepage issues.
@@ -624,6 +624,13 @@ function New-TestAnimatedGif {
     [System.IO.File]::WriteAllBytes($Path, $bytes)
 }
 
+function New-TestVoiceOgg {
+    param([string]$Path)
+    $b64 = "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"
+    $bytes = [System.Convert]::FromBase64String($b64)
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+}
+
 function Set-ClipboardFileDrop {
     param([string]$FilePath)
     $action = {
@@ -848,8 +855,25 @@ try {
     # Allow first-launch language pack (zh-hans) & intro animations to settle
     Start-Sleep -Seconds 7
 
+    # 00/00b (R7): Capture Welcome StartWidget Option A (glacier-mist curved header + 92x92 60fps animated Lottie logo)
+    Capture-Screen -Hwnd $hwnd1 -FileName "00_r7_welcome_glacier_arc_frame1.png" -Required $true | Out-Null
+    try {
+        $welcomeLogoInfo = Get-UiaElementSize -Hwnd $hwnd1 -ExactName $LabelBrandLogo
+        Write-Host ("[R7-CHECK] WelcomeBrandLogo: Found={0}, Size={1}x{2}" -f $welcomeLogoInfo.Found, $welcomeLogoInfo.Width, $welcomeLogoInfo.Height)
+        if ($welcomeLogoInfo.Found -and ($welcomeLogoInfo.Width -lt 80 -or $welcomeLogoInfo.Height -lt 80)) {
+            throw "[UIA-AUDIT FAIL] WelcomeBrandLogo rendered too small ($($welcomeLogoInfo.Width)x$($welcomeLogoInfo.Height))"
+        }
+        Start-Sleep -Milliseconds 500
+        Capture-Screen -Hwnd $hwnd1 -FileName "00b_r7_welcome_glacier_arc_frame2.png" -Required $false -FocusFirst $false | Out-Null
+        $welcomeAnimDiff = Measure-PngDiffRatio -FileA "00_r7_welcome_glacier_arc_frame1.png" -FileB "00b_r7_welcome_glacier_arc_frame2.png"
+        Write-Host ("[R7-CHECK] Welcome Option-A animated Lottie logo frame diff ratio: {0:P4}" -f $welcomeAnimDiff)
+    } catch {
+        Write-Warning "[WARN] Step 00/00b welcome logo check error: $_"
+        if ("$_" -match "UIA-AUDIT FAIL") { throw }
+    }
+
     # 01 (G1): Cold launch intro (REQUIRED)
-    Capture-Screen -Hwnd $hwnd1 -FileName "01_g1_cold_launch_zh.png" -Required $true | Out-Null
+    Capture-Screen -Hwnd $hwnd1 -FileName "01_g1_cold_launch_zh.png" -Required $true -FocusFirst $false | Out-Null
 
     # 02 (G1): Advance StartWidget -> PhoneWidget via Enter (REQUIRED)
     [FdbWinCapture]::FocusWindow($hwnd1)
@@ -885,7 +909,7 @@ try {
             $bodyH = $h - 28
             $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
             $cx = $r.Left + [int]($w / 2)
-            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 22
+            $cy = $r.Top + 28 + $contentTop + 266 + 44 + 22
             [FdbWinCapture]::ClickScreen($cx, $cy)
         }
         Start-Sleep -Seconds 2
@@ -904,7 +928,7 @@ try {
             $bodyH = $h - 28
             $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
             $cx = $r.Left + [int]($w / 2)
-            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 22
+            $cy = $r.Top + 28 + $contentTop + 266 + 44 + 22
             [FdbWinCapture]::ClickScreen($cx, $cy)
         }
         Start-Sleep -Seconds 2
@@ -924,7 +948,7 @@ try {
             $bodyH = $h - 28
             $contentTop = [Math]::Max([int](($bodyH - 406) / 2), 76)
             $cx = $r.Left + [int]($w / 2)
-            $cy = $r.Top + 28 + $contentTop + 266 + 42 + 48
+            $cy = $r.Top + 28 + $contentTop + 266 + 44 + 48
             [FdbWinCapture]::ClickScreen($cx, $cy)
         }
         Start-Sleep -Seconds 2
@@ -943,10 +967,10 @@ try {
         Write-Warning "[WARN] Step 05 login error state failed: $_"
     }
 
-    # 06 (G9): Clean About dialog over Login screen (verifies v4.0.8 + zero server IP + zero jargon)
+    # 06 (G9): Clean About dialog over Login screen (verifies v4.0.9 + zero server IP + zero jargon)
     try {
         Send-DeepLink -WorkDir $workUser -Url "fdb://settings/about" -WaitMs 2200
-        Capture-Screen -Hwnd $hwnd1 -FileName "06_g9_about_v408_clean.png" -Required $false | Out-Null
+        Capture-Screen -Hwnd $hwnd1 -FileName "06_g9_about_v409_clean.png" -Required $false | Out-Null
         Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "AboutBox" -Forbidden @(
             "MTProto", "fdb_server.json", "ANGLE", "Direct3D", "OpenGL"
         )
@@ -1147,6 +1171,60 @@ try {
                         Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
                     } catch {
                         Write-Warning "[WARN] Step 17c/17d GIF send & playback check error: $_"
+                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                        if ("$_" -match "UIA-AUDIT FAIL") { throw }
+                    }
+
+                    # 17e/17f/17g/17h (R7): Consecutive voice messages send & play/pause verification (W1/W2/W3)
+                    try {
+                        $voice1Path = Join-Path $WorkRoot "ci_r7_voice1.ogg"
+                        $voice2Path = Join-Path $WorkRoot "ci_r7_voice2.ogg"
+                        New-TestVoiceOgg -Path $voice1Path
+                        New-TestVoiceOgg -Path $voice2Path
+
+                        [FdbWinCapture]::FocusWindow($hwnd1)
+                        $r = New-Object FdbWinCapture+RECT
+                        [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
+                        $inputX = $r.Left + [int](($r.Right - $r.Left) * 0.62)
+                        $inputY = $r.Bottom - 26
+
+                        # Send Voice #1
+                        Set-ClipboardFileDrop -FilePath $voice1Path
+                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
+                        Start-Sleep -Milliseconds 350
+                        [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
+                        Start-Sleep -Milliseconds 1500
+                        [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send Voice #1
+                        Start-Sleep -Milliseconds 3500
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17e_r7_voice1_sent.png" -Required $false | Out-Null
+
+                        # Immediately send consecutive Voice #2 (identical Ogg/Opus payload stress-tests anti-dedup + W2/W3)
+                        Set-ClipboardFileDrop -FilePath $voice2Path
+                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
+                        Start-Sleep -Milliseconds 350
+                        [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
+                        Start-Sleep -Milliseconds 1500
+                        [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send Voice #2
+                        Start-Sleep -Milliseconds 3500
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17f_r7_voice2_consecutive_sent.png" -Required $false | Out-Null
+
+                        # Click Play then Pause on the latest (2nd) outgoing voice bubble
+                        $voiceBubblePlayX = $r.Right - 220
+                        $voiceBubblePlayY = $r.Bottom - 96
+                        [FdbWinCapture]::ClickScreen($voiceBubblePlayX, $voiceBubblePlayY)
+                        Start-Sleep -Milliseconds 500
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17g_r7_voice2_playing.png" -Required $false -FocusFirst $false | Out-Null
+                        [FdbWinCapture]::ClickScreen($voiceBubblePlayX, $voiceBubblePlayY)
+                        Start-Sleep -Milliseconds 450
+                        Capture-Screen -Hwnd $hwnd1 -FileName "17h_r7_voice2_paused.png" -Required $false -FocusFirst $false | Out-Null
+
+                        $v1ToV2Diff = Measure-PngDiffRatio -FileA "17e_r7_voice1_sent.png" -FileB "17f_r7_voice2_consecutive_sent.png"
+                        $v2PlayDiff = Measure-PngDiffRatio -FileA "17f_r7_voice2_consecutive_sent.png" -FileB "17g_r7_voice2_playing.png"
+                        $v2PauseDiff = Measure-PngDiffRatio -FileA "17g_r7_voice2_playing.png" -FileB "17h_r7_voice2_paused.png"
+                        Write-Host ("[R7-CHECK] Consecutive voice diff: v1->v2={0:P3}, play={1:P3}, pause={2:P3}" -f $v1ToV2Diff, $v2PlayDiff, $v2PauseDiff)
+                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                    } catch {
+                        Write-Warning "[WARN] Step 17e-17h consecutive voice verification error: $_"
                         Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
                         if ("$_" -match "UIA-AUDIT FAIL") { throw }
                     }

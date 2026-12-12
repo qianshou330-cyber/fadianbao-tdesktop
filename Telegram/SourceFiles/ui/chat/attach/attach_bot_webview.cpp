@@ -145,6 +145,19 @@ void NavigateToExternalShellTop(not_null<Webview::Window*> window) {
 	return -1;
 }
 
+[[nodiscard]] bool IsHttpUrl(const QString &url) {
+	const auto trimmed = url.trimmed();
+	if (trimmed.isEmpty()) {
+		return false;
+	}
+	const auto parsed = QUrl(trimmed);
+	if (!parsed.isValid()) {
+		return false;
+	}
+	const auto scheme = parsed.scheme().toLower();
+	return (scheme == u"https"_q || scheme == u"http"_q);
+}
+
 [[nodiscard]] QString OriginFromUrl(const QString &url) {
 	const auto parsed = QUrl(url);
 	if (!parsed.isValid()) {
@@ -426,6 +439,7 @@ enum class SharedPanelMenuAction {
 	Settings,
 	OpenBot,
 	Reload,
+	OpenInBrowser,
 	ShareGame,
 	Terms,
 	Privacy,
@@ -452,12 +466,14 @@ struct SharedPanelMenuItem {
 struct SharedPanelMenuBuildArgs {
 	const std::vector<DownloadsEntry> *downloads = nullptr;
 	bool hasSettings = false;
+	bool hasOpenInBrowser = false;
 	MenuButtons buttons = {};
 };
 
 struct SharedPanelMenuDispatchArgs {
 	Fn<void()> settings;
 	Fn<void()> reload;
+	Fn<void()> openInBrowser;
 	Fn<void()> terms;
 	Fn<void()> privacy;
 	Fn<void(MenuButton)> menuButton;
@@ -472,6 +488,8 @@ struct SharedPanelMenuDispatchArgs {
 		return u"open_bot"_q;
 	case SharedPanelMenuAction::Reload:
 		return u"reload"_q;
+	case SharedPanelMenuAction::OpenInBrowser:
+		return u"open_in_browser"_q;
 	case SharedPanelMenuAction::ShareGame:
 		return u"share_game"_q;
 	case SharedPanelMenuAction::Terms:
@@ -536,6 +554,8 @@ struct ParsedSharedPanelMenuAction {
 		return { SharedPanelMenuAction::OpenBot };
 	} else if (id == u"reload"_q) {
 		return { SharedPanelMenuAction::Reload };
+	} else if (id == u"open_in_browser"_q) {
+		return { SharedPanelMenuAction::OpenInBrowser };
 	} else if (id == u"share_game"_q) {
 		return { SharedPanelMenuAction::ShareGame };
 	} else if (id == u"terms"_q) {
@@ -581,6 +601,11 @@ void DispatchSharedPanelMenuAction(
 	case SharedPanelMenuAction::Reload:
 		if (dispatch.reload) {
 			dispatch.reload();
+		}
+		break;
+	case SharedPanelMenuAction::OpenInBrowser:
+		if (dispatch.openInBrowser) {
+			dispatch.openInBrowser();
 		}
 		break;
 	case SharedPanelMenuAction::ShareGame:
@@ -705,6 +730,14 @@ void DispatchSharedPanelMenuAction(
 		.iconKey = u"reload"_q,
 		.icon = &st::menuIconRestore,
 	});
+	if (args.hasOpenInBrowser) {
+		result.push_back({
+			.id = SharedPanelMenuActionId(SharedPanelMenuAction::OpenInBrowser),
+			.text = u"在浏览器中打开"_q,
+			.iconKey = u"open_in_browser"_q,
+			.icon = &st::menuIconLink,
+		});
+	}
 	if (args.buttons & MenuButton::ShareGame) {
 		result.push_back({
 			.id = SharedPanelMenuActionId(SharedPanelMenuAction::ShareGame),
@@ -1244,7 +1277,8 @@ Panel::Panel(Args &&args)
 	: nullptr)
 , _fullscreen(args.fullscreen)
 , _allowClipboardRead(args.allowClipboardRead)
-, _sameOrigin(args.sameOrigin) {
+, _sameOrigin(args.sameOrigin)
+, _allowInsecureSsl(args.allowInsecureSsl) {
 	if (_externalShell) {
 		_widget->setAttribute(Qt::WA_DontShowOnScreen);
 		_externalLayer->boxAdded(
@@ -1666,6 +1700,10 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	_externalUrl = args.url;
 	_sameOrigin = args.sameOrigin;
 	_initialOrigin = OriginFromUrl(args.url);
+	if (_allowInsecureSsl) {
+		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1."
+			).arg(_initialOrigin));
+	}
 	if (_externalShell && !_webview) {
 		resetExternalShellIdentity();
 	}
@@ -1713,6 +1751,11 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 				_webview->window.navigate(url);
 			}
 		},
+		.openInBrowser = [=] {
+			if (IsHttpUrl(_externalUrl)) {
+				File::OpenUrl(_externalUrl.trimmed());
+			}
+		},
 		.terms = [=] {
 			_delegate->botOpenTermsOfService();
 		},
@@ -1734,6 +1777,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			.hasSettings = _webview
 				&& _webview->window.widget()
 				&& _hasSettingsButton,
+			.hasOpenInBrowser = IsHttpUrl(_externalUrl),
 			.buttons = _menuButtons,
 		});
 		FillNativeSharedPanelMenu(
@@ -1986,6 +2030,7 @@ void Panel::sendExternalShellMenu() {
 	const auto items = BuildSharedPanelMenuItems({
 		.downloads = &downloads,
 		.hasSettings = _webview && _webview->window.widget() && _hasSettingsButton,
+		.hasOpenInBrowser = IsHttpUrl(_externalUrl),
 		.buttons = _menuButtons,
 	});
 	sendExternalShellMethod("setMenu", {
@@ -1998,6 +2043,7 @@ void Panel::sendExternalShellAssets() {
 	const auto items = BuildSharedPanelMenuItems({
 		.downloads = &downloads,
 		.hasSettings = _webview && _webview->window.widget() && _hasSettingsButton,
+		.hasOpenInBrowser = IsHttpUrl(_externalUrl),
 		.buttons = _menuButtons,
 	});
 	auto icons = QJsonObject();
@@ -2031,6 +2077,11 @@ void Panel::handleExternalShellMenuAction(const QString &id) {
 				showWebviewProgress();
 				updateThemeParams(params);
 				NavigateToExternalShellTop(&_webview->window);
+			}
+		},
+		.openInBrowser = [=] {
+			if (IsHttpUrl(_externalUrl)) {
+				File::OpenUrl(_externalUrl.trimmed());
 			}
 		},
 		.terms = [=] {
@@ -2099,13 +2150,29 @@ void Panel::showExternalShellError(TextWithEntities text) {
 			panel->requestClose();
 		}
 	};
-	auto box = Ui::MakeInformBox({
-		.text = std::move(text),
-		.confirmed = [=](Fn<void()> close) {
-			close();
-			closeBot();
-		},
-	});
+	const auto fallbackUrl = _externalUrl.trimmed();
+	auto box = IsHttpUrl(fallbackUrl)
+		? Ui::MakeConfirmBox({
+			.text = std::move(text),
+			.confirmed = [=](Fn<void()> close) {
+				File::OpenUrl(fallbackUrl);
+				close();
+				closeBot();
+			},
+			.cancelled = [=](Fn<void()> close) {
+				close();
+				closeBot();
+			},
+			.confirmText = u"在浏览器中打开"_q,
+			.cancelText = tr::lng_box_ok(),
+		})
+		: Ui::MakeInformBox({
+			.text = std::move(text),
+			.confirmed = [=](Fn<void()> close) {
+				close();
+				closeBot();
+			},
+		});
 	box->boxClosing() | rpl::on_next(closeBot, box->lifetime());
 	_externalLayer->showBox(
 		std::move(box),
@@ -3821,9 +3888,37 @@ void Panel::showCriticalError(const TextWithEntities &text) {
 		return false;
 	});
 
+	const auto fallbackUrl = _externalUrl.trimmed();
+	const auto openButton = IsHttpUrl(fallbackUrl)
+		? CreateChild<RoundButton>(
+			raw,
+			rpl::single(u"在浏览器中打开"_q),
+			st::defaultActiveButton)
+		: nullptr;
+	if (openButton) {
+		openButton->setTextTransform(RoundButtonTextTransform::NoTransform);
+		openButton->setClickedCallback([=] {
+			File::OpenUrl(fallbackUrl);
+		});
+		openButton->show();
+	}
+
 	raw->widthValue() | rpl::on_next([=](int width) {
 		error->resizeToWidth(width);
-		raw->resize(width, error->height());
+		auto totalHeight = error->height();
+		if (openButton) {
+			constexpr auto kButtonTopSkip = 20;
+			constexpr auto kButtonBottomSkip = 24;
+			const auto buttonTop = totalHeight + kButtonTopSkip;
+			const auto buttonWidth = std::clamp(
+				width - st::boxPadding.left() - st::boxPadding.right(),
+				160,
+				260);
+			openButton->resizeToWidth(buttonWidth);
+			openButton->moveToLeft((width - openButton->width()) / 2, buttonTop);
+			totalHeight = buttonTop + openButton->height() + kButtonBottomSkip;
+		}
+		raw->resize(width, totalHeight);
 	}, raw->lifetime());
 
 	_widget->showInner(std::move(wrap));

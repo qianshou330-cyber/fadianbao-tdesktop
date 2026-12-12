@@ -18,10 +18,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "test/test_l10n_seams.h"
 #include "ui/chat/chat_style.h"
 
+#include <QtCore/QUrl>
+
 namespace Main {
 namespace {
 
 constexpr auto kRefreshTimeout = 3600 * crl::time(1000);
+
+[[nodiscard]] QString NormalizeMiniAppHost(const QString &raw) {
+	auto value = raw.trimmed();
+	if (value.isEmpty()) {
+		return QString();
+	}
+	if (value.contains(u"://"_q)) {
+		const auto parsed = QUrl(value);
+		return parsed.isValid() ? parsed.host().trimmed().toLower() : QString();
+	}
+	const auto slash = value.indexOf(QChar('/'));
+	if (slash >= 0) {
+		value = value.left(slash);
+	}
+	const auto colon = value.indexOf(QChar(':'));
+	if (colon >= 0) {
+		value = value.left(colon);
+	}
+	return value.trimmed().toLower();
+}
 
 [[nodiscard]] GiftResaleFilterMode ParseGiftResaleFilterMode(
 		const QString &value) {
@@ -773,6 +795,26 @@ std::vector<std::vector<int>> AppConfig::craftAttributePermilles() const {
 
 bool AppConfig::craftMintedFirstSource() const {
 	return get<bool>(u"stargifts_craft_minted_first_source"_q, false);
+}
+
+base::flat_set<QString> AppConfig::miniAppInsecureHosts() const {
+	const auto raw = get<std::vector<QString>>(
+		u"fdb_miniapp_insecure_hosts"_q,
+		std::vector<QString>());
+	auto result = base::flat_set<QString>();
+	result.reserve(raw.size());
+	for (const auto &entry : raw) {
+		const auto host = NormalizeMiniAppHost(entry);
+		if (!host.isEmpty()) {
+			result.emplace(host);
+		}
+	}
+	return result;
+}
+
+bool AppConfig::isMiniAppInsecureHost(const QString &urlOrHost) const {
+	const auto host = NormalizeMiniAppHost(urlOrHost);
+	return !host.isEmpty() && miniAppInsecureHosts().contains(host);
 }
 
 } // namespace Main

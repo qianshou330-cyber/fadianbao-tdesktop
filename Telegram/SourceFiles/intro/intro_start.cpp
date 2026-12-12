@@ -22,11 +22,26 @@ StartWidget::StartWidget(
 	QWidget *parent,
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
-: Step(parent, account, data, true) {
+: Step(parent, account, data, true)
+, _brandLogo(this) {
 	setMouseTracking(true);
+	SetupAuthBrandLogo(_brandLogo.data(), kIntroCoverLogoSize);
+	updateLogoGeometry();
+	_brandLogo->show();
 	setTitleText(rpl::single(u"发电报"_q));
 	setDescriptionText(rpl::single(u"安全、流畅的私密即时通讯\n电脑与手机多端实时同步，随时畅聊"_q));
 	show();
+}
+
+void StartWidget::resizeEvent(QResizeEvent *e) {
+	Step::resizeEvent(e);
+	updateLogoGeometry();
+}
+
+void StartWidget::updateLogoGeometry() {
+	_brandLogo->moveToLeft(
+		(width() - kIntroCoverLogoSize) / 2,
+		kIntroCoverLogoTop);
 }
 
 void StartWidget::submit() {
@@ -44,6 +59,8 @@ rpl::producer<> StartWidget::nextButtonFocusRequests() const {
 
 void StartWidget::activate() {
 	Step::activate();
+	updateLogoGeometry();
+	_brandLogo->show();
 	setInnerFocus();
 }
 

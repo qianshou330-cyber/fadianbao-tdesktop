@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.8)'
+        description: 'Release semver (e.g. 4.0.9)'
         required: false
-        default: '4.0.8'
+        default: '4.0.9'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -92,7 +92,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.8"
+              VER="4.0.9"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -430,11 +430,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.8：
-          - 登录/注册页升级「凌空掠影 · 纸翼巡航」60fps 矢量动态 Lottie 品牌徽标，支持云端热更新与静态图标无缝兜底
-          - 语音通话、视频通话及群通话入口默认全局隐藏，支持后台开关实时热切换（主菜单、会话顶栏、资料页、右键菜单全覆盖）
-          - 双重加固修复 GIF/媒体发送完成后进度条停滞与私聊定时销毁显示 `0月` 的整数除法问题（正确展示 `1月`）
-          - 配合后端原生呈现 `777000` 系统服务通知与侧边栏小程序快捷入口
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.9：
+          - 全新欢迎首页升级方案 A「柔雾冰川微弧顶部 + 悬浮黑曜石 60fps 动态 Logo」，支持亮色/夜间双模式自适应、柔和投影、10px 柔化主按钮圆角与云端 `.tgs` 热换肤
+          - 彻底根治连续发送多条语音消息后气泡播放/暂停卡死问题（放行上传失败缓存播放、监听 `itemIdChanged` 同步迁移 `FullMsgId`、`documentConvert` 双指针状态防护）
+          - 新增小程序 WebView2 缺失/旧版 Windows 一键「在浏览器中打开」中文兜底按钮与右上角外部浏览器入口，并接入后台 `fdb_miniapp_insecure_hosts` 白名单配置
           - 内置本地 282 枚 0ms 动态贴纸 + 独立 Ed25519 签名原生自动更新（Updater.exe）
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"

@@ -69,18 +69,38 @@ using namespace ::Intro::details;
 }
 
 void ApplyObsidianNextButtonStyle(not_null<Ui::RoundButton*> button) {
-	const auto normalBg = QColor(0x18, 0x1A, 0x1F);
-	const auto overBg = QColor(0x26, 0x29, 0x30);
-	const auto rippleBg = QColor(0x34, 0x38, 0x42);
-	button->setBrushOverride(QBrush(normalBg));
-	button->setRippleOverride(rippleBg);
-	button->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
+	struct State {
+		bool hovered = false;
+	};
+	const auto state = button->lifetime().make_state<State>();
+	const auto apply = [=] {
+		const auto isDark = (st::windowBg->c.lightness() < 128);
+		const auto normalBg = isDark
+			? QColor(0x2F, 0x46, 0x63)
+			: QColor(0x18, 0x1A, 0x1F);
+		const auto overBg = isDark
+			? QColor(0x3B, 0x56, 0x78)
+			: QColor(0x26, 0x29, 0x30);
+		const auto rippleBg = isDark
+			? QColor(0x48, 0x68, 0x8E)
+			: QColor(0x34, 0x38, 0x42);
+		button->setBrushOverride(QBrush(state->hovered ? overBg : normalBg));
+		button->setRippleOverride(rippleBg);
+		button->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
+	};
+	apply();
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		apply();
+	}, button->lifetime());
 	button->events(
 	) | rpl::on_next([=](not_null<QEvent*> e) {
 		if (e->type() == QEvent::Enter) {
-			button->setBrushOverride(QBrush(overBg));
+			state->hovered = true;
+			apply();
 		} else if (e->type() == QEvent::Leave) {
-			button->setBrushOverride(QBrush(normalBg));
+			state->hovered = false;
+			apply();
 		}
 	}, button->lifetime());
 }

@@ -779,7 +779,10 @@ void Document::draw(
 			&& (radial
 				|| (!loaded && !_data->loading())
 				|| _data->waitingForAlbum())) {
-			const auto backOpacity = (loaded && !_data->uploading()) ? radialOpacity : 1.;
+			const auto backOpacity = (loaded
+				&& (!_data->uploading() || _data->status == FileUploadFailed))
+				? radialOpacity
+				: 1.;
 			p.setPen(Qt::NoPen);
 			p.setBrush(sti->msgDateImgBg);
 			p.setOpacity(backOpacity * p.opacity());
@@ -1379,7 +1382,9 @@ TextState Document::textState(
 	const auto filenameMoused = QRect(nameleft, nametop, namewidth, st::semiboldFont->height).contains(point);
 	_tooltipFilename.setMoused(filenameMoused);
 	if (const auto thumbed = Get<HistoryDocumentThumbed>()) {
-		if ((_data->loading() || _data->uploading()) && rthumb.contains(point)) {
+		if ((_data->loading()
+				|| (_data->uploading() && _data->status != FileUploadFailed))
+			&& rthumb.contains(point)) {
 			result.link = _cancell;
 			return result;
 		}
@@ -1398,7 +1403,10 @@ TextState Document::textState(
 		if (const auto state = cornerDownloadTextState(point, request, mode); state.link) {
 			return state;
 		}
-		if ((_data->loading() || _data->uploading()) && inner.contains(point) && !downloadInCorner()) {
+		if ((_data->loading()
+				|| (_data->uploading() && _data->status != FileUploadFailed))
+			&& inner.contains(point)
+			&& !downloadInCorner()) {
 			result.link = _cancell;
 			return result;
 		}
@@ -1486,7 +1494,7 @@ TextState Document::textState(
 	const auto till = voice ? (nameleft + namewidth) : width;
 	if (QRect(0, 0, till, painth).contains(point)
 		&& (!_data->loading() || downloadInCorner())
-		&& !_data->uploading()
+		&& (!_data->uploading() || _data->status == FileUploadFailed)
 		&& !_data->isNull()) {
 		if (loaded || _dataMedia->canBePlayed()) {
 			result.link = _openl;
