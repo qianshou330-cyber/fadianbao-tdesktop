@@ -551,6 +551,11 @@ void Account::logOut() {
 		if (_loggingOut) {
 			loggedOut();
 		}
+	}), crl::guard(this, [=] {
+		_logoutTimeoutTimer.cancel();
+		if (_loggingOut) {
+			finishForcedLocalLogout();
+		}
 	}));
 }
 
@@ -566,16 +571,28 @@ void Account::finishForcedLocalLogout() {
 	LOG(("Auth Info: finishing forced local logout (dcstate: %1)."
 		).arg(_mtp->dcstate()));
 	auto oldKeys = _mtp->getKeysForWrite();
+	if (!oldKeys.empty()) {
+		if (_mtpKeysToDestroy.empty()) {
+			_mtpKeysToDestroy = std::move(oldKeys);
+		} else {
+			_mtpKeysToDestroy.insert(
+				_mtpKeysToDestroy.end(),
+				std::make_move_iterator(oldKeys.begin()),
+				std::make_move_iterator(oldKeys.end()));
+		}
+	}
 	loggedOut();
 	resetAuthorizationKeys();
-	if (!oldKeys.empty()) {
-		destroyMtpKeys(std::move(oldKeys));
-		local().writeMtpData();
-	}
 }
 
 bool Account::loggingOut() const {
 	return _loggingOut;
+}
+
+bool Account::hasKeysToDestroy() const {
+	return !_mtpKeysToDestroy.empty()
+		|| (_mtpForKeysDestroy
+			&& !_mtpForKeysDestroy->getKeysForWrite().empty());
 }
 
 void Account::forcedLogOut() {
@@ -630,6 +647,9 @@ void Account::destroyMtpKeys(MTP::AuthKeysList &&keys) {
 				&& _mtpForKeysDestroy->getKeysForWrite().empty()) {
 				_mtpForKeysDestroy = nullptr;
 				local().writeMtpData();
+				if (!sessionExists() && !Core::Quitting()) {
+					_domain->removeRedundantAccounts();
+				}
 			}
 		});
 	}, _mtpForKeysDestroy->lifetime());

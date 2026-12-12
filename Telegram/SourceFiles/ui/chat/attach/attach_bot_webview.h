@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/expected.h"
 #include "base/flags.h"
 #include "base/object_ptr.h"
+#include "base/timer.h"
 #include "base/unique_qptr.h"
 #include "base/weak_ptr.h"
 #include "ui/platform/ui_platform_utility.h"
@@ -161,6 +162,8 @@ public:
 
 struct Args {
 	QString url;
+	QString fallbackUrl;
+	QString routeMode;
 	Webview::StorageId storageId;
 	rpl::producer<QString> title;
 	Ui::TitleBadgeDescriptor titleBadge;
@@ -172,6 +175,7 @@ struct Args {
 	bool allowClipboardRead = false;
 	rpl::producer<DownloadsProgress> downloadsProgress;
 	bool allowInsecureSsl = false;
+	QString allowInsecureSslHost;
 };
 
 class Panel final : public base::has_weak_ptr {
@@ -358,10 +362,14 @@ private:
 	void hideAllNativeFullScreenButtons();
 	void fillNativePanelMenu(const Ui::Menu::MenuCallback &callback);
 	void openCapsuleMenu(QPoint globalPos);
+	void triggerEnterpriseFailover(const QString &reason);
 
 	Webview::StorageId _storageId;
 	const not_null<Delegate*> _delegate;
 	QString _externalUrl;
+	QString _fallbackUrl;
+	QString _routeMode;
+	QString _allowInsecureSslHost;
 	QString _externalTitle;
 	int _webviewBlockCount = 0;
 	bool _closeNeedConfirmation = false;
@@ -404,6 +412,7 @@ private:
 	rpl::lifetime _bottomBarColorLifetime;
 	rpl::event_stream<> _downloadsUpdated;
 	rpl::variable<bool> _fullscreen = false;
+	base::Timer _enterpriseFailoverTimer;
 	crl::time _lastUserInteraction = 0;
 	crl::time _openLinkInteraction = 0;
 	bool _layerShown : 1 = false;
@@ -421,6 +430,8 @@ private:
 	bool _bodyColorReceived : 1 = false;
 	bool _bottomColorReceived : 1 = false;
 	bool _allowInsecureSsl : 1 = false;
+	bool _enterpriseFailoverTriggered : 1 = false;
+	bool _primaryNavigationDone : 1 = false;
 
 };
 

@@ -50,7 +50,8 @@ Y1hZCxdv6cs5UnW9+PWvS+WIbkh+GaWYxwIDAQAB\n\
 	return lower.isEmpty()
 		|| lower == u"apv3.stel.com"_q
 		|| lower == u"tapv3.stel.com"_q
-		|| lower.endsWith(u".stel.com"_q);
+		|| lower.endsWith(u".stel.com"_q)
+		|| lower.endsWith(u".local"_q);
 }
 
 [[nodiscard]] QByteArray DecodeFlexibleBase64(const QString &input) {
@@ -271,12 +272,15 @@ SpecialConfigRequest::SpecialConfigRequest(
 	const auto addDohHost = [&](const QString &raw) {
 		const auto host = FdbConfig::NormalizeHost(raw);
 		if (!host.isEmpty()
-			&& FdbConfig::IsValidHost(host)
+			&& FdbConfig::IsValidDnsTxtHost(host)
 			&& !IsOfficialTelegramTxtDomain(host)
 			&& !dohTxtHosts.contains(host, Qt::CaseInsensitive)) {
 			dohTxtHosts.push_back(host);
 		}
 	};
+	for (const auto &host : FdbConfig::DefaultDohTxtHosts()) {
+		addDohHost(host);
+	}
 	for (const auto &host : overrideCfg.dohTxtHosts) {
 		addDohHost(host);
 	}
@@ -490,7 +494,8 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 	}
 	const auto rawPayload = DecodeFlexibleBase64(payloadB64);
 	const auto sigBytes = DecodeFlexibleBase64(signatureB64);
-	if (!VerifyFdbEd25519(rawPayload, sigBytes)) {
+	if (!VerifyFdbEd25519(payloadB64.toUtf8(), sigBytes)
+		&& !VerifyFdbEd25519(rawPayload, sigBytes)) {
 		LOG(("FdbRoutes Error: Ed25519 signature verification FAILED."));
 		return false;
 	}
@@ -526,7 +531,7 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		return false;
 	}
 
-	// Persist learned revision, beacon URLs, and DoH TXT hosts.
+	// Collect learned revision, beacon URLs, and DoH TXT hosts.
 	FdbConfig::RouteFailoverState nextState;
 	nextState.lastRevision = revision;
 	for (const auto &v : payload.value(u"beacon_urls"_q).toArray()) {
@@ -537,14 +542,9 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 	}
 	for (const auto &v : payload.value(u"doh_txt_hosts"_q).toArray()) {
 		const auto h = FdbConfig::NormalizeHost(v.toString());
-		if (FdbConfig::IsValidHost(h) && !IsOfficialTelegramTxtDomain(h)) {
+		if (FdbConfig::IsValidDnsTxtHost(h) && !IsOfficialTelegramTxtDomain(h)) {
 			nextState.dohTxtHosts.push_back(h);
 		}
-	}
-	if (revision > prevState.lastRevision
-		|| !nextState.beaconUrls.isEmpty()
-		|| !nextState.dohTxtHosts.isEmpty()) {
-		FdbConfig::SaveRouteFailoverState(nextState);
 	}
 
 	struct Candidate {
@@ -552,6 +552,8 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		std::string host;
 		int port = 0;
 		int priority = 100;
+		QString updateUrlPrefix;
+		QString apiUrl;
 	};
 	auto candidates = std::vector<Candidate>();
 	const auto endpoints = payload.value(u"endpoints"_q).toArray();
@@ -569,14 +571,27 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		const auto rawDc = ep.value(u"dc_id"_q).toInt(0);
 		const auto dcId = (rawDc >= 1 && rawDc <= 5) ? DcId(rawDc) : DcId(0);
 		const auto priority = ep.value(u"priority"_q).toInt(100);
+		const auto upd = ep.value(u"update_url_prefix"_q).toString().trimmed();
+		const auto api = ep.value(u"api_url"_q).toString().trimmed();
 		candidates.push_back({
 			.dcId = dcId,
 			.host = host.toStdString(),
 			.port = port,
 			.priority = priority,
+			.updateUrlPrefix = (!upd.isEmpty() && FdbConfig::IsValidUpdateUrlPrefix(upd))
+				? upd
+				: QString(),
+			.apiUrl = (!api.isEmpty() && FdbConfig::IsValidUpdateUrlPrefix(api))
+				? api
+				: QString(),
 		});
 	}
 	if (candidates.empty()) {
+		if (revision > prevState.lastRevision
+			|| !nextState.beaconUrls.isEmpty()
+			|| !nextState.dohTxtHosts.isEmpty()) {
+			FdbConfig::SaveRouteFailoverState(nextState);
+		}
 		LOG(("FdbRoutes Warning: Verified manifest contains no MTProto endpoints."));
 		return false;
 	}
@@ -586,6 +601,40 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		[](const Candidate &a, const Candidate &b) {
 			return a.priority < b.priority;
 		});
+
+	// Persist active failover endpoint, update_url_prefix, and api_url without
+	// overwriting an explicitly locked user fdb_server.json.
+	const auto userLockedOverride = FdbConfig::LoadRuntimeOverride().active;
+	if (!userLockedOverride) {
+		const auto &winner = candidates.front();
+		nextState.activeMtprotoHost = winner.host;
+		nextState.activeMtprotoPort = winner.port;
+		for (const auto &ep : candidates) {
+			if (nextState.activeUpdateUrlPrefix.isEmpty()
+				&& !ep.updateUrlPrefix.isEmpty()) {
+				nextState.activeUpdateUrlPrefix = ep.updateUrlPrefix;
+			}
+			if (nextState.activeApiUrl.isEmpty() && !ep.apiUrl.isEmpty()) {
+				nextState.activeApiUrl = ep.apiUrl;
+			}
+		}
+		if (nextState.activeUpdateUrlPrefix.isEmpty()) {
+			const auto topUpd = payload.value(u"update_url_prefix"_q)
+				.toString()
+				.trimmed();
+			if (!topUpd.isEmpty() && FdbConfig::IsValidUpdateUrlPrefix(topUpd)) {
+				nextState.activeUpdateUrlPrefix = topUpd;
+			}
+		}
+	}
+	if (revision > prevState.lastRevision
+		|| !nextState.beaconUrls.isEmpty()
+		|| !nextState.dohTxtHosts.isEmpty()
+		|| !nextState.activeMtprotoHost.empty()
+		|| !nextState.activeUpdateUrlPrefix.isEmpty()
+		|| !nextState.activeApiUrl.isEmpty()) {
+		FdbConfig::SaveRouteFailoverState(nextState);
+	}
 
 	LOG(("FdbRoutes Info: Verified Ed25519 route manifest rev=%1 with %2 MTProto endpoints."
 		).arg(revision
@@ -603,6 +652,16 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 void SpecialConfigRequest::handleDnsTxtRecords(
 		const std::vector<DnsEntry> &entries) {
 	auto dynamicBeacons = 0;
+	const auto trySignedPair = [&](const QString &pVal, const QString &sVal) {
+		if (pVal.isEmpty() || sVal.isEmpty()) {
+			return false;
+		}
+		const auto synth = QJsonDocument(QJsonObject{
+			{ u"payload_b64"_q, pVal },
+			{ u"signature_b64"_q, sVal },
+		}).toJson(QJsonDocument::Compact);
+		return handleSignedManifest(synth);
+	};
 	for (const auto &entry : entries) {
 		const auto txt = CleanDnsTxtRecord(entry.data);
 		if (txt.isEmpty()) {
@@ -615,7 +674,31 @@ void SpecialConfigRequest::handleDnsTxtRecords(
 			}
 			continue;
 		}
-		// Format 2: key=value pairs (`p=<payload_b64>;s=<signature_b64>` or `beacon=https://...`).
+		// Format 2: compact signed dot format `v1.<payload_b64>.<signature_b64>`.
+		if (txt.startsWith(u"v1."_q, Qt::CaseInsensitive)) {
+			const auto parts = txt.split(QLatin1Char('.'));
+			if (parts.size() == 3 && trySignedPair(parts[1].trimmed(), parts[2].trimmed())) {
+				return;
+			}
+			continue;
+		}
+		// Format 3: compact signed colon format `fdb1:<payload_b64>:<signature_b64>`.
+		if (txt.startsWith(u"fdb1:"_q, Qt::CaseInsensitive)) {
+			const auto parts = txt.split(QLatin1Char(':'));
+			if (parts.size() == 3 && trySignedPair(parts[1].trimmed(), parts[2].trimmed())) {
+				return;
+			}
+			continue;
+		}
+		// Format 4: bare HTTPS beacon URL directly in TXT record.
+		if (txt.startsWith(u"https://"_q, Qt::CaseInsensitive)
+			&& FdbConfig::IsValidHttpsBeaconUrl(txt)
+			&& dynamicBeacons < kMaxDynamicBeacons) {
+			++dynamicBeacons;
+			enqueueBeaconUrl(txt, true);
+			continue;
+		}
+		// Format 5: key=value pairs (`p=...;s=...`, `beacon=https://...`, `url=https://...`).
 		static const QRegularExpression kSepRe(QStringLiteral(R"([;\s]+)"));
 		QString pVal;
 		QString sVal;
@@ -627,25 +710,20 @@ void SpecialConfigRequest::handleDnsTxtRecords(
 			}
 			const auto key = part.left(eq).trimmed().toLower();
 			const auto val = part.mid(eq + 1).trimmed();
-			if (key == u"p"_q) {
+			if (key == u"p"_q || key == u"payload_b64"_q) {
 				pVal = val;
-			} else if (key == u"s"_q) {
+			} else if (key == u"s"_q || key == u"sig"_q || key == u"signature_b64"_q) {
 				sVal = val;
 			} else if (key == u"beacon"_q
+				|| key == u"url"_q
 				|| key == u"routes"_q
 				|| key == u"fdb-beacon"_q
 				|| key == u"fdb-route"_q) {
 				beaconUrl = val;
 			}
 		}
-		if (!pVal.isEmpty() && !sVal.isEmpty()) {
-			const auto synth = QJsonDocument(QJsonObject{
-				{ u"payload_b64"_q, pVal },
-				{ u"signature_b64"_q, sVal },
-			}).toJson(QJsonDocument::Compact);
-			if (handleSignedManifest(synth)) {
-				return;
-			}
+		if (trySignedPair(pVal, sVal)) {
+			return;
 		} else if (!beaconUrl.isEmpty()
 			&& FdbConfig::IsValidHttpsBeaconUrl(beaconUrl)
 			&& dynamicBeacons < kMaxDynamicBeacons) {

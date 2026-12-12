@@ -6,5 +6,5 @@ and 250+ downstream translation units in ccache.
 */
 #include "core/version.h"
 
-const int AppVersion = 4000011;
-const char * const AppVersionStr = "4.0.11";
+const int AppVersion = 4000012;
+const char * const AppVersionStr = "4.0.12";

@@ -1763,15 +1763,41 @@ void Call::finish(
 }
 
 void Call::handleRequestError(const QString &error) {
-	const auto inform = (error == u"USER_PRIVACY_RESTRICTED"_q)
+	LOG(("Call Error: request error '%1'.").arg(error));
+	const auto inform = (error == u"VOICE_CALL_ADMIN_ONLY"_q
+			|| error == u"VOICE_CALL_POLICY_DENIED"_q)
+		? u"当前仅允许管理员主动发起语音通话"_q
+		: (error == u"VOICE_CALL_DISABLED"_q)
+		? u"管理员已关闭语音通话功能"_q
+		: (error == u"VIDEO_CALL_DISABLED"_q)
+		? u"管理员已关闭视频通话功能"_q
+		: (error == u"USER_PRIVACY_RESTRICTED"_q)
 		? tr::lng_call_error_not_available(tr::now, lt_user, _user->name())
+		: (error == u"PARTICIPANT_BUSY"_q)
+		? u"对方正在通话中，请稍后再试"_q
+		: (error == u"USER_IS_BLOCKED"_q)
+		? u"对方已将您拉黑，无法发起通话"_q
 		: (error == u"PARTICIPANT_VERSION_OUTDATED"_q)
 		? tr::lng_call_error_outdated(tr::now, lt_user, _user->name())
-		: (error == u"CALL_PROTOCOL_LAYER_INVALID"_q)
+		: (error == u"CALL_PROTOCOL_MISMATCH"_q
+			|| error == u"CALL_PROTOCOL_LAYER_INVALID"_q)
 		? Lang::Hard::CallErrorIncompatible().replace(
 			"{user}",
 			_user->name())
-		: error;
+		: (error == u"CALL_ALREADY_DECLINED"_q)
+		? u"通话已结束或已被对方拒接"_q
+		: (error == u"CALL_ALREADY_ACCEPTED"_q)
+		? u"该通话已在其他设备接听"_q
+		: (error == u"CALL_PEER_INVALID"_q || error == u"USER_ID_INVALID"_q)
+		? u"无法向该用户发起通话"_q
+		: (error == u"GROUPCALL_FORBIDDEN"_q
+			|| error == u"GROUP_CALL_DISABLED"_q)
+		? u"管理员已关闭群语音通话功能"_q
+		: (error == u"CALL_OCCUPY_FAILED"_q)
+		? u"语音通话线路繁忙，请稍后再试"_q
+		: error.startsWith(u"FLOOD_WAIT_"_q)
+		? u"操作过于频繁，请稍后再试"_q
+		: u"语音通话发起失败，请稍后重试"_q;
 	if (!inform.isEmpty()) {
 		if (const auto window = Core::App().windowFor(
 				::Window::SeparateId(_user))) {

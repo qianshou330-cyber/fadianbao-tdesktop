@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/config_loader.h"
 
 #include "base/random.h"
+#include "core/fdb_server_override.h"
 #include "mtproto/special_config_request.h"
 #include "mtproto/facade.h"
 #include "mtproto/mtproto_dc_options.h"
@@ -260,6 +261,7 @@ void ConfigLoader::sendSpecialRequest() {
 		},
 		base::duplicate(_failHandler),
 		_specialEnumCurrent);
+	_specialActiveEndpoint = *endpoint;
 	_triedSpecialEndpoints.push_back(*endpoint);
 	_specialEndpoints.erase(endpoint);
 
@@ -273,6 +275,29 @@ void ConfigLoader::specialConfigLoaded(const MTPConfig &result) {
 	if (data.vdc_options().v.empty()) {
 		LOG(("MTP Error: config with empty dc_options received!"));
 		return;
+	}
+
+	if (!FdbConfig::LoadRuntimeOverride().active) {
+		FdbConfig::RouteFailoverState nextState;
+		auto shouldSave = false;
+		if (_specialActiveEndpoint
+			&& !_specialActiveEndpoint->ip.empty()
+			&& _specialActiveEndpoint->port > 0
+			&& _specialActiveEndpoint->port <= 65535) {
+			nextState.activeMtprotoHost = _specialActiveEndpoint->ip;
+			nextState.activeMtprotoPort = _specialActiveEndpoint->port;
+			shouldSave = true;
+		}
+		if (const auto prefix = data.vautoupdate_url_prefix()) {
+			const auto upd = qs(*prefix).trimmed();
+			if (!upd.isEmpty() && FdbConfig::IsValidUpdateUrlPrefix(upd)) {
+				nextState.activeUpdateUrlPrefix = upd;
+				shouldSave = true;
+			}
+		}
+		if (shouldSave) {
+			FdbConfig::SaveRouteFailoverState(nextState);
+		}
 	}
 
 	// We use special config only for dc options.

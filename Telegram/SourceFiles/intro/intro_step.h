@@ -163,6 +163,7 @@ protected:
 		if (_cancelNearestDcCallback) _cancelNearestDcCallback();
 	}
 
+	[[nodiscard]] int descriptionBottom() const;
 	virtual int errorTop() const;
 
 private:

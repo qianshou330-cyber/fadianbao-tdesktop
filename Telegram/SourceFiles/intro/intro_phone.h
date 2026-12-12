@@ -45,6 +45,7 @@ public:
 
 protected:
 	void resizeEvent(QResizeEvent *e) override;
+	int errorTop() const override;
 
 private:
 	void setupModeLinks();

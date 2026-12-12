@@ -364,6 +364,16 @@ void Step::updateLabelsPosition() {
 	}
 }
 
+int Step::descriptionBottom() const {
+	if (!_description) {
+		return contentTop() + st::introDescriptionTop;
+	}
+	Ui::SendPendingMoveResizeEvents(_description->entity());
+	Ui::SendPendingMoveResizeEvents(_description.data());
+	return _description->y()
+		+ std::max(_description->height(), _description->entity()->height());
+}
+
 int Step::errorTop() const {
 	return contentTop() + st::introErrorTop;
 }
@@ -540,15 +550,18 @@ void Step::paintCover(QPainter &p, int top) {
 	p.save();
 	p.setClipPath(coverPath, Qt::IntersectClip);
 
-	auto bgGrad = QLinearGradient(0., yTop, 0., yBottom);
+	const auto topColor = st::titleBgActive->c;
+	auto bgGrad = QLinearGradient(0., yStart, 0., yBottom);
 	if (isDark) {
-		bgGrad.setColorAt(0., QColor(0x1F, 0x2A, 0x38));
-		bgGrad.setColorAt(0.55, QColor(0x1B, 0x26, 0x33));
-		bgGrad.setColorAt(1., QColor(0x18, 0x22, 0x2E));
+		bgGrad.setColorAt(0., topColor);
+		bgGrad.setColorAt(0.28, QColor(0x1E, 0x29, 0x37));
+		bgGrad.setColorAt(0.68, QColor(0x1A, 0x25, 0x32));
+		bgGrad.setColorAt(1., QColor(0x17, 0x21, 0x2D));
 	} else {
-		bgGrad.setColorAt(0., QColor(0xE6, 0xED, 0xF7));
-		bgGrad.setColorAt(0.55, QColor(0xEE, 0xF3, 0xFA));
-		bgGrad.setColorAt(1., QColor(0xF5, 0xF8, 0xFC));
+		bgGrad.setColorAt(0., topColor);
+		bgGrad.setColorAt(0.26, QColor(0xEE, 0xF3, 0xFA));
+		bgGrad.setColorAt(0.68, QColor(0xF3, 0xF7, 0xFC));
+		bgGrad.setColorAt(1., QColor(0xF7, 0xFA, 0xFE));
 	}
 	p.setPen(Qt::NoPen);
 	p.setBrush(bgGrad);
@@ -640,8 +653,8 @@ void Step::paintCover(QPainter &p, int top) {
 	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(
 		isDark
-			? QColor(255, 255, 255, 22)
-			: QColor(210, 220, 235, 200),
+			? QColor(255, 255, 255, 18)
+			: QColor(210, 220, 235, 160),
 		1.));
 	p.drawPath(arcPath);
 	p.restore();

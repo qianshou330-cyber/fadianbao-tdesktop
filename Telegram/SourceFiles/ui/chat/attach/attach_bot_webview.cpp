@@ -78,6 +78,7 @@ constexpr auto kLightnessDelta = 32;
 constexpr auto kExternalShellButtonIconSize = 20;
 constexpr auto kMaxNativeMessageBytes = 64 * 1024 * 1024;
 constexpr auto kExternalMessageType = "tdesktop_external_bot_webapp";
+constexpr auto kEnterpriseFailoverTimeout = crl::time(3500);
 
 enum class NativeMessageSource {
 	LegacyWebApp,
@@ -1508,6 +1509,9 @@ Panel::Progress::Progress(QWidget *parent, Fn<QRect()> rect)
 Panel::Panel(Args &&args)
 : _storageId(args.storageId)
 , _delegate(args.delegate)
+, _fallbackUrl(args.fallbackUrl.trimmed())
+, _routeMode(args.routeMode.trimmed().toLower())
+, _allowInsecureSslHost(args.allowInsecureSslHost.trimmed())
 , _externalShell(UseExternalBotWebApps())
 , _menuButtons(args.menuButtons)
 , _externalPanelParent(_externalShell ? std::make_unique<RpWidget>() : nullptr)
@@ -1519,6 +1523,11 @@ Panel::Panel(Args &&args)
 	? std::make_unique<StandaloneLayerStack>()
 	: nullptr)
 , _fullscreen(args.fullscreen)
+, _enterpriseFailoverTimer([=] {
+	if (!_primaryNavigationDone && !_enterpriseFailoverTriggered) {
+		triggerEnterpriseFailover(u"timeout_3500ms"_q);
+	}
+})
 , _allowClipboardRead(args.allowClipboardRead)
 , _sameOrigin(args.sameOrigin)
 , _allowInsecureSsl(args.allowInsecureSsl) {
@@ -2056,11 +2065,24 @@ void Panel::fillNativePanelMenu(const Ui::Menu::MenuCallback &callback) {
 bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	_bottomText = std::move(args.bottom);
 	_externalUrl = args.url;
+	if (!args.fallbackUrl.trimmed().isEmpty()) {
+		_fallbackUrl = args.fallbackUrl.trimmed();
+	}
+	if (!args.routeMode.trimmed().isEmpty()) {
+		_routeMode = args.routeMode.trimmed().toLower();
+	}
+	if (!args.allowInsecureSslHost.trimmed().isEmpty()) {
+		_allowInsecureSslHost = args.allowInsecureSslHost.trimmed();
+	}
 	_sameOrigin = args.sameOrigin;
 	_initialOrigin = OriginFromUrl(args.url);
+	_enterpriseFailoverTriggered = false;
+	_primaryNavigationDone = false;
+	_enterpriseFailoverTimer.cancel();
 	if (_allowInsecureSsl) {
-		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1."
-			).arg(_initialOrigin));
+		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1 (%2)."
+			).arg(_initialOrigin
+			).arg(_allowInsecureSslHost));
 	}
 	if (_externalShell && !_webview) {
 		resetExternalShellIdentity();
@@ -2079,6 +2101,11 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 		_externalShellBootstrapped = false;
 		NavigateToExternalShellTop(&_webview->window);
 	} else {
+		if (_routeMode == u"enterprise_first"_q
+			&& IsHttpUrl(_fallbackUrl)
+			&& _fallbackUrl.compare(url, Qt::CaseInsensitive) != 0) {
+			_enterpriseFailoverTimer.callOnce(kEnterpriseFailoverTimeout);
+		}
 		_webview->window.navigate(url);
 		_backVisible = allowBack;
 		_widget->setBackAllowed(allowBack);
@@ -2109,6 +2136,25 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	updateCapsuleVisibility();
 
 	return true;
+}
+
+void Panel::triggerEnterpriseFailover(const QString &reason) {
+	_enterpriseFailoverTimer.cancel();
+	if (_enterpriseFailoverTriggered
+		|| _routeMode != u"enterprise_first"_q
+		|| !IsHttpUrl(_fallbackUrl)
+		|| !_webview) {
+		return;
+	}
+	_enterpriseFailoverTriggered = true;
+	_externalUrl = _fallbackUrl;
+	_initialOrigin = OriginFromUrl(_fallbackUrl);
+	LOG(("BotWebView: enterprise_first failover (%1) -> %2."
+		).arg(reason
+		).arg(_fallbackUrl));
+	showWebviewProgress();
+	_webview->window.navigate(_fallbackUrl);
+	showToast({ u"主线路连接较慢，已自动切换备用线路"_q });
 }
 
 void Panel::setExternalShellTitleColor(std::optional<QColor> color) {
@@ -2607,12 +2653,19 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		container->show();
 	}
 	_externalWindowCloseRequested = false;
+	const auto insecureHost = !_allowInsecureSsl
+		? QString()
+		: !_allowInsecureSslHost.isEmpty()
+		? _allowInsecureSslHost
+		: QUrl(_externalUrl).host().trimmed().toLower();
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
 			.opaqueBg = params.bodyBg,
 			.storageId = _storageId,
 			.allowThirdPartyCookies = _externalShell,
+			.allowInsecureSsl = _allowInsecureSsl,
+			.allowInsecureSslHost = insecureHost,
 			.mode = _externalShell
 				? Webview::WindowMode::External
 				: Webview::WindowMode::Embedded,
@@ -2633,6 +2686,7 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 
 	const auto bottom = _webviewBottom.get();
 	QObject::connect(container, &QObject::destroyed, [=] {
+		_enterpriseFailoverTimer.cancel();
 		if (_webview && &_webview->window == raw) {
 			if (_externalShell) {
 				_externalShellBootstrapped = false;
@@ -2935,6 +2989,19 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 	});
 	raw->setNavigationDoneHandler([=](bool success) {
 		hideWebviewProgress();
+		if (!_externalShell) {
+			if (!success
+				&& !_enterpriseFailoverTriggered
+				&& _routeMode == u"enterprise_first"_q
+				&& IsHttpUrl(_fallbackUrl)) {
+				triggerEnterpriseFailover(u"navigation_error"_q);
+				return;
+			}
+			if (success) {
+				_primaryNavigationDone = true;
+				_enterpriseFailoverTimer.cancel();
+			}
+		}
 		if (_externalShell && !_externalShellBootstrapped) {
 			if (!success) {
 				invalidateExternalShellSession();

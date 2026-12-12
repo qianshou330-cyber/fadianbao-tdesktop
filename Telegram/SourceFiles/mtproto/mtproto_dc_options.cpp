@@ -161,18 +161,38 @@ void DcOptions::constructFromBuiltIn() {
 	readBuiltInPublicKeys();
 
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
+	const auto failover = overrideCfg.active
+		? FdbConfig::RouteFailoverState()
+		: FdbConfig::LoadRouteFailoverState();
+	const auto hasFailover = !overrideCfg.active
+		&& !failover.activeMtprotoHost.empty()
+		&& (failover.activeMtprotoPort > 0);
 	const auto list = isTestMode()
 		? gsl::make_span(kBuiltInDcsTest)
 		: gsl::make_span(kBuiltInDcs).subspan(0);
 	for (const auto &entry : list) {
+		if (hasFailover) {
+			const auto failoverFlags = FdbEndpointFlags(
+				failover.activeMtprotoHost);
+			applyOneGuarded(
+				entry.id,
+				failoverFlags,
+				failover.activeMtprotoHost,
+				failover.activeMtprotoPort,
+				{});
+		}
 		const auto host = overrideCfg.mtprotoHost.empty()
 			? std::string(entry.ip)
 			: overrideCfg.mtprotoHost;
 		const auto port = (overrideCfg.mtprotoPort > 0)
 			? overrideCfg.mtprotoPort
 			: entry.port;
-		const auto flags = FdbEndpointFlags(host);
-		applyOneGuarded(entry.id, flags, host, port, {});
+		if (!hasFailover
+			|| host != failover.activeMtprotoHost
+			|| port != failover.activeMtprotoPort) {
+			const auto flags = FdbEndpointFlags(host);
+			applyOneGuarded(entry.id, flags, host, port, {});
+		}
 		DEBUG_LOG(("MTP Info: adding built in DC %1 connect option: %2:%3"
 			).arg(entry.id
 			).arg(QString::fromStdString(host)
@@ -613,6 +633,22 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 					seedFlags,
 					effectiveHost,
 					effectivePort,
+					{});
+			}
+		}
+	}
+	if (!overrideCfg.active) {
+		const auto failover = FdbConfig::LoadRouteFailoverState();
+		if (!failover.activeMtprotoHost.empty()
+			&& failover.activeMtprotoPort > 0) {
+			const auto failoverFlags = FdbEndpointFlags(
+				failover.activeMtprotoHost);
+			for (int dcId = 1; dcId <= 5; ++dcId) {
+				applyOneGuarded(
+					dcId,
+					failoverFlags,
+					failover.activeMtprotoHost,
+					failover.activeMtprotoPort,
 					{});
 			}
 		}

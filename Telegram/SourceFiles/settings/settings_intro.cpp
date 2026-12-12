@@ -65,7 +65,7 @@ object_ptr<Ui::RpWidget> CreateIntroSettings(
 	Ui::AddDivider(result);
 	Ui::AddSkip(result);
 	SetupLanguageButton(window, result);
-	SetupConnectionType(window, &window->account(), result);
+	// FaDianBao: hide proxy/connection-type entry on pre-login intro settings.
 	Ui::AddSkip(result);
 	if (HasUpdate()) {
 		Ui::AddDivider(result);

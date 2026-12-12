@@ -224,19 +224,26 @@ void mtpFileLoader::startLoading() {
 			&& !storageLoc->isDocumentThumbnail()) {
 			if (auto bundled = TryLoadBundledSticker(objId());
 				!bundled.isEmpty()) {
-				_fullSize = _loadSize = bundled.size();
-				_lastComplete = true;
-				if (_fileIsOpen) {
-					_file.seek(0);
-					_file.resize(0);
-					_skippedBytes = 0;
-					if (writeResultPart(0, bytes::make_span(bundled))) {
-						finalizeResult();
+				if (_fullSize <= 0 || int64(bundled.size()) == _fullSize) {
+					_fullSize = _loadSize = bundled.size();
+					_lastComplete = true;
+					if (_fileIsOpen) {
+						_file.seek(0);
+						_file.resize(0);
+						_skippedBytes = 0;
+						if (writeResultPart(0, bytes::make_span(bundled))) {
+							finalizeResult();
+						}
+					} else {
+						finishWithBytes(bundled);
 					}
-				} else {
-					finishWithBytes(bundled);
+					return;
 				}
-				return;
+				DEBUG_LOG(("FdbStickers: bundled sticker %1 size mismatch "
+					"(local=%2, expected=%3), falling back to MTProto."
+					).arg(objId()
+					).arg(bundled.size()
+					).arg(_fullSize));
 			}
 		}
 	}

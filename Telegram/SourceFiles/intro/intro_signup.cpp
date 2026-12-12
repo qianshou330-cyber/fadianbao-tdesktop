@@ -154,6 +154,11 @@ SignupWidget::SignupWidget(
 		goBack();
 	});
 
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		updateSmsButtonState();
+	}, _sendSmsBtn->lifetime());
+
 	updateSmsButtonState();
 }
 
@@ -464,8 +469,13 @@ void SignupWidget::updateSmsButtonState() {
 		_sendSmsBtn->setRippleOverride(std::nullopt);
 		_sendSmsBtn->setTextFgOverride(st::windowSubTextFg->c);
 	} else {
-		_sendSmsBtn->setBrushOverride(QBrush(QColor(0x18, 0x1A, 0x1F)));
-		_sendSmsBtn->setRippleOverride(QColor(0x26, 0x29, 0x30));
+		const auto isDark = (st::windowBg->c.lightness() < 128);
+		_sendSmsBtn->setBrushOverride(QBrush(isDark
+			? QColor(0x2F, 0x46, 0x63)
+			: QColor(0x18, 0x1A, 0x1F)));
+		_sendSmsBtn->setRippleOverride(isDark
+			? QColor(0x48, 0x68, 0x8E)
+			: QColor(0x26, 0x29, 0x30));
 		_sendSmsBtn->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
 	}
 }

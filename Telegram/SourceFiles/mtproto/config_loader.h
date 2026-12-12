@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/bytes.h"
 #include "mtproto/mtproto_response.h"
 
+#include <optional>
+
 namespace MTP {
 
 class Instance;
@@ -65,6 +67,7 @@ private:
 	std::unique_ptr<SpecialConfigRequest> _specialLoader;
 	std::vector<SpecialEndpoint> _specialEndpoints;
 	std::vector<SpecialEndpoint> _triedSpecialEndpoints;
+	std::optional<SpecialEndpoint> _specialActiveEndpoint;
 	base::Timer _specialEnumTimer;
 	DcId _specialEnumCurrent = 0;
 	mtpRequestId _specialEnumRequest = 0;

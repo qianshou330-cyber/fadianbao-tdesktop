@@ -1919,7 +1919,7 @@ bool PeerData::canRevokeFullHistory() const {
 			&& (!user->isBot() || user->isSupport())
 			&& !user->isInaccessible()
 			&& session().serverConfig().revokePrivateInbox
-			&& (session().serverConfig().revokePrivateTimeLimit == 0x7FFFFFFF);
+			&& (session().serverConfig().revokePrivateTimeLimit > 0);
 	} else if (const auto chat = asChat()) {
 		return chat->amCreator();
 	} else if (const auto megagroup = asMegagroup()) {

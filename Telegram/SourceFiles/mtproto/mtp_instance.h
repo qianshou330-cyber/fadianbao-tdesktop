@@ -103,7 +103,7 @@ public:
 	void killSessionsByShift(int shift);
 	[[nodiscard]] bool killSessionIfIdle(ShiftedDcId shiftedDcId);
 	void reInitConnection(DcId dcId);
-	void logout(Fn<void()> done);
+	void logout(Fn<void()> done, Fn<void()> fail = nullptr);
 
 	void setUpdatesHandler(Fn<void(const Response&)> handler);
 	void setGlobalFailHandler(

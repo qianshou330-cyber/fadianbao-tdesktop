@@ -230,6 +230,8 @@ void RenameBox(not_null<Ui::GenericBox*> box) {
 		return DeviceType::Android;
 	} else if (platform.contains("ios") || system.contains("ios")) {
 		return DeviceType::iPhone;
+	} else if (platform.contains("web") || system.contains("web")) {
+		return DeviceType::Web;
 	}
 	return DeviceType::Other;
 }

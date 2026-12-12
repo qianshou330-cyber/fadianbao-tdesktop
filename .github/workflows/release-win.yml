@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.11)'
+        description: 'Release semver (e.g. 4.0.12)'
         required: false
-        default: '4.0.11'
+        default: '4.0.12'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -81,6 +81,15 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
+      - name: Apply FaDianBao lib_webview patches (allowInsecureSsl)
+        shell: bash
+        run: |
+          PATCH="$TBUILD/fdb/Telegram/build/patches/lib_webview_insecure_ssl.patch"
+          test -s "$PATCH"
+          git -C "$TBUILD/fdb/Telegram/lib_webview" apply --ignore-whitespace --check "$PATCH"
+          git -C "$TBUILD/fdb/Telegram/lib_webview" apply --ignore-whitespace "$PATCH"
+          git -C "$TBUILD/fdb/Telegram/lib_webview" status --short
+
       - name: Resolve release version, SDK & cache keys
         shell: bash
         run: |
@@ -92,7 +101,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.11"
+              VER="4.0.12"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -443,11 +452,14 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.11：
-          - 根治断网/重连态点击「退出登录」永久无响应与 `_loggingOut` 死锁：离线瞬时完成本地退出、在线增加 3 秒硬超时强制本地退出并交由内建 `KeysDestroyer` 联网后销毁旧密钥，401 鉴权失效改走 `forcedLogOut()`
-          - 清理退出登录选项弹窗中残留的原版 Telegram 联系客服入口
-          - 防撤回「隐藏普通成员撤回按钮」四端 UI 对齐：私聊保留「仅对我删除」并彻底隐藏「同时为对方删除」勾选，群聊/超级群隐藏普通成员撤回入口，管理员完整保留删除/撤回权限
-          - 完整保留 777000 应用内验证码 + 短信兜底、全屏小程序 + 悬浮球保活、抗 DDoS Ed25519 无感切线与原生自动更新
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.12：
+          - 抗 DDoS Ed25519 路由无感切线加固：优先按规范验签 `payloadB64.toUtf8()` 并兼容原始字节回退，内置默认 DoH TXT 域名 `_fdb-routes.aiwl2027.com` 及全格式 TXT 解析，持久化生效线路与 `update_url_prefix`/`api_url`（不覆盖用户手工锁定的 `fdb_server.json`）
+          - 同步全部 282 张 Rev-11 官方动态 `.tgs` 贴纸，并在本地贴纸加载器增加文件大小校验，未来热更新自动回源拉取
+          - 活跃设备列表彻底修复「Telegram Desktop」品牌覆盖，优先展示服务端下发的 `发电报` 客户端名称与准确平台图标
+          - WebView2 新增按域名白名单受控放行的 `allowInsecureSsl`（`ICoreWebView2_14` 运行时安全探测），并支持小程序 `enterprise_first` 3.5 秒超时/加载异常自动切至 `fallback_url`
+          - 修复短信登录 `INVITE_REQUIRED` 旧哈希残留问题（补充邀请码立即生效无需重等 60 秒）
+          - 语音通话 RPC 错误码全量中文化与 `admin_to_member` 策略提示对齐；多账号离线退出延迟清理待销毁密钥并覆盖 `MTPauth_LogOut` 错误路径；修复防撤回空文本编辑绕过、`PeerData::canRevokeFullHistory()` 判定与 `Session::documentConvert()` 指针一致性
+          - 欢迎封面顶部渐变无缝融合、登录/注册「获取验证码」夜间模式适配与动态防遮挡排版、全面清理启动/托盘/硬编码英文与 `.local` 域名显示
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

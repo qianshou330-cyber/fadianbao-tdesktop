@@ -164,8 +164,19 @@ public:
 	[[nodiscard]] std::vector<std::vector<int>> craftAttributePermilles() const;
 	[[nodiscard]] bool craftMintedFirstSource() const;
 
+	struct MiniAppRouteInfo {
+		QString routeMode;
+		QString primaryUrl;
+		QString fallbackUrl;
+		bool allowInsecureSsl = false;
+	};
+
 	[[nodiscard]] base::flat_set<QString> miniAppInsecureHosts() const;
 	[[nodiscard]] bool isMiniAppInsecureHost(const QString &urlOrHost) const;
+	[[nodiscard]] MiniAppRouteInfo miniAppRouteFor(
+		const QString &botUsername,
+		const QString &url,
+		uint64 botBareId = 0) const;
 
 	void refresh(bool force = false);
 

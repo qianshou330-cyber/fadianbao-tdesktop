@@ -18,6 +18,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "test/test_l10n_seams.h"
 #include "ui/chat/chat_style.h"
 
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtCore/QUrl>
 
 namespace Main {
@@ -815,6 +818,218 @@ base::flat_set<QString> AppConfig::miniAppInsecureHosts() const {
 bool AppConfig::isMiniAppInsecureHost(const QString &urlOrHost) const {
 	const auto host = NormalizeMiniAppHost(urlOrHost);
 	return !host.isEmpty() && miniAppInsecureHosts().contains(host);
+}
+
+AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
+		const QString &botUsername,
+		const QString &url,
+		uint64 botBareId) const {
+	auto normalizeUser = [](QString v) {
+		v = v.trimmed().toLower();
+		if (v.startsWith(QChar('@'))) {
+			v = v.mid(1);
+		}
+		return v;
+	};
+	const auto targetUser = normalizeUser(botUsername);
+	const auto targetUrl = url.trimmed();
+	const auto targetIdStr = botBareId ? QString::number(botBareId) : QString();
+
+	auto extractFromQJsonObject = [&](
+			const QJsonObject &obj,
+			const QString &mapKey) -> std::optional<MiniAppRouteInfo> {
+		const auto entryUser = normalizeUser(
+			obj.value(u"bot_username"_q).toString(
+				obj.value(u"username"_q).toString()));
+		const auto entrySlug = normalizeUser(
+			obj.value(u"slug"_q).toString(
+				obj.value(u"short_name"_q).toString()));
+		const auto entryUrl = obj.value(u"url"_q).toString(
+			obj.value(u"primary_url"_q).toString()).trimmed();
+		const auto entryIdVal = obj.value(u"bot_id"_q);
+		auto entryId = uint64(0);
+		if (entryIdVal.isDouble()) {
+			entryId = static_cast<uint64>(entryIdVal.toDouble(0.));
+		} else if (entryIdVal.isString()) {
+			entryId = entryIdVal.toString().trimmed().toULongLong();
+		}
+		const auto normKey = normalizeUser(mapKey);
+
+		const auto matched = (botBareId && entryId && entryId == botBareId)
+			|| (!targetIdStr.isEmpty() && normKey == targetIdStr)
+			|| (!targetUser.isEmpty()
+				&& (normKey == targetUser
+					|| entryUser == targetUser
+					|| entrySlug == targetUser))
+			|| (!targetUrl.isEmpty()
+				&& (mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0
+					|| (!entryUrl.isEmpty()
+						&& entryUrl.compare(targetUrl, Qt::CaseInsensitive) == 0)));
+		if (!matched) {
+			return std::nullopt;
+		}
+		MiniAppRouteInfo info;
+		info.primaryUrl = entryUrl;
+		info.fallbackUrl = obj.value(u"fallback_url"_q).toString().trimmed();
+		info.routeMode = obj.value(u"route_mode"_q).toString().trimmed().toLower();
+		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
+			info.routeMode = u"enterprise_first"_q;
+		}
+		info.allowInsecureSsl = obj.value(u"allow_insecure_ssl"_q).toBool(false);
+		return info;
+	};
+
+	auto extractFromMtpObject = [&](
+			const MTPDjsonObject &obj,
+			const QString &mapKey) -> std::optional<MiniAppRouteInfo> {
+		QString entryUser;
+		QString entrySlug;
+		QString entryUrl;
+		QString fallbackUrl;
+		QString routeMode;
+		uint64 entryId = 0;
+		bool allowInsecure = false;
+		for (const auto &field : obj.vvalue().v) {
+			const auto &d = field.data();
+			const auto k = qs(d.vkey());
+			const auto &v = d.vvalue();
+			if (v.type() == mtpc_jsonString) {
+				const auto s = qs(v.c_jsonString().vvalue()).trimmed();
+				if (k == u"bot_username"_q || k == u"username"_q) {
+					entryUser = normalizeUser(s);
+				} else if (k == u"slug"_q || k == u"short_name"_q) {
+					entrySlug = normalizeUser(s);
+				} else if (k == u"url"_q || k == u"primary_url"_q) {
+					entryUrl = s;
+				} else if (k == u"fallback_url"_q) {
+					fallbackUrl = s;
+				} else if (k == u"route_mode"_q) {
+					routeMode = s.toLower();
+				} else if (k == u"bot_id"_q) {
+					entryId = s.toULongLong();
+				}
+			} else if (v.type() == mtpc_jsonNumber) {
+				if (k == u"bot_id"_q) {
+					entryId = static_cast<uint64>(v.c_jsonNumber().vvalue().v);
+				}
+			} else if (v.type() == mtpc_jsonBool) {
+				if (k == u"allow_insecure_ssl"_q) {
+					allowInsecure = mtpIsTrue(v.c_jsonBool().vvalue());
+				}
+			}
+		}
+		const auto normKey = normalizeUser(mapKey);
+		const auto matched = (botBareId && entryId && entryId == botBareId)
+			|| (!targetIdStr.isEmpty() && normKey == targetIdStr)
+			|| (!targetUser.isEmpty()
+				&& (normKey == targetUser
+					|| entryUser == targetUser
+					|| entrySlug == targetUser))
+			|| (!targetUrl.isEmpty()
+				&& (mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0
+					|| (!entryUrl.isEmpty()
+						&& entryUrl.compare(targetUrl, Qt::CaseInsensitive) == 0)));
+		if (!matched) {
+			return std::nullopt;
+		}
+		MiniAppRouteInfo info;
+		info.primaryUrl = entryUrl;
+		info.fallbackUrl = fallbackUrl;
+		info.routeMode = routeMode;
+		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
+			info.routeMode = u"enterprise_first"_q;
+		}
+		info.allowInsecureSsl = allowInsecure;
+		return info;
+	};
+
+	MiniAppRouteInfo result;
+	getValue(u"fdb_miniapp_routes"_q, [&](const MTPJSONValue &value) {
+		value.match([&](const MTPDjsonArray &arr) {
+			for (const auto &entry : arr.vvalue().v) {
+				if (entry.type() == mtpc_jsonObject) {
+					if (const auto found = extractFromMtpObject(
+							entry.c_jsonObject(),
+							QString())) {
+						result = *found;
+						return;
+					}
+				}
+			}
+		}, [&](const MTPDjsonObject &obj) {
+			for (const auto &field : obj.vvalue().v) {
+				const auto &d = field.data();
+				const auto mapKey = qs(d.vkey());
+				const auto &v = d.vvalue();
+				if (v.type() == mtpc_jsonObject) {
+					if (const auto found = extractFromMtpObject(
+							v.c_jsonObject(),
+							mapKey)) {
+						result = *found;
+						return;
+					}
+				} else if (v.type() == mtpc_jsonString) {
+					const auto normKey = normalizeUser(mapKey);
+					const auto matched = (!targetIdStr.isEmpty() && normKey == targetIdStr)
+						|| (!targetUser.isEmpty() && normKey == targetUser)
+						|| (!targetUrl.isEmpty()
+							&& mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0);
+					if (matched) {
+						result.fallbackUrl = qs(v.c_jsonString().vvalue()).trimmed();
+						if (!result.fallbackUrl.isEmpty()) {
+							result.routeMode = u"enterprise_first"_q;
+						}
+						return;
+					}
+				}
+			}
+		}, [&](const MTPDjsonString &str) {
+			const auto raw = qs(str.vvalue()).trimmed();
+			if (raw.isEmpty()) {
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(raw.toUtf8());
+			if (doc.isArray()) {
+				for (const auto &item : doc.array()) {
+					if (item.isObject()) {
+						if (const auto found = extractFromQJsonObject(
+								item.toObject(),
+								QString())) {
+							result = *found;
+							return;
+						}
+					}
+				}
+			} else if (doc.isObject()) {
+				const auto root = doc.object();
+				for (auto it = root.begin(); it != root.end(); ++it) {
+					if (it.value().isObject()) {
+						if (const auto found = extractFromQJsonObject(
+								it.value().toObject(),
+								it.key())) {
+							result = *found;
+							return;
+						}
+					} else if (it.value().isString()) {
+						const auto normKey = normalizeUser(it.key());
+						const auto matched = (!targetIdStr.isEmpty() && normKey == targetIdStr)
+							|| (!targetUser.isEmpty() && normKey == targetUser)
+							|| (!targetUrl.isEmpty()
+								&& it.key().trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0);
+						if (matched) {
+							result.fallbackUrl = it.value().toString().trimmed();
+							if (!result.fallbackUrl.isEmpty()) {
+								result.routeMode = u"enterprise_first"_q;
+							}
+							return;
+						}
+					}
+				}
+			}
+		}, [](const auto &) {
+		});
+	});
+	return result;
 }
 
 } // namespace Main

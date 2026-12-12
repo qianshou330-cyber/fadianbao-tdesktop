@@ -173,6 +173,11 @@ PhoneWidget::PhoneWidget(
 	setTabOrder(_smsCode, _sendSmsBtn);
 	setTabOrder(_sendSmsBtn, _smsInvite);
 
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		updateSmsButtonState();
+	}, _sendSmsBtn->lifetime());
+
 	setTitleText(rpl::single(u"登录发电报"_q));
 	setErrorCentered(true);
 	setupModeLinks();
@@ -365,9 +370,10 @@ void PhoneWidget::updateControlsGeometry() {
 	const auto totalWidth = st::introNextButton.width;
 	const auto formLeft = contentLeft();
 	const auto fieldHeight = st::introSignupField.heightMin;
-	const auto rowGap = 7;
+	const auto defaultRow1Top = contentTop() + st::introStepFieldTop - 22;
+	const auto row1Top = std::max(defaultRow1Top, descriptionBottom() + 20);
+	const auto rowGap = (row1Top > defaultRow1Top) ? 5 : 7;
 	const auto colGap = 8;
-	const auto row1Top = contentTop() + st::introStepFieldTop - 22;
 	const auto row2Top = row1Top + fieldHeight + rowGap;
 	const auto row3Top = row2Top + fieldHeight + rowGap;
 
@@ -415,6 +421,18 @@ void PhoneWidget::updateControlsGeometry() {
 			(width() - _toSignup->width()) / 2,
 			linksBaseTop + (showFallback ? 64 : 40));
 	}
+}
+
+int PhoneWidget::errorTop() const {
+	if (_smsMode.current()) {
+		const auto defaultRow1Top = contentTop() + st::introStepFieldTop - 22;
+		const auto row1Top = std::max(defaultRow1Top, descriptionBottom() + 20);
+		const auto fieldHeight = st::introSignupField.heightMin;
+		const auto rowGap = (row1Top > defaultRow1Top) ? 5 : 7;
+		const auto row3Bottom = row1Top + (fieldHeight + rowGap) * 2 + fieldHeight;
+		return std::max(Step::errorTop(), row3Bottom + 4);
+	}
+	return Step::errorTop();
 }
 
 void PhoneWidget::resizeEvent(QResizeEvent *e) {
@@ -613,8 +631,13 @@ void PhoneWidget::updateSmsButtonState() {
 		_sendSmsBtn->setRippleOverride(std::nullopt);
 		_sendSmsBtn->setTextFgOverride(st::windowSubTextFg->c);
 	} else {
-		_sendSmsBtn->setBrushOverride(QBrush(QColor(0x18, 0x1A, 0x1F)));
-		_sendSmsBtn->setRippleOverride(QColor(0x26, 0x29, 0x30));
+		const auto isDark = (st::windowBg->c.lightness() < 128);
+		_sendSmsBtn->setBrushOverride(QBrush(isDark
+			? QColor(0x2F, 0x46, 0x63)
+			: QColor(0x18, 0x1A, 0x1F)));
+		_sendSmsBtn->setRippleOverride(isDark
+			? QColor(0x48, 0x68, 0x8E)
+			: QColor(0x26, 0x29, 0x30));
 		_sendSmsBtn->setTextFgOverride(QColor(0xFF, 0xFF, 0xFF));
 	}
 }
@@ -649,11 +672,23 @@ void PhoneWidget::submit() {
 
 		cancelNearestDcRequest();
 		hideError();
+		auto phoneCodeHash = _smsPhoneCodeHash;
+		const auto invite = _smsInvite->getLastText().trimmed();
+		if (!invite.isEmpty()
+			&& phoneCodeHash.startsWith(u"fdb-sms-auth:"_q)) {
+			const auto sep = phoneCodeHash.indexOf(QChar('|'));
+			if (sep >= 0) {
+				phoneCodeHash = phoneCodeHash.left(sep + 1) + invite;
+			} else {
+				phoneCodeHash += QChar('|') + invite;
+			}
+			_smsPhoneCodeHash = phoneCodeHash;
+		}
 		api().instance().setUserPhone(phone);
 		_sentRequest = api().request(MTPauth_SignIn(
 			MTP_flags(MTPauth_SignIn::Flag::f_phone_code),
 			MTP_string(phone),
-			MTP_string(_smsPhoneCodeHash),
+			MTP_string(phoneCodeHash),
 			MTP_string(code),
 			MTP_emailVerificationCode(MTP_string(QString()))
 		)).done([=](const MTPauth_Authorization &result) {

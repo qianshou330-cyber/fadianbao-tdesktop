@@ -251,13 +251,20 @@ Instance::~Instance() {
 void Instance::startOutgoingCall(
 		not_null<UserData*> user,
 		StartOutgoingCallArgs args) {
+	const auto &appConfig = user->session().appConfig();
 	const auto flagKey = args.video
 		? u"fdb_allow_video_call"_q
 		: u"fdb_allow_voice_call"_q;
-	if (!user->session().appConfig().get<bool>(flagKey, false)) {
-		Ui::show(Ui::MakeInformBox(args.video
+	if (!appConfig.get<bool>(flagKey, false)) {
+		const auto policy = appConfig.get<QString>(
+			u"fdb_voice_call_policy"_q,
+			QString());
+		const auto message = args.video
 			? u"管理员已关闭视频通话功能"_q
-			: u"管理员已关闭语音通话功能"_q));
+			: (policy == u"admin_to_member"_q)
+			? u"当前仅允许管理员主动发起语音通话"_q
+			: u"管理员已关闭语音通话功能"_q;
+		Ui::show(Ui::MakeInformBox(message));
 		return;
 	}
 	if (activateCurrentCall()
@@ -929,10 +936,9 @@ void Instance::handleCallUpdate(
 
 		const auto &appConfig = session->appConfig();
 		const auto allowIncomingCall = phoneCall.is_video()
-			? (appConfig.get<bool>(u"fdb_allow_video_call"_q, false)
-				|| appConfig.get<bool>(u"fdb_allow_incoming_admin_call"_q, true))
+			? appConfig.get<bool>(u"fdb_allow_video_call"_q, false)
 			: (appConfig.get<bool>(u"fdb_allow_voice_call"_q, false)
-				|| appConfig.get<bool>(u"fdb_allow_incoming_admin_call"_q, true));
+				|| appConfig.get<bool>(u"fdb_allow_incoming_admin_call"_q, false));
 
 		const auto &config = session->serverConfig();
 		if (!allowIncomingCall || inCall() || inGroupCall() || !user || user->isSelf()) {

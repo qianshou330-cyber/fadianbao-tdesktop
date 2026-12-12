@@ -63,6 +63,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+
+#include <QtCore/QStringList>
+#include <QtCore/QUrl>
 #include "media/stories/media_stories_post.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_non_panel_process.h"
@@ -1520,8 +1523,33 @@ void WebViewInstance::show(ShowArgs &&args) {
 		|| (attached != end(bots)
 			&& (attached->inAttachMenu || attached->inMainMenu));
 	const auto downloads = &_session->attachWebView().downloads();
-	const auto allowInsecureSsl = _session->appConfig().isMiniAppInsecureHost(
-		args.result.url);
+	const auto botBareId = peerToUser(_bot->id).bare;
+	const auto routeInfo = _session->appConfig().miniAppRouteFor(
+		_bot->username(),
+		args.result.url,
+		botBareId);
+	const auto collectInsecureHosts = [&](const QString &primary, const QString &fallback, bool routeInsecure) {
+		QStringList hosts;
+		const auto addHost = [&](const QString &rawUrl) {
+			if (rawUrl.isEmpty()) {
+				return;
+			}
+			if (routeInsecure || _session->appConfig().isMiniAppInsecureHost(rawUrl)) {
+				const auto h = QUrl(rawUrl).host().trimmed().toLower();
+				if (!h.isEmpty() && !hosts.contains(h)) {
+					hosts.push_back(h);
+				}
+			}
+		};
+		addHost(primary);
+		addHost(fallback);
+		return hosts;
+	};
+	const auto insecureHosts = collectInsecureHosts(
+		args.result.url,
+		routeInfo.fallbackUrl,
+		routeInfo.allowInsecureSsl);
+	const auto allowInsecureSsl = !insecureHosts.isEmpty();
 	const auto defaultFullscreen = _context.fullscreen
 		|| v::is<WebViewSourceMainMenu>(_source)
 		|| v::is<WebViewSourceAttachMenu>(_source);
@@ -1533,6 +1561,8 @@ void WebViewInstance::show(ShowArgs &&args) {
 	_panelUrl = args.result.url;
 	_panel = Ui::BotWebView::Show({
 		.url = args.result.url,
+		.fallbackUrl = routeInfo.fallbackUrl,
+		.routeMode = routeInfo.routeMode,
 		.storageId = _session->local().resolveStorageIdBots(),
 		.title = std::move(title),
 		.titleBadge = std::move(titleBadge),
@@ -1544,6 +1574,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
 		.allowInsecureSsl = allowInsecureSsl,
+		.allowInsecureSslHost = insecureHosts.join(QChar(',')),
 	});
 	started(args.result.queryId);
 
@@ -1565,15 +1596,36 @@ void WebViewInstance::showGame() {
 	const auto game = v::get<WebViewSourceGame>(_source);
 	_panelTitle = !game.title.isEmpty() ? game.title : _bot->name();
 	_panelUrl = QString::fromUtf8(_button.url);
+	const auto routeInfo = _session->appConfig().miniAppRouteFor(
+		_bot->username(),
+		_panelUrl,
+		peerToUser(_bot->id).bare);
+	QStringList gameInsecureHosts;
+	const auto addGameHost = [&](const QString &rawUrl) {
+		if (rawUrl.isEmpty()) {
+			return;
+		}
+		if (routeInfo.allowInsecureSsl
+			|| _session->appConfig().isMiniAppInsecureHost(rawUrl)) {
+			const auto h = QUrl(rawUrl).host().trimmed().toLower();
+			if (!h.isEmpty() && !gameInsecureHosts.contains(h)) {
+				gameInsecureHosts.push_back(h);
+			}
+		}
+	};
+	addGameHost(_panelUrl);
+	addGameHost(routeInfo.fallbackUrl);
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
+		.fallbackUrl = routeInfo.fallbackUrl,
+		.routeMode = routeInfo.routeMode,
 		.storageId = _session->local().resolveStorageIdBots(),
 		.title = rpl::single(game.title),
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
-		.allowInsecureSsl = _session->appConfig().isMiniAppInsecureHost(
-			_panelUrl),
+		.allowInsecureSsl = !gameInsecureHosts.isEmpty(),
+		.allowInsecureSslHost = gameInsecureHosts.join(QChar(',')),
 	});
 }
 

@@ -550,10 +550,6 @@ QString autoupdatePrefixFile() {
 const QString &readAutoupdatePrefixRaw() {
 	Expects(!Core::UpdaterDisabled());
 
-	const auto &result = AutoupdatePrefix();
-	if (!result.isEmpty()) {
-		return result;
-	}
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
 	if (overrideCfg.active
 		&& overrideCfg.hasUpdateUrlPrefix
@@ -568,6 +564,17 @@ const QString &readAutoupdatePrefixRaw() {
 		&& (activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0);
 	if (hostOverridden && !overrideCfg.updateUrlPrefix.isEmpty()) {
 		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
+	}
+	if (!overrideCfg.active) {
+		const auto failover = FdbConfig::LoadRouteFailoverState();
+		if (!failover.activeUpdateUrlPrefix.isEmpty()
+			&& FdbConfig::IsValidUpdateUrlPrefix(failover.activeUpdateUrlPrefix)) {
+			return AutoupdatePrefix(failover.activeUpdateUrlPrefix);
+		}
+	}
+	const auto &result = AutoupdatePrefix();
+	if (!result.isEmpty()) {
+		return result;
 	}
 	QFile f(autoupdatePrefixFile());
 	if (f.open(QIODevice::ReadOnly)) {

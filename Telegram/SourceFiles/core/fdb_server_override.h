@@ -37,6 +37,12 @@ inline QStringList DefaultRouteBeacons() {
 	};
 }
 
+inline QStringList DefaultDohTxtHosts() {
+	return {
+		QStringLiteral("_fdb-routes.aiwl2027.com"),
+	};
+}
+
 inline QStringList DefaultChinaDohEndpoints() {
 	return {
 		QStringLiteral("https://223.5.5.5/resolve"),
@@ -59,6 +65,10 @@ struct RouteFailoverState {
 	qint64 lastRevision = 0;
 	QStringList beaconUrls;
 	QStringList dohTxtHosts;
+	std::string activeMtprotoHost;
+	int activeMtprotoPort = 0;
+	QString activeUpdateUrlPrefix;
+	QString activeApiUrl;
 };
 
 inline QString NormalizeHost(const QString &raw) {
@@ -102,6 +112,33 @@ inline bool IsValidHost(const QString &raw) {
 			"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
 			"(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?$"));
 	return kHostnameRe.match(host).hasMatch();
+}
+
+inline bool IsValidDnsTxtHost(const QString &raw) {
+	const auto host = NormalizeHost(raw);
+	if (host.isEmpty() || host.size() > 255) {
+		return false;
+	}
+	if (host.contains(QStringLiteral("://"))
+		|| host.contains(QLatin1Char('/'))
+		|| host.contains(QLatin1Char('\\'))
+		|| host.contains(QLatin1Char('?'))
+		|| host.contains(QLatin1Char('#'))
+		|| host.contains(QLatin1Char('@'))
+		|| host.contains(QLatin1Char(':'))) {
+		return false;
+	}
+	for (const auto ch : host) {
+		if (ch.isSpace() || ch.unicode() < 0x20 || ch.unicode() == 0x7F) {
+			return false;
+		}
+	}
+	// RFC 8552 DNS TXT / service discovery labels allow leading underscores (e.g. _fdb-routes.aiwl2027.com).
+	static const QRegularExpression kDnsTxtHostnameRe(
+		QStringLiteral(
+			"^(?=.{1,253}$)(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)"
+			"(?:\\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*\\.?$"));
+	return kDnsTxtHostnameRe.match(host).hasMatch();
 }
 
 inline bool IsValidUpdateUrlPrefix(const QString &raw) {
@@ -232,7 +269,7 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 		}
 		for (const auto &v : obj.value(QStringLiteral("doh_txt_hosts")).toArray()) {
 			const auto h = NormalizeHost(v.toString());
-			if (IsValidHost(h) && !out.dohTxtHosts.contains(h)) {
+			if (IsValidDnsTxtHost(h) && !out.dohTxtHosts.contains(h)) {
 				out.dohTxtHosts.push_back(h);
 			}
 		}
@@ -315,11 +352,30 @@ inline RouteFailoverState ReadRouteFailoverStateFromDisk() {
 	}
 	for (const auto &v : obj.value(QStringLiteral("doh_txt_hosts")).toArray()) {
 		const auto h = NormalizeHost(v.toString());
-		if (IsValidHost(h)
+		if (IsValidDnsTxtHost(h)
 			&& !state.dohTxtHosts.contains(h)
 			&& state.dohTxtHosts.size() < 16) {
 			state.dohTxtHosts.push_back(h);
 		}
+	}
+	const auto activeHost = NormalizeHost(
+		obj.value(QStringLiteral("active_mtproto_host")).toString());
+	const auto activePort = obj.value(QStringLiteral("active_mtproto_port")).toInt(0);
+	if (IsValidHost(activeHost) && activePort > 0 && activePort <= 65535) {
+		state.activeMtprotoHost = activeHost.toStdString();
+		state.activeMtprotoPort = activePort;
+	}
+	const auto activeUpd = obj.value(QStringLiteral("active_update_url_prefix"))
+		.toString()
+		.trimmed();
+	if (!activeUpd.isEmpty() && IsValidUpdateUrlPrefix(activeUpd)) {
+		state.activeUpdateUrlPrefix = activeUpd;
+	}
+	const auto activeApi = obj.value(QStringLiteral("active_api_url"))
+		.toString()
+		.trimmed();
+	if (!activeApi.isEmpty() && IsValidUpdateUrlPrefix(activeApi)) {
+		state.activeApiUrl = activeApi;
 	}
 	return state;
 }
@@ -357,11 +413,27 @@ inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 		}
 		for (const auto &h : incoming.dohTxtHosts) {
 			const auto norm = NormalizeHost(h);
-			if (IsValidHost(norm)
+			if (IsValidDnsTxtHost(norm)
 				&& !cur.dohTxtHosts.contains(norm)
 				&& cur.dohTxtHosts.size() < 16) {
 				cur.dohTxtHosts.push_back(norm);
 			}
+		}
+		const auto inHost = NormalizeHost(
+			QString::fromStdString(incoming.activeMtprotoHost));
+		if (IsValidHost(inHost)
+			&& incoming.activeMtprotoPort > 0
+			&& incoming.activeMtprotoPort <= 65535) {
+			cur.activeMtprotoHost = inHost.toStdString();
+			cur.activeMtprotoPort = incoming.activeMtprotoPort;
+		}
+		const auto inUpd = incoming.activeUpdateUrlPrefix.trimmed();
+		if (!inUpd.isEmpty() && IsValidUpdateUrlPrefix(inUpd)) {
+			cur.activeUpdateUrlPrefix = inUpd;
+		}
+		const auto inApi = incoming.activeApiUrl.trimmed();
+		if (!inApi.isEmpty() && IsValidUpdateUrlPrefix(inApi)) {
+			cur.activeApiUrl = inApi;
 		}
 		next = cur;
 	}
@@ -377,6 +449,24 @@ inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 		dohHosts.push_back(h);
 	}
 	obj.insert(QStringLiteral("doh_txt_hosts"), dohHosts);
+	if (!next.activeMtprotoHost.empty() && next.activeMtprotoPort > 0) {
+		obj.insert(
+			QStringLiteral("active_mtproto_host"),
+			QString::fromStdString(next.activeMtprotoHost));
+		obj.insert(
+			QStringLiteral("active_mtproto_port"),
+			next.activeMtprotoPort);
+	}
+	if (!next.activeUpdateUrlPrefix.isEmpty()) {
+		obj.insert(
+			QStringLiteral("active_update_url_prefix"),
+			next.activeUpdateUrlPrefix);
+	}
+	if (!next.activeApiUrl.isEmpty()) {
+		obj.insert(
+			QStringLiteral("active_api_url"),
+			next.activeApiUrl);
+	}
 
 	const auto path = RouteFailoverStatePath();
 	QDir().mkpath(QFileInfo(path).absolutePath());

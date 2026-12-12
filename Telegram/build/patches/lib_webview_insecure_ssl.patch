@@ -1,0 +1,159 @@
+diff --git a/webview/platform/win/webview_windows_edge_chromium.cpp b/webview/platform/win/webview_windows_edge_chromium.cpp
+index 17bc509..1cad42d 100644
+--- a/webview/platform/win/webview_windows_edge_chromium.cpp
++++ b/webview/platform/win/webview_windows_edge_chromium.cpp
+@@ -27,6 +27,7 @@
+ 
+ #include <wrl/event.h>
+ 
++#include <QtCore/QStringList>
+ #include <QtCore/QUrl>
+ #include <QtGui/QDesktopServices>
+ #include <QtGui/QWindow>
+@@ -348,6 +349,7 @@ private:
+ 		ICoreWebView2PermissionRequestedEventArgs *args,
+ 		COREWEBVIEW2_PERMISSION_KIND kind);
+ 	void processPermissionRequests();
++	[[nodiscard]] bool isAllowedInsecureSslHost(const QString &host) const;
+ 
+ 	// Keeps the folder unclaimable until every runtime object below is gone.
+ 	winrt::file_handle _userDataPin;
+@@ -376,6 +378,8 @@ private:
+ 
+ 	QColor _opaqueBg;
+ 	std::string _restrictedOrigin;
++	std::string _allowInsecureSslHost;
++	bool _allowInsecureSsl = false;
+ 	bool _debug = false;
+ 	bool _destroying = false;
+ 	bool _permissionAsking = false;
+@@ -403,6 +407,8 @@ Handler::Handler(
+ , _readyHandler(std::move(readyHandler))
+ , _opaqueBg(config.opaqueBg)
+ , _restrictedOrigin(std::move(config.restrictedOrigin))
++, _allowInsecureSslHost(std::move(config.allowInsecureSslHost))
++, _allowInsecureSsl(config.allowInsecureSsl)
+ , _debug(config.debug)
+ , _savedPermissionsTimer([=] { fireReady(); }) {
+ 	saveThis(this);
+@@ -411,6 +417,34 @@ Handler::Handler(
+ 
+ Handler::~Handler() = default;
+ 
++bool Handler::isAllowedInsecureSslHost(const QString &host) const {
++	if (!_allowInsecureSsl || _allowInsecureSslHost.empty() || host.isEmpty()) {
++		return false;
++	}
++	auto normalized = host.trimmed().toLower();
++	if (normalized.startsWith(QLatin1Char('['))
++		&& normalized.endsWith(QLatin1Char(']'))
++		&& normalized.size() > 2) {
++		normalized = normalized.mid(1, normalized.size() - 2);
++	}
++	if (normalized.isEmpty()) {
++		return false;
++	}
++	const auto allowed = QString::fromStdString(_allowInsecureSslHost);
++	for (const auto &rawPart : allowed.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
++		auto candidate = rawPart.trimmed().toLower();
++		if (candidate.startsWith(QLatin1Char('['))
++			&& candidate.endsWith(QLatin1Char(']'))
++			&& candidate.size() > 2) {
++			candidate = candidate.mid(1, candidate.size() - 2);
++		}
++		if (!candidate.isEmpty() && normalized == candidate) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ void Handler::setOpaqueBg(QColor opaqueBg) {
+ 	_opaqueBg = Platform::IsWindows10OrGreater()
+ 		? QColor(255, 255, 255, 0)
+@@ -500,6 +534,46 @@ HRESULT STDMETHODCALLTYPE Handler::Invoke(
+ 	_webview->add_NewWindowRequested(this, &token);
+ 	_webview->add_ScriptDialogOpening(this, &token);
+ 	_webview->add_WebResourceRequested(this, &token);
++#ifdef __ICoreWebView2_14_INTERFACE_DEFINED__
++	if (_allowInsecureSsl && !_allowInsecureSslHost.empty()) {
++		if (const auto certErrors = _webview.try_as<ICoreWebView2_14>()) {
++			const auto weak = base::make_weak(this);
++			certErrors->add_ServerCertificateErrorDetected(
++				Microsoft::WRL::Callback<
++					ICoreWebView2ServerCertificateErrorDetectedEventHandler>(
++					[weak](
++							ICoreWebView2 *,
++							ICoreWebView2ServerCertificateErrorDetectedEventArgs *args
++							) -> HRESULT {
++						const auto that = weak.get();
++						if (!that
++							|| that->_destroying
++							|| !args
++							|| !that->_allowInsecureSsl) {
++							return S_OK;
++						}
++						auto uri = base::CoTaskMemString();
++						if (args->get_RequestUri(uri.put()) != S_OK || !uri) {
++							return S_OK;
++						}
++						const auto url = QUrl(
++							QString::fromStdString(FromWide(uri)));
++						const auto host = url.isValid()
++							? url.host().trimmed().toLower()
++							: QString();
++						if (!host.isEmpty() && that->isAllowedInsecureSslHost(host)) {
++							args->put_Action(
++								COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
++						} else {
++							args->put_Action(
++								COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT);
++						}
++						return S_OK;
++					}).Get(),
++				&token);
++		}
++	}
++#endif // __ICoreWebView2_14_INTERFACE_DEFINED__
+ 	const auto downloads = _webview.try_as<ICoreWebView2_4>();
+ 	const auto downloadsBlocked = downloads
+ 		&& (downloads->add_DownloadStarting(this, &token) == S_OK);
+diff --git a/webview/webview_embed.cpp b/webview/webview_embed.cpp
+index e0a7eec..1953d18 100644
+--- a/webview/webview_embed.cpp
++++ b/webview/webview_embed.cpp
+@@ -179,6 +179,8 @@ bool Window::createWebView(QWidget *parent, const WindowConfig &config) {
+ 		.debug = OptionWebviewDebugEnabled.value(),
+ 		.safe = config.safe,
+ 		.allowThirdPartyCookies = config.allowThirdPartyCookies,
++		.allowInsecureSsl = config.allowInsecureSsl,
++		.allowInsecureSslHost = config.allowInsecureSslHost.toStdString(),
+ 		.mode = config.mode,
+ 		.windowStyle = config.windowStyle,
+ 		.windowMargins = config.windowMargins,
+diff --git a/webview/webview_embed.h b/webview/webview_embed.h
+index d179b2f..04f198c 100644
+--- a/webview/webview_embed.h
++++ b/webview/webview_embed.h
+@@ -45,6 +45,8 @@ struct WindowConfig {
+ 	QString dataRequestRedirectHost;
+ 	bool safe = false;
+ 	bool allowThirdPartyCookies = false;
++	bool allowInsecureSsl = false;
++	QString allowInsecureSslHost;
+ 	WindowMode mode = WindowMode::Embedded;
+ 	WindowStyle windowStyle = WindowStyle::Default;
+ 	QMargins windowMargins;
+diff --git a/webview/webview_interface.h b/webview/webview_interface.h
+index 3b33dcf..3b7423d 100644
+--- a/webview/webview_interface.h
++++ b/webview/webview_interface.h
+@@ -184,6 +184,8 @@ struct Config {
+ 	bool debug = false;
+ 	bool safe = false;
+ 	bool allowThirdPartyCookies = false;
++	bool allowInsecureSsl = false;
++	std::string allowInsecureSslHost;
+ 	WindowMode mode = WindowMode::Embedded;
+ 	WindowStyle windowStyle = WindowStyle::Default;
+ 	QMargins windowMargins;

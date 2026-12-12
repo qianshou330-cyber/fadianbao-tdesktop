@@ -86,13 +86,15 @@ constexpr auto kTmpPasswordReserveTime = TimeId(10);
 		u"https://"_q,
 		u"http://"_q,
 	};
-	for (const auto &prefix : prefixes) {
-		if (domain.startsWith(prefix, Qt::CaseInsensitive)) {
-			return domain.endsWith('/')
-				? domain
-				: MTP::ConfigFields(
-					session->mtp().environment()
-				).internalLinksDomain;
+	if (!domain.contains(u".local"_q, Qt::CaseInsensitive)) {
+		for (const auto &prefix : prefixes) {
+			if (domain.startsWith(prefix, Qt::CaseInsensitive)) {
+				return domain.endsWith('/')
+					? domain
+					: MTP::ConfigFields(
+						session->mtp().environment()
+					).internalLinksDomain;
+			}
 		}
 	}
 	return MTP::ConfigFields(

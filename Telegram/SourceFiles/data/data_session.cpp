@@ -4177,20 +4177,21 @@ not_null<DocumentData*> Session::document(
 	return result;
 }
 
-void Session::documentConvert(
+not_null<DocumentData*> Session::documentConvert(
 		not_null<DocumentData*> original,
 		const MTPDocument &data) {
 	const auto id = data.match([](const auto &data) {
 		return data.vid().v;
 	});
+	const auto oldId = original->id;
 	const auto oldCacheKey = original->cacheKey();
 	const auto oldGoodKey = original->goodThumbnailCacheKey();
-	const auto idChanged = (original->id != id);
+	const auto idChanged = (oldId != id);
 	DocumentData *existing = nullptr;
 	if (idChanged) {
 		auto i = _documents.find(id);
 		if (i == _documents.end()) {
-			const auto j = _documents.find(original->id);
+			const auto j = _documents.find(oldId);
 			if (j != _documents.end() && j->second.get() == original) {
 				auto owned = std::move(j->second);
 				_documents.erase(j);
@@ -4202,6 +4203,13 @@ void Session::documentConvert(
 			existing->status = FileReady;
 			existing->uploadingData = nullptr;
 			documentApplyFields(existing, data);
+			const auto j = _documents.find(oldId);
+			if (j != _documents.end() && j->second.get() == original) {
+				// Clean up stale map entry at oldId while preserving lifetime
+				// for any in-flight views refreshing on the next frame.
+				_replacedDocuments.push_back(std::move(j->second));
+				_documents.erase(j);
+			}
 			original->id = id;
 		} else {
 			original->id = id;
@@ -4210,9 +4218,10 @@ void Session::documentConvert(
 	original->status = FileReady;
 	original->uploadingData = nullptr;
 	documentApplyFields(original, data);
+	const auto canonical = not_null(existing ? existing : original.get());
 	if (idChanged) {
-		cache().moveIfEmpty(oldCacheKey, original->cacheKey());
-		cache().moveIfEmpty(oldGoodKey, original->goodThumbnailCacheKey());
+		cache().moveIfEmpty(oldCacheKey, canonical->cacheKey());
+		cache().moveIfEmpty(oldGoodKey, canonical->goodThumbnailCacheKey());
 		if (stickers().savedGifs().indexOf(original) >= 0) {
 			_session->local().writeSavedGifs();
 		}
@@ -4224,6 +4233,7 @@ void Session::documentConvert(
 			existing->collectLocalData(original);
 		}
 	}
+	return canonical;
 }
 
 DocumentData *Session::documentFromWeb(

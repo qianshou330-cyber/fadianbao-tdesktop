@@ -62,6 +62,7 @@ public:
 	void logOut();
 	void forcedLogOut();
 	[[nodiscard]] bool loggingOut() const;
+	[[nodiscard]] bool hasKeysToDestroy() const;
 
 	[[nodiscard]] AppConfig &appConfig() const {
 		Expects(_appConfig != nullptr);

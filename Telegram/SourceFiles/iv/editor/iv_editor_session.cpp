@@ -3232,10 +3232,12 @@ private:
 				return;
 			}
 			const auto &fields = document->c_document();
-			_session->data().documentConvert(localDocument, *document);
+			const auto canonical = _session->data().documentConvert(
+				localDocument,
+				*document);
 			attachment->state = AttachmentState::Ready;
 			attachment->serverMediaId = fields.vid().v;
-			attachment->serverDocument = localDocument.get();
+			attachment->serverDocument = canonical.get();
 			attachment->accessHash = fields.vaccess_hash().v;
 			attachment->fileReference = fields.vfile_reference().v;
 			attachment->inputDocument = MTP_inputDocument(

@@ -114,7 +114,7 @@ public:
 	void killSessionsByShift(int shift);
 	[[nodiscard]] bool killSessionIfIdle(ShiftedDcId shiftedDcId);
 	void reInitConnection(DcId dcId);
-	void logout(Fn<void()> done);
+	void logout(Fn<void()> done, Fn<void()> fail);
 
 	not_null<Dcenter*> getDcById(ShiftedDcId shiftedDcId);
 	Dcenter *findDc(ShiftedDcId shiftedDcId);
@@ -763,12 +763,16 @@ void Instance::Private::reInitConnection(DcId dcId) {
 	}
 }
 
-void Instance::Private::logout(Fn<void()> done) {
+void Instance::Private::logout(Fn<void()> done, Fn<void()> fail) {
 	_instance->send(MTPauth_LogOut(), [=](Response) {
 		done();
 		return true;
 	}, [=](const Error&, Response) {
-		done();
+		if (fail) {
+			fail();
+		} else {
+			done();
+		}
 		return true;
 	});
 	logoutGuestDcs();
@@ -2164,8 +2168,8 @@ void Instance::reInitConnection(DcId dcId) {
 	_private->reInitConnection(dcId);
 }
 
-void Instance::logout(Fn<void()> done) {
-	_private->logout(std::move(done));
+void Instance::logout(Fn<void()> done, Fn<void()> fail) {
+	_private->logout(std::move(done), std::move(fail));
 }
 
 void Instance::dcPersistentKeyChanged(

@@ -508,10 +508,13 @@ auto PhoneNumberPrivacyController::warning() const
 				tr::lng_edit_privacy_phone_number_warning(),
 				tr::lng_username_link()
 			) | rpl::map([=](const QString &warning, const QString &added) {
+				const auto link = Info::Profile::PublicLinkByPhone(self);
+				if (link.contains(u".local"_q, Qt::CaseInsensitive)) {
+					return TextWithEntities{ warning };
+				}
 				auto base = TextWithEntities{
 					warning + "\n\n" + added + "\n",
 				};
-				const auto link = Info::Profile::PublicLinkByPhone(self);
 				return base.append(tr::link(link, link));
 			});
 	}) | rpl::flatten_latest();

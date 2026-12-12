@@ -569,7 +569,7 @@ void CloudManager::performSwitchToCustom() {
 		} else {
 			Ui::show(
 				Ui::MakeInformBox(
-					"Custom lang failed :(\n\nError: " + loader.errors()),
+					u"自定义语言包加载失败\n\n错误："_q + loader.errors()),
 				Ui::LayerOption::KeepOther);
 		}
 	});

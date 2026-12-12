@@ -5798,7 +5798,11 @@ void HistoryWidget::saveEditMessage(Api::SendOptions options) {
 			|| !webPageDraft.manual)
 		&& !hasMediaWithCaption) {
 		if (item->computeSuggestionActions() == SuggestionActions::None) {
-			controller()->show(Box<DeleteMessagesBox>(item));
+			if (item->canDelete()) {
+				controller()->show(Box<DeleteMessagesBox>(item));
+			} else {
+				controller()->showToast(u"消息内容不能为空"_q);
+			}
 		}
 		return;
 	} else {

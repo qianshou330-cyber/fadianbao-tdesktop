@@ -754,7 +754,7 @@ public:
 		bool isPremiumSticker,
 		int32 dc,
 		int64 size);
-	void documentConvert(
+	not_null<DocumentData*> documentConvert(
 		not_null<DocumentData*> original,
 		const MTPDocument &data);
 	[[nodiscard]] DocumentData *documentFromWeb(
@@ -1299,6 +1299,7 @@ private:
 	std::unordered_map<
 		DocumentId,
 		std::unique_ptr<DocumentData>> _documents;
+	std::vector<std::unique_ptr<DocumentData>> _replacedDocuments;
 	std::unordered_map<
 		not_null<const DocumentData*>,
 		base::flat_set<not_null<HistoryItem*>>> _documentItems;
