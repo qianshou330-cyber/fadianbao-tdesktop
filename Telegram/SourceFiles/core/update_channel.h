@@ -65,7 +65,7 @@ inline constexpr auto CanaryPrivateChannelId
 inline constexpr auto CanaryMetadataMessageId
 	= int(TDESKTOP_CANARY_METADATA_MSG_ID);
 
-[[nodiscard]] inline constexpr quint64 RunningUpdateVersion() {
+[[nodiscard]] inline quint64 RunningUpdateVersion() {
 	return Updates::MakeUpdateVersion(
 		quint32(AppVersion),
 		CanaryBuildCounter);

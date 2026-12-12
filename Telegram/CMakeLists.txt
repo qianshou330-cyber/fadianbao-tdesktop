@@ -728,6 +728,7 @@ PRIVATE
     core/utils.cpp
     core/utils.h
     core/version.h
+    core/version_values.cpp
     core/websocket_client.cpp
     core/websocket_client.h
     countries/countries_manager.cpp

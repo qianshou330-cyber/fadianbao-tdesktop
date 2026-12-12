@@ -175,8 +175,8 @@ jobs:
         with:
           variant: ccache
           install: no
-          key: win64-msvc-14.44-release-pch-v1
-          max-size: 4G
+          key: win64-msvc-14.44-release-pch-v2
+          max-size: 6G
           verbose: 1
 
       - uses: Eden-CI/msvc-dev-cmd@master
@@ -186,7 +186,7 @@ jobs:
           sdk: ${{ env.SDK }}
           toolset: '14.44'
 
-      - name: Materialize build-time secrets (RSA pubkey & Ed25519 update key, never logged)
+      - name: Sync version_values.cpp & materialize build-time secrets (never touches core/version.h)
         shell: bash
         env:
           FDB_RSA_PUBKEY_PEM: ${{ secrets.FDB_RSA_PUBKEY_PEM }}
@@ -196,6 +196,17 @@ jobs:
           printf '%s\n' "$FDB_UPDATE_RELEASE_PRIVKEY_PEM" > "$TBUILD/fdb_update_release.pem"
           test -s "$TBUILD/fdb_rsa_pub.pem"
           test -s "$TBUILD/fdb_update_release.pem"
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path(os.environ["TBUILD"]) / "fdb" / "Telegram" / "SourceFiles" / "core" / "version_values.cpp"
+          if p.exists():
+              txt = p.read_text(encoding="utf-8")
+              new_txt = re.sub(r'(AppVersion\s*=\s*)\d+', r'\g<1>' + os.environ["APP_VERSION_INT"], txt)
+              new_txt = re.sub(r'(AppVersionStr\s*=\s*)"[^"]+"', r'\g<1>"' + os.environ["RELEASE_VERSION"] + '"', new_txt)
+              if new_txt != txt:
+                  p.write_text(new_txt, encoding="utf-8")
+                  print(f"[ci] Updated core/version_values.cpp -> {os.environ['RELEASE_VERSION']} ({os.environ['APP_VERSION_INT']}) without touching core/version.h")
+          PY
 
       - name: Configure CMake (Release x64 via Ninja Multi-Config + ccache)
         env:
@@ -207,6 +218,7 @@ jobs:
           CCACHE_COMPRESS: '1'
           CCACHE_COMPRESSLEVEL: '3'
           CCACHE_NOHASHDIR: '1'
+          CCACHE_MAXSIZE: '6G'
         run: |
           where cl
           where ninja
@@ -237,9 +249,10 @@ jobs:
           CCACHE_COMPRESS: '1'
           CCACHE_COMPRESSLEVEL: '3'
           CCACHE_NOHASHDIR: '1'
+          CCACHE_MAXSIZE: '6G'
         run: |
           cd /d %TBUILD%\fdb
-          cmake --build out --config Release --target Telegram Updater Packer -- -j 3
+          cmake --build out --config Release --target Telegram Updater Packer -- -j 4
           ccache --show-stats
 
       - name: Stage binaries, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP

@@ -22,7 +22,9 @@ constexpr auto AppId = "{8F4E2D91-7B3A-4C62-9A1E-FDB400000001}"_cs;
 constexpr auto AppNameOld = "FaDianBao Win (Unofficial)"_cs;
 constexpr auto AppName = "FaDianBao"_cs;
 constexpr auto AppFile = "FaDianBao"_cs;
-constexpr auto AppVersion = 4000009;
-constexpr auto AppVersionStr = "4.0.9";
+// Mutable version constants live in core/version_values.cpp so bumping
+// release versions preserves MSVC PCH & ccache hits across 250+ .cpp files.
+extern const int AppVersion;
+extern const char * const AppVersionStr;
 constexpr auto AppBetaVersion = false;
 constexpr auto AppAlphaVersion = TDESKTOP_ALPHA_VERSION;
