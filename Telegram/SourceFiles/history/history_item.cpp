@@ -3575,9 +3575,6 @@ bool HistoryItem::allowsMediaDownloadControls() const {
 }
 
 bool HistoryItem::canDelete() const {
-	if (!_history->session().appConfig().get<bool>(u"fdb_allow_message_recall"_q, true)) {
-		return false;
-	}
 	if (isSponsored()) {
 		return false;
 	} else if (isEphemeral()) {
@@ -3597,8 +3594,19 @@ bool HistoryItem::canDelete() const {
 	if (isWelcomeTemplate()) {
 		return CanEditPeerInfo(_history->peer);
 	}
+	const auto allowRecall = _history->session().appConfig().get<bool>(
+		u"fdb_allow_message_recall"_q,
+		true);
+	const auto &serverConfig = _history->session().serverConfig();
 	auto channel = _history->peer->asChannel();
 	if (!channel) {
+		if (const auto chat = _history->peer->asChat()) {
+			if (!chat->canDeleteMessages()
+				&& isRegular()
+				&& (!allowRecall || serverConfig.revokeTimeLimit <= 0)) {
+				return false;
+			}
+		}
 		return !isGroupMigrate();
 	}
 
@@ -3608,6 +3616,10 @@ bool HistoryItem::canDelete() const {
 	if (channel->canDeleteMessages()) {
 		return true;
 	} else if (out() && !isService()) {
+		if (isRegular()
+			&& (!allowRecall || serverConfig.revokeTimeLimit <= 0)) {
+			return false;
+		}
 		return isPost() ? channel->canPostMessages() : true;
 	}
 	return false;
@@ -3615,13 +3627,24 @@ bool HistoryItem::canDelete() const {
 
 bool HistoryItem::canDeleteForEveryone(TimeId now) const {
 	const auto peer = _history->peer;
+	const auto chatAdmin = [&] {
+		const auto chat = peer->asChat();
+		return chat && chat->canDeleteMessages();
+	}();
+	if (!chatAdmin
+		&& !_history->session().appConfig().get<bool>(
+			u"fdb_allow_message_recall"_q,
+			true)) {
+		return false;
+	}
 	const auto &config = _history->session().serverConfig();
 	const auto messageToMyself = peer->isSelf();
-	const auto messageTooOld = messageToMyself
+	const auto revokeLimit = peer->isUser()
+		? config.revokePrivateTimeLimit
+		: config.revokeTimeLimit;
+	const auto messageTooOld = (messageToMyself || chatAdmin)
 		? false
-		: peer->isUser()
-		? (now - date() >= config.revokePrivateTimeLimit)
-		: (now - date() >= config.revokeTimeLimit);
+		: (revokeLimit <= 0 || (now - date() >= revokeLimit));
 	if (!isRegular() || messageToMyself || messageTooOld || isPost()) {
 		return false;
 	}

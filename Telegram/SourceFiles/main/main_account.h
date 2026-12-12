@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "mtproto/mtp_instance.h"
 #include "mtproto/mtproto_auth_key.h"
@@ -120,6 +121,7 @@ public:
 
 private:
 	static constexpr auto kDefaultSaveDelay = crl::time(1000);
+	static constexpr auto kLogoutTimeout = crl::time(3000);
 	enum class DestroyReason {
 		Quitting,
 		LoggedOut,
@@ -139,11 +141,13 @@ private:
 	void destroyMtpKeys(MTP::AuthKeysList &&keys);
 	void resetAuthorizationKeys();
 
+	void finishForcedLocalLogout();
 	void loggedOut();
 	void destroySession(DestroyReason reason);
 
 	const not_null<Domain*> _domain;
 	const std::unique_ptr<Storage::Account> _local;
+	base::Timer _logoutTimeoutTimer;
 
 	std::unique_ptr<MTP::Instance> _mtp;
 	rpl::variable<MTP::Instance*> _mtpValue;

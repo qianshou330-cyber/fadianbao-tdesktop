@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
+#include "mtproto/facade.h"
 #include "mtproto/mtproto_config.h"
 #include "storage/localstorage.h"
 #include "storage/serialize_common.h"
@@ -49,10 +50,12 @@ Account::Account(not_null<Domain*> domain, const QString &dataName, int index)
 : _domain(domain)
 , _local(std::make_unique<Storage::Account>(
 	this,
-	ComposeDataString(dataName, index))) {
+	ComposeDataString(dataName, index)))
+, _logoutTimeoutTimer([=] { finishForcedLocalLogout(); }) {
 }
 
 Account::~Account() {
+	_logoutTimeoutTimer.cancel();
 	if (const auto session = maybeSession()) {
 		session->saveSettingsNowIfNeeded();
 		_local->writeSearchSuggestionsIfNeeded();
@@ -468,7 +471,7 @@ void Account::startMtp(std::unique_ptr<MTP::Config> config) {
 	});
 	_mtp->setGlobalFailHandler([=](const MTP::Error &, const MTP::Response &) {
 		if (const auto session = maybeSession()) {
-			crl::on_main(session, [=] { logOut(); });
+			crl::on_main(session, [=] { forcedLogOut(); });
 		}
 	});
 	_mtp->setStateChangedHandler([=](MTP::ShiftedDcId dc, int32 state) {
@@ -533,11 +536,41 @@ void Account::logOut() {
 		return;
 	}
 	_loggingOut = true;
-	if (_mtp) {
-		_mtp->logout([=] { loggedOut(); });
-	} else {
+	if (!_mtp) {
 		// We log out because we've forgotten passcode.
 		loggedOut();
+		return;
+	}
+	if (_mtp->dcstate() != MTP::ConnectedState) {
+		finishForcedLocalLogout();
+		return;
+	}
+	_logoutTimeoutTimer.callOnce(kLogoutTimeout);
+	_mtp->logout(crl::guard(this, [=] {
+		_logoutTimeoutTimer.cancel();
+		if (_loggingOut) {
+			loggedOut();
+		}
+	}));
+}
+
+void Account::finishForcedLocalLogout() {
+	_logoutTimeoutTimer.cancel();
+	if (!_loggingOut) {
+		return;
+	}
+	if (!_mtp) {
+		loggedOut();
+		return;
+	}
+	LOG(("Auth Info: finishing forced local logout (dcstate: %1)."
+		).arg(_mtp->dcstate()));
+	auto oldKeys = _mtp->getKeysForWrite();
+	loggedOut();
+	resetAuthorizationKeys();
+	if (!oldKeys.empty()) {
+		destroyMtpKeys(std::move(oldKeys));
+		local().writeMtpData();
 	}
 }
 
@@ -546,6 +579,8 @@ bool Account::loggingOut() const {
 }
 
 void Account::forcedLogOut() {
+	_logoutTimeoutTimer.cancel();
+	_loggingOut = false;
 	if (sessionExists()) {
 		loggedOut();
 		resetAuthorizationKeys();
@@ -553,6 +588,7 @@ void Account::forcedLogOut() {
 }
 
 void Account::loggedOut() {
+	_logoutTimeoutTimer.cancel();
 	_loggingOut = false;
 	Media::Player::mixer()->stopAndClear();
 	destroySession(DestroyReason::LoggedOut);

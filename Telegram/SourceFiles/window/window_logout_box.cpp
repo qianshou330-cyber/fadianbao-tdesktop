@@ -136,16 +136,6 @@ void ShowLogoutOptions(
 			tr::lng_logout_clear_cache_about(),
 			st::logoutIconClearCache,
 			[=] { openSettings(Settings::LocalStorageId()); });
-		addRow(
-			tr::lng_logout_contact_support(),
-			tr::lng_logout_contact_support_about(),
-			st::logoutIconContactSupport,
-			[=] {
-				window->invokeForSessionController(
-					&session->account(),
-					nullptr,
-					Settings::OpenAskQuestionConfirm);
-			});
 
 		box->addButton(
 			tr::lng_settings_logout(),
