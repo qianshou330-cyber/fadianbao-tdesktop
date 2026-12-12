@@ -42,7 +42,7 @@ jobs:
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
 
       - name: Checkout repository & cmake submodule
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: TBuild\fadianbao-tdesktop
 
@@ -147,7 +147,7 @@ jobs:
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: TBuild\fadianbao-tdesktop
 

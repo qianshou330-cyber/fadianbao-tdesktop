@@ -75,7 +75,7 @@ jobs:
           echo TBUILD=C:\tb>>%GITHUB_ENV%
 
       - name: Checkout FaDianBao tdesktop with submodules
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: TBuild\fdb
           fetch-depth: 1
