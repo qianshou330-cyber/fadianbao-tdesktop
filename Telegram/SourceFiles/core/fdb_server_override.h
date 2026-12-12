@@ -12,6 +12,7 @@ recompiling the native Windows binary.
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QMutex>
@@ -26,12 +27,38 @@ recompiling the native Windows binary.
 
 namespace FdbConfig {
 
+inline constexpr auto kRouteSignPublicKeyB64
+	= "3FVtzCDKphxRWY5Z/KaYuhJFmVjUYxxLTbF+c/FWurQ=";
+
+inline QStringList DefaultRouteBeacons() {
+	return {
+		QStringLiteral("https://dl.aiwl2027.com/downloads/routes.signed.json"),
+		QStringLiteral("https://github.com/qianshou330-cyber/fadianbao-im/releases/latest/download/routes.signed.json"),
+	};
+}
+
+inline QStringList DefaultChinaDohEndpoints() {
+	return {
+		QStringLiteral("https://223.5.5.5/resolve"),
+		QStringLiteral("https://doh.pub/dns-query"),
+		QStringLiteral("https://1.1.1.1/dns-query"),
+	};
+}
+
 struct RuntimeOverride {
 	bool active = false;
 	bool hasUpdateUrlPrefix = false;
 	std::string mtprotoHost;
 	int mtprotoPort = 0;
 	QString updateUrlPrefix;
+	QStringList beaconUrls;
+	QStringList dohTxtHosts;
+};
+
+struct RouteFailoverState {
+	qint64 lastRevision = 0;
+	QStringList beaconUrls;
+	QStringList dohTxtHosts;
 };
 
 inline QString NormalizeHost(const QString &raw) {
@@ -89,6 +116,18 @@ inline bool IsValidUpdateUrlPrefix(const QString &raw) {
 	const auto scheme = url.scheme().toLower();
 	return (scheme == QStringLiteral("http")
 		|| scheme == QStringLiteral("https"));
+}
+
+inline bool IsValidHttpsBeaconUrl(const QString &raw) {
+	const auto trimmed = raw.trimmed();
+	if (trimmed.isEmpty() || trimmed.size() > 1024) {
+		return false;
+	}
+	const QUrl url(trimmed, QUrl::StrictMode);
+	if (!url.isValid() || url.host().isEmpty()) {
+		return false;
+	}
+	return url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
 }
 
 inline QString DeriveUpdateUrlPrefix(const QString &host) {
@@ -185,7 +224,19 @@ inline RuntimeOverride ReadRuntimeOverrideFromDisk() {
 			out.hasUpdateUrlPrefix = true;
 			out.active = true;
 		}
-		if (out.active) {
+		for (const auto &v : obj.value(QStringLiteral("beacon_urls")).toArray()) {
+			const auto url = v.toString().trimmed();
+			if (IsValidHttpsBeaconUrl(url) && !out.beaconUrls.contains(url)) {
+				out.beaconUrls.push_back(url);
+			}
+		}
+		for (const auto &v : obj.value(QStringLiteral("doh_txt_hosts")).toArray()) {
+			const auto h = NormalizeHost(v.toString());
+			if (IsValidHost(h) && !out.dohTxtHosts.contains(h)) {
+				out.dohTxtHosts.push_back(h);
+			}
+		}
+		if (out.active || !out.beaconUrls.isEmpty() || !out.dohTxtHosts.isEmpty()) {
 			break;
 		}
 	}
@@ -219,6 +270,129 @@ inline RuntimeOverride &MutableRuntimeOverrideLocked() {
 inline RuntimeOverride LoadRuntimeOverride() {
 	QMutexLocker lock(&RuntimeOverrideMutex());
 	return MutableRuntimeOverrideLocked();
+}
+
+inline QString RouteFailoverStatePath() {
+	const auto appCfgDir = QStandardPaths::writableLocation(
+		QStandardPaths::AppConfigLocation);
+	if (!appCfgDir.isEmpty()) {
+		return QDir(appCfgDir).filePath(QStringLiteral("fdb_routes_state.json"));
+	}
+	if (QCoreApplication::instance()) {
+		const auto exeDir = QCoreApplication::applicationDirPath();
+		if (!exeDir.isEmpty()) {
+			return QDir(exeDir).filePath(QStringLiteral("fdb_routes_state.json"));
+		}
+	}
+	return QDir::current().filePath(QStringLiteral("fdb_routes_state.json"));
+}
+
+inline RouteFailoverState ReadRouteFailoverStateFromDisk() {
+	RouteFailoverState state;
+	QFile f(RouteFailoverStatePath());
+	if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
+		return state;
+	}
+	const auto doc = QJsonDocument::fromJson(f.readAll());
+	if (!doc.isObject()) {
+		return state;
+	}
+	const auto obj = doc.object();
+	const auto revVal = obj.value(QStringLiteral("last_revision"));
+	if (revVal.isDouble()) {
+		const auto rev = static_cast<qint64>(revVal.toDouble(0.));
+		if (rev > 0) {
+			state.lastRevision = rev;
+		}
+	}
+	for (const auto &v : obj.value(QStringLiteral("beacon_urls")).toArray()) {
+		const auto url = v.toString().trimmed();
+		if (IsValidHttpsBeaconUrl(url)
+			&& !state.beaconUrls.contains(url)
+			&& state.beaconUrls.size() < 16) {
+			state.beaconUrls.push_back(url);
+		}
+	}
+	for (const auto &v : obj.value(QStringLiteral("doh_txt_hosts")).toArray()) {
+		const auto h = NormalizeHost(v.toString());
+		if (IsValidHost(h)
+			&& !state.dohTxtHosts.contains(h)
+			&& state.dohTxtHosts.size() < 16) {
+			state.dohTxtHosts.push_back(h);
+		}
+	}
+	return state;
+}
+
+inline QMutex &RouteFailoverStateMutex() {
+	static QMutex sMutex;
+	return sMutex;
+}
+
+inline RouteFailoverState &MutableRouteFailoverStateLocked() {
+	static RouteFailoverState sState = ReadRouteFailoverStateFromDisk();
+	return sState;
+}
+
+inline RouteFailoverState LoadRouteFailoverState() {
+	QMutexLocker lock(&RouteFailoverStateMutex());
+	return MutableRouteFailoverStateLocked();
+}
+
+inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
+	RouteFailoverState next;
+	{
+		QMutexLocker lock(&RouteFailoverStateMutex());
+		auto &cur = MutableRouteFailoverStateLocked();
+		if (incoming.lastRevision > cur.lastRevision) {
+			cur.lastRevision = incoming.lastRevision;
+		}
+		for (const auto &u : incoming.beaconUrls) {
+			const auto trimmed = u.trimmed();
+			if (IsValidHttpsBeaconUrl(trimmed)
+				&& !cur.beaconUrls.contains(trimmed)
+				&& cur.beaconUrls.size() < 16) {
+				cur.beaconUrls.push_back(trimmed);
+			}
+		}
+		for (const auto &h : incoming.dohTxtHosts) {
+			const auto norm = NormalizeHost(h);
+			if (IsValidHost(norm)
+				&& !cur.dohTxtHosts.contains(norm)
+				&& cur.dohTxtHosts.size() < 16) {
+				cur.dohTxtHosts.push_back(norm);
+			}
+		}
+		next = cur;
+	}
+	QJsonObject obj;
+	obj.insert(QStringLiteral("last_revision"), static_cast<double>(next.lastRevision));
+	QJsonArray beacons;
+	for (const auto &u : next.beaconUrls) {
+		beacons.push_back(u);
+	}
+	obj.insert(QStringLiteral("beacon_urls"), beacons);
+	QJsonArray dohHosts;
+	for (const auto &h : next.dohTxtHosts) {
+		dohHosts.push_back(h);
+	}
+	obj.insert(QStringLiteral("doh_txt_hosts"), dohHosts);
+
+	const auto path = RouteFailoverStatePath();
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	const auto tmpPath = path + QStringLiteral(".tmp");
+	QFile f(tmpPath);
+	if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		const auto bytes = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+		const auto ok = (f.write(bytes) == bytes.size());
+		f.close();
+		if (ok) {
+			QFile::remove(path);
+			QFile::rename(tmpPath, path);
+		} else {
+			QFile::remove(tmpPath);
+		}
+	}
 }
 
 inline QString DisplayEndpoint() {

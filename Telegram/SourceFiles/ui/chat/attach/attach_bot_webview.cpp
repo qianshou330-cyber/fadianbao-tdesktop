@@ -27,8 +27,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/separate_panel.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/integration.h"
@@ -54,8 +56,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QtMath>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QMouseEvent>
+#include <QtGui/QPainterPath>
 #include <QtGui/QWindow>
 #include <QtGui/QScreen>
+#include <QtWidgets/QToolTip>
 
 #include <algorithm>
 #include <memory>
@@ -436,6 +441,7 @@ void LogNativeMessageRejected(
 
 enum class SharedPanelMenuAction {
 	None,
+	Minimize,
 	Settings,
 	OpenBot,
 	Reload,
@@ -471,6 +477,7 @@ struct SharedPanelMenuBuildArgs {
 };
 
 struct SharedPanelMenuDispatchArgs {
+	Fn<void()> minimize;
 	Fn<void()> settings;
 	Fn<void()> reload;
 	Fn<void()> openInBrowser;
@@ -482,6 +489,8 @@ struct SharedPanelMenuDispatchArgs {
 
 [[nodiscard]] QString SharedPanelMenuActionId(SharedPanelMenuAction action) {
 	switch (action) {
+	case SharedPanelMenuAction::Minimize:
+		return u"minimize"_q;
 	case SharedPanelMenuAction::Settings:
 		return u"settings"_q;
 	case SharedPanelMenuAction::OpenBot:
@@ -548,7 +557,9 @@ struct ParsedSharedPanelMenuAction {
 
 [[nodiscard]] ParsedSharedPanelMenuAction ParseSharedPanelMenuAction(
 		const QString &id) {
-	if (id == u"settings"_q) {
+	if (id == u"minimize"_q) {
+		return { SharedPanelMenuAction::Minimize };
+	} else if (id == u"settings"_q) {
 		return { SharedPanelMenuAction::Settings };
 	} else if (id == u"open_bot"_q) {
 		return { SharedPanelMenuAction::OpenBot };
@@ -588,6 +599,11 @@ void DispatchSharedPanelMenuAction(
 		const SharedPanelMenuDispatchArgs &dispatch) {
 	const auto parsed = ParseSharedPanelMenuAction(id);
 	switch (parsed.action) {
+	case SharedPanelMenuAction::Minimize:
+		if (dispatch.minimize) {
+			dispatch.minimize();
+		}
+		break;
 	case SharedPanelMenuAction::Settings:
 		if (dispatch.settings) {
 			dispatch.settings();
@@ -708,6 +724,12 @@ void DispatchSharedPanelMenuAction(
 			.isSeparator = true,
 		});
 	}
+	result.push_back({
+		.id = SharedPanelMenuActionId(SharedPanelMenuAction::Minimize),
+		.text = u"最小化为悬浮球"_q,
+		.iconKey = u"minimize"_q,
+		.icon = &st::menuIconPin,
+	});
 	if (args.hasSettings) {
 		result.push_back({
 			.id = SharedPanelMenuActionId(SharedPanelMenuAction::Settings),
@@ -1249,6 +1271,227 @@ QPoint Panel::Button::prepareRippleStartPosition() const {
 		- QPoint(_st.padding.left(), _st.padding.top());
 }
 
+class Panel::FullscreenCapsule final : public RpWidget {
+public:
+	static constexpr auto kSegmentWidth = 38;
+	static constexpr auto kWidth = kSegmentWidth * 3;
+	static constexpr auto kHeight = 34;
+	static constexpr auto kMarginRight = 14;
+	static constexpr auto kMarginTop = 10;
+
+	FullscreenCapsule(
+		not_null<QWidget*> parent,
+		Fn<void(QPoint)> onMore,
+		Fn<void()> onMinimize,
+		Fn<void()> onClose);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
+
+private:
+	enum class Segment : uchar {
+		None,
+		More,
+		Minimize,
+		Close,
+	};
+
+	[[nodiscard]] Segment segmentAt(QPoint pos) const;
+	[[nodiscard]] QRect segmentRect(Segment segment) const;
+	void setHovered(Segment segment);
+
+	Fn<void(QPoint)> _onMore;
+	Fn<void()> _onMinimize;
+	Fn<void()> _onClose;
+	Segment _hovered = Segment::None;
+	Segment _pressed = Segment::None;
+
+};
+
+Panel::FullscreenCapsule::FullscreenCapsule(
+	not_null<QWidget*> parent,
+	Fn<void(QPoint)> onMore,
+	Fn<void()> onMinimize,
+	Fn<void()> onClose)
+: RpWidget(parent)
+, _onMore(std::move(onMore))
+, _onMinimize(std::move(onMinimize))
+, _onClose(std::move(onClose)) {
+	setWindowFlags(Qt::WindowFlags(Qt::FramelessWindowHint)
+		| Qt::BypassWindowManagerHint
+		| Qt::NoDropShadowWindowHint
+		| Qt::Tool);
+	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
+	setAttribute(Qt::WA_TranslucentBackground, true);
+	setAttribute(Qt::WA_NoSystemBackground, true);
+	setAttribute(Qt::WA_ShowWithoutActivating, true);
+	setMouseTracking(true);
+	setCursor(style::cur_pointer);
+	resize(kWidth, kHeight);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	if (const auto s = parent->screen()) {
+		setScreen(s);
+	}
+#endif // Qt >= 6.0.0
+	Platform::KeepOnCurrentSpace(this);
+}
+
+auto Panel::FullscreenCapsule::segmentAt(QPoint pos) const -> Segment {
+	if (!rect().contains(pos)) {
+		return Segment::None;
+	}
+	if (pos.x() < kSegmentWidth) {
+		return Segment::More;
+	} else if (pos.x() < kSegmentWidth * 2) {
+		return Segment::Minimize;
+	}
+	return Segment::Close;
+}
+
+QRect Panel::FullscreenCapsule::segmentRect(Segment segment) const {
+	switch (segment) {
+	case Segment::More:
+		return QRect(0, 0, kSegmentWidth, kHeight);
+	case Segment::Minimize:
+		return QRect(kSegmentWidth, 0, kSegmentWidth, kHeight);
+	case Segment::Close:
+		return QRect(kSegmentWidth * 2, 0, kSegmentWidth, kHeight);
+	case Segment::None:
+		break;
+	}
+	return QRect();
+}
+
+void Panel::FullscreenCapsule::setHovered(Segment segment) {
+	if (_hovered == segment) {
+		return;
+	}
+	_hovered = segment;
+	switch (_hovered) {
+	case Segment::More:
+		setToolTip(u"更多"_q);
+		break;
+	case Segment::Minimize:
+		setToolTip(u"最小化为悬浮球"_q);
+		break;
+	case Segment::Close:
+		setToolTip(u"关闭"_q);
+		break;
+	case Segment::None:
+		setToolTip(QString());
+		QToolTip::hideText();
+		break;
+	}
+	update();
+}
+
+void Panel::FullscreenCapsule::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+
+	const auto pill = QRectF(0.5, 0.5, width() - 1., height() - 1.);
+	const auto radius = pill.height() / 2.;
+	auto clip = QPainterPath();
+	clip.addRoundedRect(pill, radius, radius);
+
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(20, 22, 26, 166));
+	p.drawPath(clip);
+
+	const auto activeSegment = (_pressed != Segment::None)
+		? _pressed
+		: _hovered;
+	if (activeSegment != Segment::None) {
+		p.save();
+		p.setClipPath(clip);
+		const auto alpha = (_pressed != Segment::None) ? 62 : 36;
+		const auto fill = (activeSegment == Segment::Close)
+			? QColor(235, 77, 75, (_pressed != Segment::None) ? 190 : 140)
+			: QColor(255, 255, 255, alpha);
+		p.fillRect(segmentRect(activeSegment), fill);
+		p.restore();
+	}
+
+	p.setBrush(Qt::NoBrush);
+	p.setPen(QPen(QColor(255, 255, 255, 64), 1.));
+	p.drawRoundedRect(pill, radius, radius);
+
+	// Crisp vertical hairlines separating [··· | — | ×].
+	p.setPen(QPen(QColor(255, 255, 255, 56), 1.));
+	p.drawLine(QPointF(kSegmentWidth, 10.), QPointF(kSegmentWidth, height() - 10.));
+	p.drawLine(QPointF(kSegmentWidth * 2., 10.), QPointF(kSegmentWidth * 2., height() - 10.));
+
+	const auto fg = QColor(255, 255, 255, 242);
+	const auto cy = height() / 2.;
+
+	// Left segment: ··· (More)
+	p.setPen(Qt::NoPen);
+	p.setBrush(fg);
+	const auto moreCx = kSegmentWidth / 2.;
+	p.drawEllipse(QPointF(moreCx - 6.5, cy), 1.6, 1.6);
+	p.drawEllipse(QPointF(moreCx, cy), 2.1, 2.1);
+	p.drawEllipse(QPointF(moreCx + 6.5, cy), 1.6, 1.6);
+
+	// Middle segment: — (Minimize to floating bubble)
+	auto stroke = QPen(fg, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+	p.setPen(stroke);
+	p.setBrush(Qt::NoBrush);
+	const auto minCx = kSegmentWidth * 1.5;
+	p.drawLine(QPointF(minCx - 5.5, cy), QPointF(minCx + 5.5, cy));
+
+	// Right segment: × (Close)
+	const auto closeCx = kSegmentWidth * 2.5;
+	constexpr auto kCrossHalf = 4.6;
+	p.drawLine(
+		QPointF(closeCx - kCrossHalf, cy - kCrossHalf),
+		QPointF(closeCx + kCrossHalf, cy + kCrossHalf));
+	p.drawLine(
+		QPointF(closeCx + kCrossHalf, cy - kCrossHalf),
+		QPointF(closeCx - kCrossHalf, cy + kCrossHalf));
+}
+
+void Panel::FullscreenCapsule::mouseMoveEvent(QMouseEvent *e) {
+	setHovered(segmentAt(e->pos()));
+}
+
+void Panel::FullscreenCapsule::mousePressEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	_pressed = segmentAt(e->pos());
+	update();
+}
+
+void Panel::FullscreenCapsule::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	const auto pressed = base::take(_pressed);
+	const auto released = segmentAt(e->pos());
+	setHovered(released);
+	if (pressed == Segment::None || pressed != released) {
+		update();
+		return;
+	}
+	if (pressed == Segment::More && _onMore) {
+		_onMore(mapToGlobal(QPoint(width(), height() + 4)));
+	} else if (pressed == Segment::Minimize && _onMinimize) {
+		_onMinimize();
+	} else if (pressed == Segment::Close && _onClose) {
+		_onClose();
+	}
+	update();
+}
+
+void Panel::FullscreenCapsule::leaveEventHook(QEvent *e) {
+	setHovered(Segment::None);
+}
+
 Panel::WebviewWithLifetime::WebviewWithLifetime(
 	QWidget *parent,
 	Webview::WindowConfig config)
@@ -1315,28 +1558,73 @@ Panel::Panel(Args &&args)
 			sendViewport();
 			return;
 		}
-		_widget->toggleFullScreen(fullscreen);
+		if (!_minimized) {
+			_widget->toggleFullScreen(fullscreen);
+		}
 		layoutButtons();
+		updateCapsuleVisibility();
+		crl::on_main(_widget.get(), [=] {
+			updateCapsuleVisibility();
+		});
 		sendFullScreen();
 		sendSafeArea();
 		sendContentSafeArea();
 	}, _widget->lifetime());
 
 	_widget->fullScreenValue(
-	) | rpl::on_next([=](bool fullscreen) {
-		if (!_externalShell) {
+	) | rpl::skip(1) | rpl::on_next([=](bool fullscreen) {
+		if (!_externalShell && !_minimized) {
 			_fullscreen = fullscreen;
+			updateCapsuleVisibility();
 		}
 	}, _widget->lifetime());
 
+	if (!_externalShell) {
+		_widget->geometryValue(
+		) | rpl::on_next([=] {
+			updateCapsuleGeometry();
+			if (_fullscreen.current() && !_minimized) {
+				hideNativeTopRightFullScreenButtons();
+			}
+		}, _widget->lifetime());
+
+		_widget->shownValue(
+		) | rpl::on_next([=](bool shown) {
+			if (shown && !_minimized && !_hiddenForPayment) {
+				if (_fullscreen.current() && !_widget->isFullScreen()) {
+					_widget->toggleFullScreen(true);
+				}
+			}
+			updateCapsuleVisibility();
+			crl::on_main(_widget.get(), [=] {
+				updateCapsuleVisibility();
+			});
+		}, _widget->lifetime());
+
+		_widget->events(
+		) | rpl::on_next([=](not_null<QEvent*> e) {
+			const auto type = e->type();
+			if (type == QEvent::WindowStateChange
+				|| type == QEvent::WindowActivate
+				|| type == QEvent::Show
+				|| type == QEvent::Hide) {
+				crl::on_main(_widget.get(), [=] {
+					updateCapsuleVisibility();
+				});
+			}
+		}, _widget->lifetime());
+	}
+
 	_widget->closeRequests(
-	) | rpl::on_next([=] {
+	) | rpl::filter([=] {
+		return !_minimized;
+	}) | rpl::on_next([=] {
 		requestWindowClose();
 	}, _widget->lifetime());
 
 	_widget->closeEvents(
 	) | rpl::filter([=] {
-		return !_hiddenForPayment;
+		return !_hiddenForPayment && !_minimized;
 	}) | rpl::on_next([=] {
 		requestClose();
 	}, _widget->lifetime());
@@ -1396,6 +1684,8 @@ Panel::Panel(Args &&args)
 Panel::~Panel() {
 	toggleApplicationEventFilter(false);
 	closeExternalShellPopup();
+	_capsuleMenu = nullptr;
+	_capsule = nullptr;
 	base::take(_webview);
 	_progress = nullptr;
 	_externalLayer = nullptr;
@@ -1560,6 +1850,10 @@ void Panel::setupDownloadsProgress(
 }
 
 void Panel::requestActivate() {
+	if (_minimized) {
+		restore();
+		return;
+	}
 	if (_externalShell) {
 		if (_webview) {
 			_webview->window.focus();
@@ -1567,6 +1861,10 @@ void Panel::requestActivate() {
 		return;
 	}
 	_widget->showAndActivate();
+	if (_fullscreen.current() && !_widget->isFullScreen()) {
+		_widget->toggleFullScreen(true);
+	}
+	updateCapsuleVisibility();
 	if (const auto widget = _webview ? _webview->window.widget() : nullptr) {
 		InvokeQueued(widget, [=] {
 			if (widget->isVisible()) {
@@ -1695,48 +1993,12 @@ void Panel::hideWebviewProgress() {
 	toggleProgress(false);
 }
 
-bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
-	_bottomText = std::move(args.bottom);
-	_externalUrl = args.url;
-	_sameOrigin = args.sameOrigin;
-	_initialOrigin = OriginFromUrl(args.url);
-	if (_allowInsecureSsl) {
-		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1."
-			).arg(_initialOrigin));
-	}
-	if (_externalShell && !_webview) {
-		resetExternalShellIdentity();
-	}
-	if (!_webview && !createWebview(params)) {
-		return false;
-	}
-	const auto allowBack = false;
-	showWebviewProgress();
-	if (!_externalShell) {
-		_widget->hideLayer(anim::type::instant);
-	}
-	updateThemeParams(params);
-	const auto url = args.url;
-	if (_externalShell) {
-		_externalShellBootstrapped = false;
-		NavigateToExternalShellTop(&_webview->window);
-	} else {
-		_webview->window.navigate(url);
-		_widget->setBackAllowed(allowBack);
-	}
-
-	rpl::duplicate(args.downloadsProgress) | rpl::on_next([=] {
-		_downloadsUpdated.fire({});
-		if (_externalShell && _externalShellBootstrapped) {
-			sendExternalShellMenu();
-		}
-	}, lifetime());
-
-	if (_externalShell) {
-		return true;
-	}
-
+void Panel::fillNativePanelMenu(const Ui::Menu::MenuCallback &callback) {
+	const auto url = _externalUrl;
 	const auto dispatch = SharedPanelMenuDispatchArgs{
+		.minimize = [=] {
+			minimize();
+		},
 		.settings = [=] {
 			_lastUserInteraction = crl::now();
 			postEvent("settings_button_pressed");
@@ -1769,28 +2031,73 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			_delegate->botDownloadsAction(id, type);
 		},
 	};
+	const auto &downloads = _delegate->botDownloads(true);
+	const auto items = BuildSharedPanelMenuItems({
+		.downloads = &downloads,
+		.hasSettings = _webview
+			&& _webview->window.widget()
+			&& _hasSettingsButton,
+		.hasOpenInBrowser = IsHttpUrl(_externalUrl),
+		.buttons = _menuButtons,
+	});
+	FillNativeSharedPanelMenu(
+		callback,
+		items,
+		[=] {
+			return rpl::single(_delegate->botDownloads(true))
+				| rpl::then(_downloadsUpdated.events(
+				) | rpl::map([=] {
+					return _delegate->botDownloads();
+				}));
+		},
+		dispatch);
+}
+
+bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
+	_bottomText = std::move(args.bottom);
+	_externalUrl = args.url;
+	_sameOrigin = args.sameOrigin;
+	_initialOrigin = OriginFromUrl(args.url);
+	if (_allowInsecureSsl) {
+		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1."
+			).arg(_initialOrigin));
+	}
+	if (_externalShell && !_webview) {
+		resetExternalShellIdentity();
+	}
+	if (!_webview && !createWebview(params)) {
+		return false;
+	}
+	const auto allowBack = false;
+	showWebviewProgress();
+	if (!_externalShell) {
+		_widget->hideLayer(anim::type::instant);
+	}
+	updateThemeParams(params);
+	const auto url = args.url;
+	if (_externalShell) {
+		_externalShellBootstrapped = false;
+		NavigateToExternalShellTop(&_webview->window);
+	} else {
+		_webview->window.navigate(url);
+		_backVisible = allowBack;
+		_widget->setBackAllowed(allowBack);
+	}
+
+	rpl::duplicate(args.downloadsProgress) | rpl::on_next([=] {
+		_downloadsUpdated.fire({});
+		if (_externalShell && _externalShellBootstrapped) {
+			sendExternalShellMenu();
+		}
+	}, lifetime());
+
+	if (_externalShell) {
+		return true;
+	}
+
 	_widget->setMenuAllowed([=](
 			const Ui::Menu::MenuCallback &callback) {
-		const auto &downloads = _delegate->botDownloads(true);
-		const auto items = BuildSharedPanelMenuItems({
-			.downloads = &downloads,
-			.hasSettings = _webview
-				&& _webview->window.widget()
-				&& _hasSettingsButton,
-			.hasOpenInBrowser = IsHttpUrl(_externalUrl),
-			.buttons = _menuButtons,
-		});
-		FillNativeSharedPanelMenu(
-			callback,
-			items,
-			[=] {
-				return rpl::single(_delegate->botDownloads(true))
-					| rpl::then(_downloadsUpdated.events(
-					) | rpl::map([=] {
-						return _delegate->botDownloads();
-					}));
-			},
-			dispatch);
+		fillNativePanelMenu(callback);
 	}, [=, progress = std::move(args.downloadsProgress)](
 			not_null<RpWidget*> button,
 			bool fullscreen) {
@@ -1799,6 +2106,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			rpl::duplicate(progress),
 			fullscreen);
 	});
+	updateCapsuleVisibility();
 
 	return true;
 }
@@ -2061,6 +2369,9 @@ void Panel::sendExternalShellAssets() {
 
 void Panel::handleExternalShellMenuAction(const QString &id) {
 	DispatchSharedPanelMenuAction(id, {
+		.minimize = [=] {
+			minimize();
+		},
 		.settings = [=] {
 			_lastUserInteraction = crl::now();
 			postEvent("settings_button_pressed");
@@ -2459,6 +2770,8 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 				} else {
 					requestClose();
 				}
+			} else if (command == "shell_minimize") {
+				minimize();
 			} else if (command == "shell_menu_request") {
 				if (_webviewBlockCount <= 0) {
 					sendExternalShellAssets();
@@ -3499,12 +3812,14 @@ void Panel::processButtonMessage(
 }
 
 void Panel::processBackButtonMessage(const QJsonObject &args) {
+	const auto visible = args["is_visible"].toBool();
 	if (_externalShell) {
-		_externalBackVisible = args["is_visible"].toBool();
+		_externalBackVisible = visible;
 		sendExternalShellChrome();
 		return;
 	}
-	_widget->setBackAllowed(args["is_visible"].toBool());
+	_backVisible = visible;
+	_widget->setBackAllowed(visible);
 }
 
 void Panel::processSettingsButtonMessage(const QJsonObject &args) {
@@ -3792,6 +4107,7 @@ void Panel::showBox(
 	}
 	if (const auto widget = _webview ? _webview->window.widget() : nullptr) {
 		_layerShown = true;
+		updateCapsuleVisibility();
 		const auto hideNow = !widget->isHidden();
 		const auto raw = box.data();
 		_webview->boxes.push_back(raw);
@@ -3813,6 +4129,7 @@ void Panel::showBox(
 					widget->show();
 					layoutButtons();
 				}
+				updateCapsuleVisibility();
 			}
 		}, _webview->boxesLifetime);
 
@@ -3972,17 +4289,27 @@ void Panel::invoiceClosed(const QString &slug, const QString &status) {
 	});
 	if (_hiddenForPayment && !_closeRequested) {
 		_hiddenForPayment = false;
+		if (_minimized) {
+			return;
+		}
 		if (_externalShell) {
 			_webview->window.setVisible(true);
 			_webview->window.focus();
 		} else {
 			_widget->showAndActivate();
+			if (_fullscreen.current() && !_widget->isFullScreen()) {
+				_widget->toggleFullScreen(true);
+			}
+			updateCapsuleVisibility();
 		}
 	}
 }
 
 void Panel::hideForPayment() {
 	_hiddenForPayment = true;
+	_capsuleMenu = nullptr;
+	updateCapsuleVisibility();
+	hideAllNativeFullScreenButtons();
 	if (_externalShell) {
 		if (_webview) {
 			_webview->window.setVisible(false);
@@ -3990,6 +4317,210 @@ void Panel::hideForPayment() {
 	} else {
 		_widget->hideGetDuration();
 	}
+}
+
+void Panel::ensureCapsule() {
+	if (_externalShell || _capsule || !_widget) {
+		return;
+	}
+	_capsule = std::make_unique<FullscreenCapsule>(
+		_widget.get(),
+		[=](QPoint globalPos) {
+			openCapsuleMenu(globalPos);
+		},
+		[=] {
+			minimize();
+		},
+		[=] {
+			requestWindowClose();
+		});
+	updateCapsuleGeometry();
+}
+
+void Panel::updateCapsuleGeometry() {
+	if (!_capsule || !_widget) {
+		return;
+	}
+	const auto geo = _widget->geometry();
+	if (geo.isEmpty()) {
+		return;
+	}
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	if (const auto s = _widget->screen(); s && _capsule->screen() != s) {
+		_capsule->setScreen(s);
+	}
+#endif // Qt >= 6.0.0
+	_capsule->move(
+		geo.x() + geo.width()
+			- FullscreenCapsule::kWidth
+			- FullscreenCapsule::kMarginRight,
+		geo.y() + FullscreenCapsule::kMarginTop);
+}
+
+void Panel::hideNativeTopRightFullScreenButtons() {
+	if (_externalShell || !_widget) {
+		return;
+	}
+	const auto centerX = _widget->geometry().center().x();
+	for (const auto child : _widget->findChildren<QWidget*>(
+			QString(),
+			Qt::FindDirectChildrenOnly)) {
+		if (!child
+			|| child == _capsule.get()
+			|| child == _capsuleMenu.get()
+			|| !child->isWindow()
+			|| !(child->windowFlags() & Qt::Tool)) {
+			continue;
+		}
+		if (child->width() <= 80
+			&& child->height() <= 80
+			&& child->geometry().left() >= centerX) {
+			child->hide();
+		}
+	}
+}
+
+void Panel::hideAllNativeFullScreenButtons() {
+	if (_externalShell || !_widget) {
+		return;
+	}
+	for (const auto child : _widget->findChildren<QWidget*>(
+			QString(),
+			Qt::FindDirectChildrenOnly)) {
+		if (!child
+			|| child == _capsule.get()
+			|| child == _capsuleMenu.get()
+			|| !child->isWindow()
+			|| !(child->windowFlags() & Qt::Tool)) {
+			continue;
+		}
+		if (child->width() <= 80 && child->height() <= 80) {
+			child->hide();
+		}
+	}
+}
+
+void Panel::updateCapsuleVisibility() {
+	if (_externalShell || !_widget) {
+		return;
+	}
+	const auto shouldShow = _fullscreen.current()
+		&& !_minimized
+		&& !_hiddenForPayment
+		&& !_layerShown
+		&& !_closeRequested
+		&& _widget->isVisible();
+	if (!shouldShow) {
+		if (_capsule) {
+			_capsule->hide();
+		}
+		if (_minimized || _hiddenForPayment || _closeRequested) {
+			hideAllNativeFullScreenButtons();
+		}
+		return;
+	}
+	ensureCapsule();
+	updateCapsuleGeometry();
+	hideNativeTopRightFullScreenButtons();
+	if (_capsule) {
+		if (_capsule->isHidden()) {
+			_capsule->show();
+		}
+		_capsule->raise();
+	}
+}
+
+void Panel::openCapsuleMenu(QPoint globalPos) {
+	if (!_widget || _minimized || _closeRequested) {
+		return;
+	}
+	_capsuleMenu = nullptr;
+	_capsuleMenu = base::make_unique_q<PopupMenu>(
+		_widget.get(),
+		st::botWebViewMenu);
+	fillNativePanelMenu(Ui::Menu::CreateAddActionCallback(_capsuleMenu));
+	if (_capsuleMenu->empty()) {
+		_capsuleMenu = nullptr;
+		return;
+	}
+	_capsuleMenu->setForcedOrigin(PanelAnimation::Origin::TopRight);
+	_capsuleMenu->popup(globalPos);
+}
+
+void Panel::minimize() {
+	if (_minimized || _closeRequested) {
+		return;
+	}
+	_minimized = true;
+	_capsuleMenu = nullptr;
+	updateCapsuleVisibility();
+	hideAllNativeFullScreenButtons();
+	postEvent("visibility_changed", QJsonObject{
+		{ u"is_visible"_q, false },
+	});
+	if (_externalShell) {
+		if (_webview) {
+			_webview->window.setVisible(false);
+		}
+	} else {
+		_widget->hideForStacking();
+	}
+	_delegate->botMinimizedChanged(true);
+}
+
+void Panel::restore() {
+	if (!_minimized || _closeRequested) {
+		return;
+	}
+	_minimized = false;
+	if (_externalShell) {
+		if (_webview) {
+			_webview->window.setVisible(true);
+			_webview->window.focus();
+		}
+	} else {
+		_widget->showAndActivate();
+		if (_fullscreen.current() && !_widget->isFullScreen()) {
+			_widget->toggleFullScreen(true);
+		}
+		if (_backVisible && _fullscreen.current()) {
+			const auto centerX = _widget->geometry().center().x();
+			for (const auto child : _widget->findChildren<QWidget*>(
+					QString(),
+					Qt::FindDirectChildrenOnly)) {
+				if (child
+					&& child != _capsule.get()
+					&& child != _capsuleMenu.get()
+					&& child->isWindow()
+					&& (child->windowFlags() & Qt::Tool)
+					&& child->width() <= 80
+					&& child->height() <= 80
+					&& child->geometry().left() < centerX) {
+					child->show();
+					child->raise();
+				}
+			}
+		}
+		if (const auto widget = _webview ? _webview->window.widget() : nullptr) {
+			InvokeQueued(widget, [=] {
+				if (widget->isVisible()) {
+					_webview->window.focus();
+				}
+			});
+		}
+		updateCapsuleVisibility();
+		crl::on_main(_widget.get(), [=] {
+			updateCapsuleVisibility();
+		});
+	}
+	postEvent("visibility_changed", QJsonObject{
+		{ u"is_visible"_q, true },
+	});
+	_delegate->botMinimizedChanged(false);
+}
+
+bool Panel::isMinimized() const {
+	return _minimized;
 }
 
 void Panel::postEvent(const QString &event) {

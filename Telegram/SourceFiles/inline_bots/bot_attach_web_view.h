@@ -250,6 +250,10 @@ public:
 	[[nodiscard]] WebViewSource source() const;
 
 	void activate();
+	void minimize();
+	void restore();
+	[[nodiscard]] bool isMinimized() const;
+	[[nodiscard]] QString title() const;
 	void close();
 
 	[[nodiscard]] std::shared_ptr<Main::SessionShow> uiShow();
@@ -338,6 +342,7 @@ private:
 	void botOpenTermsOfService() override;
 	void botOpenPrivacyPolicy() override;
 	void botClose() override;
+	void botMinimizedChanged(bool minimized) override;
 
 	const std::shared_ptr<Ui::Show> _parentShow;
 	const not_null<Main::Session*> _session;
@@ -365,6 +370,7 @@ private:
 	mtpRequestId _requestId = 0;
 	mtpRequestId _prolongId = 0;
 
+	QString _panelTitle;
 	QString _panelUrl;
 	std::unique_ptr<Ui::BotWebView::Panel> _panel;
 
@@ -372,6 +378,12 @@ private:
 
 	static base::weak_ptr<WebViewInstance> PendingActivation;
 
+};
+
+struct MinimizedWebViewInfo {
+	base::weak_ptr<WebViewInstance> instance;
+	not_null<UserData*> bot;
+	QString title;
 };
 
 class AttachWebView final : public base::has_weak_ptr {
@@ -435,6 +447,10 @@ public:
 	void close(not_null<WebViewInstance*> instance);
 	void closeAll();
 
+	[[nodiscard]] std::vector<MinimizedWebViewInfo> minimizedInstances() const;
+	[[nodiscard]] rpl::producer<> minimizedInstancesChanges() const;
+	void notifyMinimizedChanged();
+
 	void loadPopularAppBots();
 	[[nodiscard]] auto popularAppBots() const
 		-> const std::vector<not_null<UserData*>> &;
@@ -495,6 +511,7 @@ private:
 	base::flat_map<uint64, JoinChatWebView> _joinChatWebViews;
 	std::vector<std::unique_ptr<WebViewInstance>> _instances;
 	std::vector<std::unique_ptr<WebViewInstance>> _closing;
+	rpl::event_stream<> _minimizedChanges;
 
 	std::vector<not_null<UserData*>> _popularAppBots;
 	mtpRequestId _popularAppBotsRequestId = 0;

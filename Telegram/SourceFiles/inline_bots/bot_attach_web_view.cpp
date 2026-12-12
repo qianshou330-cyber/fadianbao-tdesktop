@@ -977,10 +977,40 @@ WebViewSource WebViewInstance::source() const {
 
 void WebViewInstance::activate() {
 	if (_panel) {
-		_panel->requestActivate();
+		if (_panel->isMinimized()) {
+			_panel->restore();
+		} else {
+			_panel->requestActivate();
+		}
 	} else {
 		PendingActivation = this;
 	}
+}
+
+void WebViewInstance::minimize() {
+	if (_panel) {
+		_panel->minimize();
+	}
+}
+
+void WebViewInstance::restore() {
+	if (_panel) {
+		if (_panel->isMinimized()) {
+			_panel->restore();
+		} else {
+			_panel->requestActivate();
+		}
+	} else {
+		PendingActivation = this;
+	}
+}
+
+bool WebViewInstance::isMinimized() const {
+	return _panel && _panel->isMinimized();
+}
+
+QString WebViewInstance::title() const {
+	return !_panelTitle.isEmpty() ? _panelTitle : _bot->name();
 }
 
 void WebViewInstance::requestFullBot() {
@@ -1492,6 +1522,14 @@ void WebViewInstance::show(ShowArgs &&args) {
 	const auto downloads = &_session->attachWebView().downloads();
 	const auto allowInsecureSsl = _session->appConfig().isMiniAppInsecureHost(
 		args.result.url);
+	const auto defaultFullscreen = _context.fullscreen
+		|| v::is<WebViewSourceMainMenu>(_source)
+		|| v::is<WebViewSourceAttachMenu>(_source);
+	_panelTitle = !args.title.isEmpty()
+		? args.title
+		: (attached != end(bots) && !attached->name.isEmpty())
+		? attached->name
+		: _bot->name();
 	_panelUrl = args.result.url;
 	_panel = Ui::BotWebView::Show({
 		.url = args.result.url,
@@ -1501,7 +1539,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = buttons,
-		.fullscreen = args.result.fullscreen,
+		.fullscreen = (args.result.fullscreen || defaultFullscreen),
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
@@ -1525,6 +1563,7 @@ void WebViewInstance::showGame() {
 		return;
 	}
 	const auto game = v::get<WebViewSourceGame>(_source);
+	_panelTitle = !game.title.isEmpty() ? game.title : _bot->name();
 	_panelUrl = QString::fromUtf8(_button.url);
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
@@ -2445,6 +2484,11 @@ void WebViewInstance::botClose() {
 	crl::on_main(this, [=] { close(); });
 }
 
+void WebViewInstance::botMinimizedChanged(bool minimized) {
+	Q_UNUSED(minimized);
+	_session->attachWebView().notifyMinimizedChanged();
+}
+
 std::shared_ptr<Main::SessionShow> WebViewInstance::uiShow() {
 	class Show final : public Main::SessionShow {
 	public:
@@ -2639,15 +2683,49 @@ void AttachWebView::close(not_null<WebViewInstance*> instance) {
 	if (i == end(_instances)) {
 		return;
 	}
+	const auto wasMinimized = (*i)->isMinimized();
 	auto taken = std::vector<std::unique_ptr<WebViewInstance>>();
 	taken.push_back(base::take(*i));
 	_instances.erase(i);
+	if (wasMinimized) {
+		notifyMinimizedChanged();
+	}
 	destroyDeferred(std::move(taken));
 }
 
 void AttachWebView::closeAll() {
 	cancel();
-	destroyDeferred(base::take(_instances));
+	auto instances = base::take(_instances);
+	const auto hadMinimized = ranges::any_of(instances, [](
+			const std::unique_ptr<WebViewInstance> &instance) {
+		return instance && instance->isMinimized();
+	});
+	if (hadMinimized) {
+		notifyMinimizedChanged();
+	}
+	destroyDeferred(std::move(instances));
+}
+
+std::vector<MinimizedWebViewInfo> AttachWebView::minimizedInstances() const {
+	auto result = std::vector<MinimizedWebViewInfo>();
+	for (const auto &instance : _instances) {
+		if (instance && instance->isMinimized()) {
+			result.push_back({
+				.instance = base::make_weak(instance.get()),
+				.bot = instance->bot(),
+				.title = instance->title(),
+			});
+		}
+	}
+	return result;
+}
+
+rpl::producer<> AttachWebView::minimizedInstancesChanges() const {
+	return _minimizedChanges.events();
+}
+
+void AttachWebView::notifyMinimizedChanged() {
+	_minimizedChanges.fire({});
 }
 
 void AttachWebView::loadPopularAppBots() {
@@ -2837,7 +2915,11 @@ void AttachWebView::open(WebViewDescriptor &&descriptor) {
 	for (const auto &instance : _instances) {
 		if (instance->bot() == descriptor.bot
 			&& instance->source() == descriptor.source) {
-			instance->activate();
+			if (instance->isMinimized()) {
+				instance->restore();
+			} else {
+				instance->activate();
+			}
 			return;
 		}
 	}
@@ -3155,6 +3237,7 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 				.context = {
 					.controller = controller,
 					.action = actionFactory(),
+					.fullscreen = true,
 				},
 				.source = InlineBots::WebViewSourceAttachMenu(),
 			});

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.9)'
+        description: 'Release semver (e.g. 4.0.10)'
         required: false
-        default: '4.0.9'
+        default: '4.0.10'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -92,7 +92,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.9"
+              VER="4.0.10"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -443,11 +443,11 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.9：
-          - 全新欢迎首页升级方案 A「柔雾冰川微弧顶部 + 悬浮黑曜石 60fps 动态 Logo」，支持亮色/夜间双模式自适应、柔和投影、10px 柔化主按钮圆角与云端 `.tgs` 热换肤
-          - 彻底根治连续发送多条语音消息后气泡播放/暂停卡死问题（放行上传失败缓存播放、监听 `itemIdChanged` 同步迁移 `FullMsgId`、`documentConvert` 双指针状态防护）
-          - 新增小程序 WebView2 缺失/旧版 Windows 一键「在浏览器中打开」中文兜底按钮与右上角外部浏览器入口，并接入后台 `fdb_miniapp_insecure_hosts` 白名单配置
-          - 内置本地 282 枚 0ms 动态贴纸 + 独立 Ed25519 签名原生自动更新（Updater.exe）
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.10：
+          - 777000 应用内登录验证码（`sentCodeTypeApp`）中文引导与一键切换手机短信验证码（`auth.resendCode`）兜底
+          - 全新微信/抖音风格全屏小程序 + 右上角半透明胶囊（更多 / 最小化 / 关闭）+ 主窗口可拖动悬浮球保活恢复
+          - 优化国内弱网视频并行流式下载阈值（18s），修复 WebRTC TURN 空 IPv6 与 `admin_to_member` 来电策略，修复用户名一次锁定实时同步
+          - 内置抗 DDoS 无感容灾路由切换（动态 `dc_options` + Ed25519 签名 HTTPS 信标 + 国内可达 DoH TXT 解析），不断线不掉登录
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

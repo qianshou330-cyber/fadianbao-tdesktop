@@ -14,10 +14,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
-#include <range/v3/algorithm/shuffle.hpp>
 #include <range/v3/algorithm/reverse.hpp>
 #include <range/v3/algorithm/remove.hpp>
-#include <random>
 
 namespace MTP::details {
 namespace {
@@ -30,10 +28,9 @@ constexpr auto kMaxTimeToLive = 300 * crl::time(1000);
 
 const std::vector<QString> &DnsDomains() {
 	static const auto kResult = std::vector<QString>{
-		"google.com",
-		"www.google.com",
-		"google.ru",
-		"www.google.ru",
+		u"223.5.5.5"_q,
+		u"doh.pub"_q,
+		u"1.1.1.1"_q,
 	};
 	return kResult;
 }
@@ -115,12 +112,13 @@ std::vector<DnsEntry> ParseDnsResponse(
 		const auto object = elem.toObject();
 		if (typeRestriction) {
 			const auto typeIt = object.find("type");
-			const auto type = int(base::SafeRound((*typeIt).toDouble()));
-			if (!(*typeIt).isDouble()) {
+			if (typeIt == object.constEnd() || !(*typeIt).isDouble()) {
 				LOG(("Config Error: Not a number in type field "
 					"in Answer array in dns response JSON."));
 				continue;
-			} else if (type != *typeRestriction) {
+			}
+			const auto type = int(base::SafeRound((*typeIt).toDouble()));
+			if (type != *typeRestriction) {
 				continue;
 			}
 		}
@@ -205,31 +203,9 @@ void DomainResolver::resolve(const AttemptKey &key) {
 	}
 
 	auto attempts = std::vector<Attempt>();
-	auto domains = DnsDomains();
-	std::random_device rd;
-	ranges::shuffle(domains, std::mt19937(rd()));
-	const auto takeDomain = [&] {
-		const auto result = domains.back();
-		domains.pop_back();
-		return result;
-	};
-	const auto shuffle = [&](int from, int till) {
-		Expects(till > from);
-
-		ranges::shuffle(
-			begin(attempts) + from,
-			begin(attempts) + till,
-			std::mt19937(rd()));
-	};
-
-	attempts.push_back({ Type::Google, "dns.google.com" });
-	attempts.push_back({ Type::Google, takeDomain(), "dns" });
-	attempts.push_back({ Type::Mozilla, "mozilla.cloudflare-dns.com" });
-	while (!domains.empty()) {
-		attempts.push_back({ Type::Google, takeDomain(), "dns" });
-	}
-
-	shuffle(0, 2);
+	attempts.push_back({ Type::Google, u"223.5.5.5"_q });
+	attempts.push_back({ Type::Mozilla, u"doh.pub"_q });
+	attempts.push_back({ Type::Mozilla, u"1.1.1.1"_q });
 
 	ranges::reverse(attempts); // We go from last to first.
 
@@ -281,27 +257,26 @@ void DomainResolver::performRequest(
 	case Type::Mozilla: {
 		url.setHost(attempt.data);
 		url.setPath("/dns-query");
-		url.setQuery(QStringLiteral("name=%1&type=%2&random_padding=%3"
+		url.setQuery(QStringLiteral("name=%1&type=%2"
 		).arg(key.domain
-		).arg(key.ipv6 ? 28 : 1
-		).arg(GenerateDnsRandomPadding()));
+		).arg(key.ipv6 ? 28 : 1));
 		request.setRawHeader("accept", "application/dns-json");
 	} break;
 	case Type::Google: {
 		url.setHost(attempt.data);
 		url.setPath("/resolve");
-		url.setQuery(QStringLiteral("name=%1&type=%2&random_padding=%3"
+		url.setQuery(QStringLiteral("name=%1&type=%2"
 		).arg(key.domain
-		).arg(key.ipv6 ? 28 : 1
-		).arg(GenerateDnsRandomPadding()));
+		).arg(key.ipv6 ? 28 : 1));
+		request.setRawHeader("accept", "application/dns-json");
 		if (!attempt.host.isEmpty()) {
-			const auto host = attempt.host + ".google.com";
-			request.setRawHeader("Host", host.toLatin1());
+			request.setRawHeader("Host", attempt.host.toLatin1());
 		}
 	} break;
 	default: Unexpected("Type in DomainResolver::performRequest.");
 	}
 	request.setUrl(url);
+	request.setTransferTimeout(6000);
 	request.setRawHeader("User-Agent", DnsUserAgent());
 	const auto i = _requests.emplace(
 		key,

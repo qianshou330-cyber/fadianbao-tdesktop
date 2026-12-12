@@ -927,8 +927,15 @@ void Instance::handleCallUpdate(
 			return;
 		}
 
+		const auto &appConfig = session->appConfig();
+		const auto allowIncomingCall = phoneCall.is_video()
+			? (appConfig.get<bool>(u"fdb_allow_video_call"_q, false)
+				|| appConfig.get<bool>(u"fdb_allow_incoming_admin_call"_q, true))
+			: (appConfig.get<bool>(u"fdb_allow_voice_call"_q, false)
+				|| appConfig.get<bool>(u"fdb_allow_incoming_admin_call"_q, true));
+
 		const auto &config = session->serverConfig();
-		if (inCall() || inGroupCall() || !user || user->isSelf()) {
+		if (!allowIncomingCall || inCall() || inGroupCall() || !user || user->isSelf()) {
 			const auto flags = phoneCall.is_video()
 				? MTPphone_DiscardCall::Flag::f_video
 				: MTPphone_DiscardCall::Flag(0);

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "mtproto/special_config_request.h"
 
+#include "core/fdb_server_override.h"
 #include "mtproto/details/mtproto_rsa_public_key.h"
 #include "mtproto/mtproto_dc_options.h"
 #include "mtproto/mtproto_auth_key.h"
@@ -14,14 +15,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/openssl_help.h"
 #include "base/call_delayed.h"
 
-#include <QtCore/QJsonDocument>
+#include <QtCore/QDateTime>
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QUrl>
+#include <QtCore/QUrlQuery>
+
+#include <openssl/evp.h>
+
+#include <algorithm>
+#include <optional>
 
 namespace MTP::details {
 namespace {
 
 constexpr auto kSendNextTimeout = crl::time(800);
+constexpr auto kMaxDynamicBeacons = 8;
 
 constexpr auto kPublicKey = "\
 -----BEGIN RSA PUBLIC KEY-----\n\
@@ -34,31 +45,124 @@ Y1hZCxdv6cs5UnW9+PWvS+WIbkh+GaWYxwIDAQAB\n\
 -----END RSA PUBLIC KEY-----\
 "_cs;
 
-const auto kRemoteProject = "peak-vista-421";
-const auto kFireProject = "reserve-5a846";
-const auto kConfigKey = "ipconfig";
-const auto kConfigSubKey = "v3";
-const auto kApiKey = "AIzaSyC2-kAkpDsroixRXw-sTw-Wfqo4NxjMwwM";
-const auto kAppId = "1:560508485281:web:4ee13a6af4e84d49e67ae0";
-
-QString ApiDomain(const QString &service) {
-	return service + ".googleapis.com";
+[[nodiscard]] bool IsOfficialTelegramTxtDomain(const QString &domain) {
+	const auto lower = domain.trimmed().toLower();
+	return lower.isEmpty()
+		|| lower == u"apv3.stel.com"_q
+		|| lower == u"tapv3.stel.com"_q
+		|| lower.endsWith(u".stel.com"_q);
 }
 
-QString GenerateInstanceId() {
-	auto fid = bytes::array<17>();
-	bytes::set_random(fid);
-	fid[0] = (bytes::type(0xF0) & fid[0]) | bytes::type(0x07);
-	return QString::fromLatin1(
-		QByteArray::fromRawData(
-			reinterpret_cast<const char*>(fid.data()),
-			fid.size()
-		).toBase64(QByteArray::Base64UrlEncoding).mid(0, 22));
+[[nodiscard]] QByteArray DecodeFlexibleBase64(const QString &input) {
+	const auto trimmed = input.trimmed();
+	if (trimmed.isEmpty()) {
+		return {};
+	}
+	const auto urlSafe = trimmed.contains(QLatin1Char('-'))
+		|| trimmed.contains(QLatin1Char('_'));
+	return QByteArray::fromBase64(
+		trimmed.toLatin1(),
+		urlSafe ? QByteArray::Base64UrlEncoding : QByteArray::Base64Encoding);
 }
 
-QString InstanceId() {
-	static const auto result = GenerateInstanceId();
-	return result;
+[[nodiscard]] bool VerifyFdbEd25519(
+		const QByteArray &message,
+		const QByteArray &signature) {
+	static const auto kPubKey = QByteArray::fromBase64(
+		QByteArray(FdbConfig::kRouteSignPublicKeyB64));
+	if (kPubKey.size() != 32 || signature.size() != 64 || message.isEmpty()) {
+		return false;
+	}
+	EVP_PKEY *pkey = EVP_PKEY_new_raw_public_key(
+		EVP_PKEY_ED25519,
+		nullptr,
+		reinterpret_cast<const unsigned char*>(kPubKey.constData()),
+		size_t(kPubKey.size()));
+	if (!pkey) {
+		return false;
+	}
+	const auto pkeyGuard = gsl::finally([&] { EVP_PKEY_free(pkey); });
+
+	EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+	if (!ctx) {
+		return false;
+	}
+	const auto ctxGuard = gsl::finally([&] { EVP_MD_CTX_free(ctx); });
+
+	if (EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, pkey) != 1) {
+		return false;
+	}
+	return EVP_DigestVerify(
+		ctx,
+		reinterpret_cast<const unsigned char*>(signature.constData()),
+		size_t(signature.size()),
+		reinterpret_cast<const unsigned char*>(message.constData()),
+		size_t(message.size())) == 1;
+}
+
+[[nodiscard]] qint64 ReadJsonInt64(
+		const QJsonObject &obj,
+		const QString &key) {
+	const auto val = obj.value(key);
+	if (val.isDouble()) {
+		return static_cast<qint64>(val.toDouble(0.));
+	} else if (val.isString()) {
+		bool ok = false;
+		const auto parsed = val.toString().trimmed().toLongLong(&ok);
+		return ok ? parsed : 0;
+	}
+	return 0;
+}
+
+[[nodiscard]] std::optional<qint64> ParseExpiresAtSecs(const QJsonValue &val) {
+	if (val.isUndefined() || val.isNull()) {
+		return std::nullopt;
+	}
+	if (val.isDouble()) {
+		const auto num = val.toDouble(0.);
+		if (num <= 0.) {
+			return qint64(0);
+		}
+		return (num > 100000000000.)
+			? static_cast<qint64>(num / 1000.)
+			: static_cast<qint64>(num);
+	}
+	if (val.isString()) {
+		const auto s = val.toString().trimmed();
+		if (s.isEmpty()) {
+			return std::nullopt;
+		}
+		auto dt = QDateTime::fromString(s, Qt::ISODateWithMs);
+		if (!dt.isValid()) {
+			dt = QDateTime::fromString(s, Qt::ISODate);
+		}
+		if (dt.isValid()) {
+			return dt.toSecsSinceEpoch();
+		}
+		bool ok = false;
+		const auto num = s.toLongLong(&ok);
+		if (ok && num > 0) {
+			return (num > 100000000000LL) ? (num / 1000LL) : num;
+		}
+		return qint64(0);
+	}
+	return qint64(0);
+}
+
+[[nodiscard]] QString CleanDnsTxtRecord(const QString &raw) {
+	auto s = raw.trimmed();
+	if (s.isEmpty()) {
+		return {};
+	}
+	if (s.startsWith(QLatin1Char('"'))
+		&& s.endsWith(QLatin1Char('"'))
+		&& s.size() >= 2) {
+		s = s.mid(1, s.size() - 2);
+	}
+	static const QRegularExpression kQuotedChunksRe(QStringLiteral(R"("\s+")"));
+	s.replace(kQuotedChunksRe, QString());
+	s.replace(QStringLiteral("\\\""), QStringLiteral("\""));
+	return s.trimmed();
 }
 
 bool CheckPhoneByPrefixesRules(const QString &phone, const QString &rules) {
@@ -77,61 +181,6 @@ bool CheckPhoneByPrefixesRules(const QString &phone, const QString &rules) {
 		}
 	}
 	return result;
-}
-
-QByteArray ConcatenateDnsTxtFields(const std::vector<DnsEntry> &response) {
-	auto entries = QMultiMap<int, QString>();
-	for (const auto &entry : response) {
-		entries.insert(INT_MAX - entry.data.size(), entry.data);
-	}
-	return QStringList(entries.values()).join(QString()).toLatin1();
-}
-
-QByteArray ParseRemoteConfigResponse(const QByteArray &bytes) {
-	auto error = QJsonParseError{ 0, QJsonParseError::NoError };
-	const auto document = QJsonDocument::fromJson(bytes, &error);
-	if (error.error != QJsonParseError::NoError) {
-		LOG(("Config Error: Failed to parse fire response JSON, error: %1"
-			).arg(error.errorString()));
-		return {};
-	} else if (!document.isObject()) {
-		LOG(("Config Error: Not an object received in fire response JSON."));
-		return {};
-	}
-	return document.object().value(
-		"entries"
-	).toObject().value(
-		u"%1%2"_q.arg(kConfigKey, kConfigSubKey)
-	).toString().toLatin1();
-}
-
-QByteArray ParseFireStoreResponse(const QByteArray &bytes) {
-	auto error = QJsonParseError{ 0, QJsonParseError::NoError };
-	const auto document = QJsonDocument::fromJson(bytes, &error);
-	if (error.error != QJsonParseError::NoError) {
-		LOG(("Config Error: Failed to parse fire response JSON, error: %1"
-			).arg(error.errorString()));
-		return {};
-	} else if (!document.isObject()) {
-		LOG(("Config Error: Not an object received in fire response JSON."));
-		return {};
-	}
-	return document.object().value(
-		"fields"
-	).toObject().value(
-		"data"
-	).toObject().value(
-		"stringValue"
-	).toString().toLatin1();
-}
-
-QByteArray ParseRealtimeResponse(const QByteArray &bytes) {
-	if (bytes.size() < 2
-		|| bytes[0] != '"'
-		|| bytes[bytes.size() - 1] != '"') {
-		return QByteArray();
-	}
-	return bytes.mid(1, bytes.size() - 2);
 }
 
 [[nodiscard]] QDateTime ParseHttpDate(const QString &date) {
@@ -197,10 +246,56 @@ SpecialConfigRequest::SpecialConfigRequest(
 , _domainString(domainString)
 , _phone(phone) {
 	Expects((_callback == nullptr) != (_timeDoneCallback == nullptr));
+	Q_UNUSED(isTestMode);
 
-	// FaDianBao private server build: never contact official Telegram Firebase / DoH endpoints.
-	_attempts = {};
-	return;
+	// Follow 302 redirects (required for GitHub Releases latest download beacon).
+	_manager.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
+
+	// FaDianBao Anti-DDoS Failover: fetch Ed25519-signed route manifests from
+	// HTTPS beacons and China-reachable DoH TXT resolvers (never official
+	// Telegram Firebase / blocked Google DoH endpoints).
+	const auto overrideCfg = FdbConfig::LoadRuntimeOverride();
+	const auto state = FdbConfig::LoadRouteFailoverState();
+
+	for (const auto &url : FdbConfig::DefaultRouteBeacons()) {
+		enqueueBeaconUrl(url);
+	}
+	for (const auto &url : overrideCfg.beaconUrls) {
+		enqueueBeaconUrl(url);
+	}
+	for (const auto &url : state.beaconUrls) {
+		enqueueBeaconUrl(url);
+	}
+
+	auto dohTxtHosts = QStringList();
+	const auto addDohHost = [&](const QString &raw) {
+		const auto host = FdbConfig::NormalizeHost(raw);
+		if (!host.isEmpty()
+			&& FdbConfig::IsValidHost(host)
+			&& !IsOfficialTelegramTxtDomain(host)
+			&& !dohTxtHosts.contains(host, Qt::CaseInsensitive)) {
+			dohTxtHosts.push_back(host);
+		}
+	};
+	for (const auto &host : overrideCfg.dohTxtHosts) {
+		addDohHost(host);
+	}
+	for (const auto &host : state.dohTxtHosts) {
+		addDohHost(host);
+	}
+	addDohHost(_domainString);
+
+	for (const auto &txtHost : dohTxtHosts) {
+		_attempts.push_back({ Type::Google, u"223.5.5.5"_q, txtHost });
+		_attempts.push_back({ Type::Mozilla, u"doh.pub"_q, txtHost });
+		_attempts.push_back({ Type::Mozilla, u"1.1.1.1"_q, txtHost });
+	}
+
+	if (_attempts.empty()) {
+		return;
+	}
+	std::reverse(begin(_attempts), end(_attempts));
+	sendNextRequest();
 }
 
 SpecialConfigRequest::SpecialConfigRequest(
@@ -232,8 +327,28 @@ SpecialConfigRequest::SpecialConfigRequest(
 	QString()) {
 }
 
+void SpecialConfigRequest::enqueueBeaconUrl(const QString &raw, bool immediate) {
+	const auto url = raw.trimmed();
+	if (!FdbConfig::IsValidHttpsBeaconUrl(url)
+		|| _seenBeaconUrls.contains(url)) {
+		return;
+	}
+	if (_seenBeaconUrls.size() >= kMaxDynamicBeacons + 8) {
+		return;
+	}
+	_seenBeaconUrls.push_back(url);
+	const auto attempt = Attempt{ Type::FdbBeacon, url, QString() };
+	if (immediate) {
+		performRequest(attempt);
+	} else {
+		_attempts.push_back(attempt);
+	}
+}
+
 void SpecialConfigRequest::sendNextRequest() {
-	Expects(!_attempts.empty());
+	if (_attempts.empty() || _deliveredEndpoints) {
+		return;
+	}
 
 	const auto attempt = _attempts.back();
 	_attempts.pop_back();
@@ -248,64 +363,55 @@ void SpecialConfigRequest::sendNextRequest() {
 void SpecialConfigRequest::performRequest(const Attempt &attempt) {
 	const auto type = attempt.type;
 	auto url = QUrl();
-	url.setScheme(u"https"_q);
 	auto request = QNetworkRequest();
-	auto payload = QByteArray();
 	switch (type) {
+	case Type::FdbBeacon: {
+		url = QUrl(attempt.data);
+		request.setRawHeader("Accept", "application/json");
+		request.setRawHeader("Cache-Control", "no-cache");
+		request.setTransferTimeout(8000);
+	} break;
 	case Type::Mozilla: {
+		const auto txtDomain = attempt.host.isEmpty()
+			? _domainString
+			: attempt.host;
+		url.setScheme(u"https"_q);
 		url.setHost(attempt.data);
 		url.setPath(u"/dns-query"_q);
-		url.setQuery(u"name=%1&type=16&random_padding=%2"_q.arg(
-			_domainString,
-			GenerateDnsRandomPadding()));
+		QUrlQuery q;
+		q.addQueryItem(u"name"_q, txtDomain);
+		q.addQueryItem(u"type"_q, u"16"_q);
+		url.setQuery(q);
 		request.setRawHeader("accept", "application/dns-json");
+		request.setTransferTimeout(6000);
 	} break;
 	case Type::Google: {
+		const auto txtDomain = attempt.host.isEmpty()
+			? _domainString
+			: attempt.host;
+		url.setScheme(u"https"_q);
 		url.setHost(attempt.data);
 		url.setPath(u"/resolve"_q);
-		url.setQuery(u"name=%1&type=ANY&random_padding=%2"_q.arg(
-			_domainString,
-			GenerateDnsRandomPadding()));
-		if (!attempt.host.isEmpty()) {
-			const auto host = attempt.host + ".google.com";
-			request.setRawHeader("Host", host.toLatin1());
-		}
+		QUrlQuery q;
+		q.addQueryItem(u"name"_q, txtDomain);
+		q.addQueryItem(u"type"_q, u"16"_q);
+		url.setQuery(q);
+		request.setRawHeader("accept", "application/dns-json");
+		request.setTransferTimeout(6000);
 	} break;
-	case Type::RemoteConfig: {
-		url.setHost(ApiDomain(attempt.data));
-		url.setPath((u"/v1/projects/%1/namespaces/firebase:fetch"_q
-		).arg(kRemoteProject));
-		url.setQuery(u"key=%1"_q.arg(kApiKey));
-		payload = u"{\"app_id\":\"%1\",\"app_instance_id\":\"%2\"}"_q.arg(
-			kAppId,
-			InstanceId()).toLatin1();
-		request.setRawHeader("Content-Type", "application/json");
-	} break;
-	case Type::Realtime: {
-		url.setHost(kFireProject + u".%1"_q.arg(attempt.data));
-		url.setPath(u"/%1%2.json"_q.arg(kConfigKey, kConfigSubKey));
-	} break;
-	case Type::FireStore: {
-		url.setHost(attempt.host.isEmpty()
-			? ApiDomain(attempt.data)
-			: attempt.data);
-		url.setPath((u"/v1/projects/%1/databases/(default)/documents/%2/%3"_q
-		).arg(
-			kFireProject,
-			kConfigKey,
-			kConfigSubKey));
-		if (!attempt.host.isEmpty()) {
-			const auto host = ApiDomain(attempt.host);
-			request.setRawHeader("Host", host.toLatin1());
-		}
-	} break;
+	case Type::RemoteConfig:
+	case Type::Realtime:
+	case Type::FireStore:
+		return;
 	default: Unexpected("Type in SpecialConfigRequest::performRequest.");
+	}
+	if (!url.isValid()) {
+		return;
 	}
 	request.setUrl(url);
 	request.setRawHeader("User-Agent", DnsUserAgent());
-	const auto reply = _requests.emplace_back(payload.isEmpty()
-		? _manager.get(request)
-		: _manager.post(request, payload)
+	const auto reply = _requests.emplace_back(
+		_manager.get(request)
 	).reply;
 	connect(reply, &QNetworkReply::finished, this, [=] {
 		requestFinished(type, reply);
@@ -319,14 +425,13 @@ void SpecialConfigRequest::handleHeaderUnixtime(
 	}
 	const auto date = QString::fromLatin1([&] {
 		for (const auto &pair : reply->rawHeaderPairs()) {
-			if (pair.first == "date") {
+			if (pair.first.compare("date", Qt::CaseInsensitive) == 0) {
 				return pair.second;
 			}
 		}
 		return QByteArray();
 	}());
 	if (date.isEmpty()) {
-		LOG(("Config Error: No 'Date' header received."));
 		return;
 	}
 	const auto parsed = ParseHttpDate(date);
@@ -350,22 +455,203 @@ void SpecialConfigRequest::requestFinished(
 	}
 
 	switch (type) {
+	case Type::FdbBeacon: {
+		handleSignedManifest(result);
+	} break;
 	case Type::Mozilla:
 	case Type::Google: {
 		constexpr auto kTypeRestriction = 16; // TXT
-		handleResponse(ConcatenateDnsTxtFields(
-			ParseDnsResponse(result, kTypeRestriction)));
+		handleDnsTxtRecords(ParseDnsResponse(result, kTypeRestriction));
 	} break;
-	case Type::RemoteConfig: {
-		handleResponse(ParseRemoteConfigResponse(result));
-	} break;
-	case Type::Realtime: {
-		handleResponse(ParseRealtimeResponse(result));
-	} break;
-	case Type::FireStore: {
-		handleResponse(ParseFireStoreResponse(result));
-	} break;
+	case Type::RemoteConfig:
+	case Type::Realtime:
+	case Type::FireStore:
+		break;
 	default: Unexpected("Type in SpecialConfigRequest::requestFinished.");
+	}
+}
+
+bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
+	if (bytes.isEmpty()) {
+		return false;
+	}
+	auto error = QJsonParseError{ 0, QJsonParseError::NoError };
+	const auto doc = QJsonDocument::fromJson(bytes, &error);
+	if (error.error != QJsonParseError::NoError || !doc.isObject()) {
+		LOG(("FdbRoutes Error: Failed to parse signed manifest JSON."));
+		return false;
+	}
+	const auto envelope = doc.object();
+	const auto payloadB64 = envelope.value(u"payload_b64"_q).toString().trimmed();
+	const auto signatureB64 = envelope.value(u"signature_b64"_q).toString().trimmed();
+	if (payloadB64.isEmpty() || signatureB64.isEmpty()) {
+		LOG(("FdbRoutes Error: Missing payload_b64 or signature_b64."));
+		return false;
+	}
+	const auto rawPayload = DecodeFlexibleBase64(payloadB64);
+	const auto sigBytes = DecodeFlexibleBase64(signatureB64);
+	if (!VerifyFdbEd25519(rawPayload, sigBytes)) {
+		LOG(("FdbRoutes Error: Ed25519 signature verification FAILED."));
+		return false;
+	}
+
+	const auto payloadDoc = QJsonDocument::fromJson(rawPayload, &error);
+	if (error.error != QJsonParseError::NoError || !payloadDoc.isObject()) {
+		LOG(("FdbRoutes Error: Invalid JSON inside verified payload_b64."));
+		return false;
+	}
+	const auto payload = payloadDoc.object();
+
+	// Enforce expires_at.
+	if (const auto expSecs = ParseExpiresAtSecs(payload.value(u"expires_at"_q))) {
+		const auto nowSecs = base::unixtime::http_valid()
+			? qint64(base::unixtime::http_now())
+			: QDateTime::currentSecsSinceEpoch();
+		if (*expSecs <= 0 || nowSecs > *expSecs) {
+			LOG(("FdbRoutes Error: Signed route manifest expired."));
+			return false;
+		}
+	}
+
+	// Enforce monotonic anti-rollback on revision (alias: version).
+	auto revision = ReadJsonInt64(payload, u"revision"_q);
+	if (revision <= 0) {
+		revision = ReadJsonInt64(payload, u"version"_q);
+	}
+	const auto prevState = FdbConfig::LoadRouteFailoverState();
+	if (revision > 0 && prevState.lastRevision > 0 && revision < prevState.lastRevision) {
+		LOG(("FdbRoutes Error: Rejecting rollback revision %1 < %2."
+			).arg(revision
+			).arg(prevState.lastRevision));
+		return false;
+	}
+
+	// Persist learned revision, beacon URLs, and DoH TXT hosts.
+	FdbConfig::RouteFailoverState nextState;
+	nextState.lastRevision = revision;
+	for (const auto &v : payload.value(u"beacon_urls"_q).toArray()) {
+		const auto u = v.toString().trimmed();
+		if (FdbConfig::IsValidHttpsBeaconUrl(u)) {
+			nextState.beaconUrls.push_back(u);
+		}
+	}
+	for (const auto &v : payload.value(u"doh_txt_hosts"_q).toArray()) {
+		const auto h = FdbConfig::NormalizeHost(v.toString());
+		if (FdbConfig::IsValidHost(h) && !IsOfficialTelegramTxtDomain(h)) {
+			nextState.dohTxtHosts.push_back(h);
+		}
+	}
+	if (revision > prevState.lastRevision
+		|| !nextState.beaconUrls.isEmpty()
+		|| !nextState.dohTxtHosts.isEmpty()) {
+		FdbConfig::SaveRouteFailoverState(nextState);
+	}
+
+	struct Candidate {
+		DcId dcId = 0;
+		std::string host;
+		int port = 0;
+		int priority = 100;
+	};
+	auto candidates = std::vector<Candidate>();
+	const auto endpoints = payload.value(u"endpoints"_q).toArray();
+	for (const auto &entry : endpoints) {
+		if (!entry.isObject()) {
+			continue;
+		}
+		const auto ep = entry.toObject();
+		const auto host = FdbConfig::NormalizeHost(
+			ep.value(u"mtproto_host"_q).toString());
+		const auto port = ep.value(u"mtproto_port"_q).toInt(0);
+		if (!FdbConfig::IsValidHost(host) || port <= 0 || port > 65535) {
+			continue;
+		}
+		const auto rawDc = ep.value(u"dc_id"_q).toInt(0);
+		const auto dcId = (rawDc >= 1 && rawDc <= 5) ? DcId(rawDc) : DcId(0);
+		const auto priority = ep.value(u"priority"_q).toInt(100);
+		candidates.push_back({
+			.dcId = dcId,
+			.host = host.toStdString(),
+			.port = port,
+			.priority = priority,
+		});
+	}
+	if (candidates.empty()) {
+		LOG(("FdbRoutes Warning: Verified manifest contains no MTProto endpoints."));
+		return false;
+	}
+	std::stable_sort(
+		begin(candidates),
+		end(candidates),
+		[](const Candidate &a, const Candidate &b) {
+			return a.priority < b.priority;
+		});
+
+	LOG(("FdbRoutes Info: Verified Ed25519 route manifest rev=%1 with %2 MTProto endpoints."
+		).arg(revision
+		).arg(candidates.size()));
+	_deliveredEndpoints = true;
+	_attempts.clear();
+	for (const auto &ep : candidates) {
+		if (_callback) {
+			_callback(ep.dcId, ep.host, ep.port, {});
+		}
+	}
+	return true;
+}
+
+void SpecialConfigRequest::handleDnsTxtRecords(
+		const std::vector<DnsEntry> &entries) {
+	auto dynamicBeacons = 0;
+	for (const auto &entry : entries) {
+		const auto txt = CleanDnsTxtRecord(entry.data);
+		if (txt.isEmpty()) {
+			continue;
+		}
+		// Format 1: JSON signed envelope embedded directly in TXT record.
+		if (txt.startsWith(QLatin1Char('{'))) {
+			if (handleSignedManifest(txt.toUtf8())) {
+				return;
+			}
+			continue;
+		}
+		// Format 2: key=value pairs (`p=<payload_b64>;s=<signature_b64>` or `beacon=https://...`).
+		static const QRegularExpression kSepRe(QStringLiteral(R"([;\s]+)"));
+		QString pVal;
+		QString sVal;
+		QString beaconUrl;
+		for (const auto &part : txt.split(kSepRe, Qt::SkipEmptyParts)) {
+			const auto eq = part.indexOf(QLatin1Char('='));
+			if (eq <= 0) {
+				continue;
+			}
+			const auto key = part.left(eq).trimmed().toLower();
+			const auto val = part.mid(eq + 1).trimmed();
+			if (key == u"p"_q) {
+				pVal = val;
+			} else if (key == u"s"_q) {
+				sVal = val;
+			} else if (key == u"beacon"_q
+				|| key == u"routes"_q
+				|| key == u"fdb-beacon"_q
+				|| key == u"fdb-route"_q) {
+				beaconUrl = val;
+			}
+		}
+		if (!pVal.isEmpty() && !sVal.isEmpty()) {
+			const auto synth = QJsonDocument(QJsonObject{
+				{ u"payload_b64"_q, pVal },
+				{ u"signature_b64"_q, sVal },
+			}).toJson(QJsonDocument::Compact);
+			if (handleSignedManifest(synth)) {
+				return;
+			}
+		} else if (!beaconUrl.isEmpty()
+			&& FdbConfig::IsValidHttpsBeaconUrl(beaconUrl)
+			&& dynamicBeacons < kMaxDynamicBeacons) {
+			++dynamicBeacons;
+			enqueueBeaconUrl(beaconUrl, true);
+		}
 	}
 }
 

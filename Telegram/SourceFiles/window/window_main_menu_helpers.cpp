@@ -337,7 +337,10 @@ void SetupMenuBots(
 				if (which == Qt::LeftButton) {
 					bots->open({
 						.bot = user,
-						.context = { .controller = controller },
+						.context = {
+							.controller = controller,
+							.fullscreen = true,
+						},
 						.source = InlineBots::WebViewSourceMainMenu(),
 					});
 					if (weak) {

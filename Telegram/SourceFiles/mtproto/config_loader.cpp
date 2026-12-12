@@ -14,6 +14,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtp_instance.h"
 
+#include <QtNetwork/QHostAddress>
+
 namespace MTP {
 namespace details {
 namespace {
@@ -156,8 +158,48 @@ void ConfigLoader::addSpecialEndpoint(
 		const std::string &ip,
 		int port,
 		bytes::const_span secret) {
+	if (ip.empty() || port <= 0 || port > 65535) {
+		return;
+	}
+	const auto targetDcId = (dcId > 0) ? dcId : _instance->mainDcId();
+	const auto isIpv6 = [&] {
+		QHostAddress addr;
+		return addr.setAddress(QString::fromStdString(ip))
+			&& (addr.protocol() == QAbstractSocket::IPv6Protocol);
+	}();
+
+	// Seamlessly merge verified failover endpoints into DcOptions so existing
+	// sessions reconnect using their preserved auth_key without logging out.
+	using OptFlag = MTPDdcOption::Flag;
+	const auto optFlags = OptFlag::f_static
+		| (isIpv6 ? OptFlag::f_ipv6 : OptFlag(0))
+		| (secret.empty() ? OptFlag(0) : OptFlag::f_secret);
+	const auto mtpSecret = secret.empty()
+		? MTPbytes()
+		: MTP_bytes(secret);
+	QVector<MTPDcOption> added;
+	if (dcId == 0) {
+		added.reserve(5);
+		for (DcId id = 1; id <= 5; ++id) {
+			added.push_back(MTP_dcOption(
+				MTP_flags(optFlags),
+				MTP_int(id),
+				MTP_string(ip),
+				MTP_int(port),
+				mtpSecret));
+		}
+	} else {
+		added.push_back(MTP_dcOption(
+			MTP_flags(optFlags),
+			MTP_int(dcId),
+			MTP_string(ip),
+			MTP_int(port),
+			mtpSecret));
+	}
+	_instance->dcOptions().addFromList(MTP_vector<MTPDcOption>(added));
+
 	const auto endpoint = SpecialEndpoint {
-		dcId,
+		targetDcId,
 		ip,
 		port,
 		bytes::make_vector(secret)
@@ -191,7 +233,11 @@ void ConfigLoader::sendSpecialRequest() {
 	_specialEnumCurrent = specialToRealDcId(endpoint->dcId);
 
 	using Flag = MTPDdcOption::Flag;
+	QHostAddress addr;
+	const auto isIpv6 = addr.setAddress(QString::fromStdString(endpoint->ip))
+		&& (addr.protocol() == QAbstractSocket::IPv6Protocol);
 	const auto flags = Flag::f_tcpo_only
+		| (isIpv6 ? Flag::f_ipv6 : Flag(0))
 		| (endpoint->secret.empty() ? Flag(0) : Flag::f_secret);
 	_instance->dcOptions().constructAddOne(
 		_specialEnumCurrent,

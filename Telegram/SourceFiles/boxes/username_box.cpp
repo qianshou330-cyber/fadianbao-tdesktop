@@ -168,6 +168,7 @@ rpl::producer<> UsernameEditor::save() {
 	)).done([=](const MTPUser &result) {
 		_saveRequestId = 0;
 		_session->data().processUser(result);
+		_session->appConfig().refresh(true);
 		_saved.fire_done();
 	}).fail([=](const MTP::Error &error) {
 		_saveRequestId = 0;

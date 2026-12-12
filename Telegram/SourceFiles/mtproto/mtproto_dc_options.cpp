@@ -227,9 +227,9 @@ void DcOptions::processFromList(
 		ApplyOneOption(data, dcId, flags, ip, port, secret);
 	}
 
-	// FaDianBao (C-P0-1): always pin DC 1..5 to the active FaDianBao
-	// host/port override so server help.getConfig / updateDcOptions can
-	// never overwrite the user's fdb_server.json server switch.
+	// Honor server-pushed DCOptions dynamically (required for Anti-DDoS
+	// multi-endpoint failover), keeping effectiveHost:effectivePort only as
+	// seed fallback for any core DC 1..5 not covered by the incoming list.
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
 	const auto effectiveHost = overrideCfg.mtprotoHost.empty()
 		? std::string(FdbConfig::kMtprotoHost)
@@ -238,11 +238,18 @@ void DcOptions::processFromList(
 		? overrideCfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
 	if (!effectiveHost.empty() && effectivePort > 0) {
-		const auto pinnedFlags = FdbEndpointFlags(effectiveHost);
+		const auto seedFlags = FdbEndpointFlags(effectiveHost);
 		for (DcId dcId = 1; dcId <= 5; ++dcId) {
-			data[dcId] = std::vector<Endpoint>(
-				1,
-				Endpoint(dcId, pinnedFlags, effectiveHost, effectivePort, {}));
+			const auto it = data.find(dcId);
+			if (it == end(data) || it->second.empty()) {
+				ApplyOneOption(
+					data,
+					dcId,
+					seedFlags,
+					effectiveHost,
+					effectivePort,
+					{});
+			}
 		}
 	}
 
@@ -594,15 +601,20 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 		? overrideCfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
 	if (!effectiveHost.empty() && effectivePort > 0) {
-		const auto pinnedFlags = FdbEndpointFlags(effectiveHost);
-		_data.clear();
+		const auto seedFlags = FdbEndpointFlags(effectiveHost);
+		if (overrideCfg.active) {
+			_data.clear();
+		}
 		for (int dcId = 1; dcId <= 5; ++dcId) {
-			applyOneGuarded(
-				dcId,
-				pinnedFlags,
-				effectiveHost,
-				effectivePort,
-				{});
+			const auto it = _data.find(dcId);
+			if (it == end(_data) || it->second.empty()) {
+				applyOneGuarded(
+					dcId,
+					seedFlags,
+					effectiveHost,
+					effectivePort,
+					{});
+			}
 		}
 	}
 	return true;

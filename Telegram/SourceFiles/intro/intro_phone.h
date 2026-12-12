@@ -51,7 +51,9 @@ private:
 	void updateControlsGeometry();
 	void applyModeState();
 	void applyRegistrationConfig();
+	void updateCodeDeliveryUi();
 	void sendSmsCode();
+	void resendSmsCode();
 	void sendSmsDone(const MTPauth_SentCode &result, const QString &phone);
 	void sendSmsFail(const MTP::Error &error);
 	void startSmsCooldown(int seconds);
@@ -66,12 +68,14 @@ private:
 
 	object_ptr<Ui::RpWidget> _phonePrefix;
 	object_ptr<Ui::InputField> _smsPhone;
+	rpl::variable<QString> _codePlaceholder;
 	object_ptr<Ui::InputField> _smsCode;
 	rpl::variable<QString> _smsButtonText;
 	object_ptr<Ui::RoundButton> _sendSmsBtn;
 	rpl::variable<QString> _invitePlaceholder;
 	object_ptr<Ui::InputField> _smsInvite;
 
+	QPointer<Ui::LinkButton> _fallbackToSms;
 	QPointer<Ui::LinkButton> _toggleMode;
 	QPointer<Ui::LinkButton> _toSignup;
 
@@ -80,10 +84,13 @@ private:
 	QString _registrationMode;
 	QString _smsPhoneCodeHash;
 	QString _smsPhoneSent;
+	bool _sentCodeByApp = false;
+	bool _canFallbackToSms = false;
 	int _smsCooldownSeconds = 0;
 
 	mtpRequestId _appConfigRequest = 0;
 	mtpRequestId _sendSmsRequest = 0;
+	mtpRequestId _resendSmsRequest = 0;
 	mtpRequestId _sentRequest = 0;
 
 };

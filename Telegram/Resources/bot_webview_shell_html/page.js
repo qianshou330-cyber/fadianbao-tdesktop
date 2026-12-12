@@ -17,6 +17,7 @@
 		back: document.getElementById('back'),
 		menu: document.getElementById('menu-toggle'),
 		menuIcon: document.getElementById('menu-toggle-icon'),
+		minimize: document.getElementById('minimize'),
 		close: document.getElementById('close')
 	};
 	const shellState = {
@@ -852,6 +853,14 @@
 			invokeShell('shell_close', {});
 		}
 	});
+	if (controls.minimize) {
+		controls.minimize.addEventListener('click', function(event) {
+			if (event.isTrusted) {
+				invokeShell('shell_minimize', {});
+			}
+		});
+		setupRipple(controls.minimize);
+	}
 	controls.back.addEventListener('click', function() {
 		postToFrame('back_button_pressed', {});
 	});

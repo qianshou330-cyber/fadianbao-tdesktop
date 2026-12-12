@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/weak_ptr.h"
 
 #include <QtCore/QPointer>
+#include <QtCore/QStringList>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkAccessManager>
 
@@ -35,6 +36,7 @@ public:
 
 private:
 	enum class Type {
+		FdbBeacon,
 		Mozilla,
 		Google,
 		RemoteConfig,
@@ -64,6 +66,9 @@ private:
 	void handleHeaderUnixtime(not_null<QNetworkReply*> reply);
 	QByteArray finalizeRequest(not_null<QNetworkReply*> reply);
 	void handleResponse(const QByteArray &bytes);
+	bool handleSignedManifest(const QByteArray &bytes);
+	void handleDnsTxtRecords(const std::vector<DnsEntry> &entries);
+	void enqueueBeaconUrl(const QString &url, bool immediate = false);
 	bool decryptSimpleConfig(const QByteArray &bytes);
 
 	Fn<void(
@@ -79,6 +84,8 @@ private:
 	QNetworkAccessManager _manager;
 	std::vector<Attempt> _attempts;
 	std::vector<ServiceWebRequest> _requests;
+	QStringList _seenBeaconUrls;
+	bool _deliveredEndpoints = false;
 
 };
 

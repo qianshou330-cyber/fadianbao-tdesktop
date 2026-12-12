@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/expected.h"
 #include "base/flags.h"
 #include "base/object_ptr.h"
+#include "base/unique_qptr.h"
 #include "base/weak_ptr.h"
 #include "ui/platform/ui_platform_utility.h"
 #include "ui/text/text_entity.h"
@@ -28,11 +29,16 @@ class QJsonValue;
 namespace Ui {
 class FlatLabel;
 class BoxContent;
+class PopupMenu;
 class RpWidget;
 class StandaloneLayerStack;
 enum class LayerOption;
 using LayerOptions = base::flags<LayerOption>;
 } // namespace Ui
+
+namespace Ui::Menu {
+struct MenuCallback;
+} // namespace Ui::Menu
 
 namespace Webview {
 struct Available;
@@ -150,6 +156,7 @@ public:
 	virtual void botOpenTermsOfService() = 0;
 	virtual void botOpenPrivacyPolicy() = 0;
 	virtual void botClose() = 0;
+	virtual void botMinimizedChanged(bool minimized) {}
 };
 
 struct Args {
@@ -196,6 +203,10 @@ public:
 	void hideForPayment();
 	void invoiceClosed(const QString &slug, const QString &status);
 
+	void minimize();
+	void restore();
+	[[nodiscard]] bool isMinimized() const;
+
 	[[nodiscard]] rpl::lifetime &lifetime();
 
 private:
@@ -226,6 +237,7 @@ private:
 		Platform::ForeignParent transientParent;
 	};
 	class Button;
+	class FullscreenCapsule;
 	struct Progress;
 	struct WebviewWithLifetime;
 
@@ -339,6 +351,13 @@ private:
 	[[nodiscard]] QRect progressRect() const;
 	void setupProgressGeometry();
 	void layoutButtons();
+	void ensureCapsule();
+	void updateCapsuleGeometry();
+	void updateCapsuleVisibility();
+	void hideNativeTopRightFullScreenButtons();
+	void hideAllNativeFullScreenButtons();
+	void fillNativePanelMenu(const Ui::Menu::MenuCallback &callback);
+	void openCapsuleMenu(QPoint globalPos);
 
 	Webview::StorageId _storageId;
 	const not_null<Delegate*> _delegate;
@@ -361,6 +380,8 @@ private:
 	ExternalButtonState _externalSecondaryButton;
 	std::unique_ptr<RpWidget> _externalPanelParent;
 	std::unique_ptr<SeparatePanel> _widget;
+	std::unique_ptr<FullscreenCapsule> _capsule;
+	base::unique_qptr<PopupMenu> _capsuleMenu;
 	std::unique_ptr<QObject> _applicationEventFilter;
 	std::unique_ptr<WebviewWithLifetime> _webview;
 	std::unique_ptr<StandaloneLayerStack> _externalLayer;
@@ -389,6 +410,8 @@ private:
 	bool _webviewProgress : 1 = false;
 	bool _themeUpdateScheduled : 1 = false;
 	bool _hiddenForPayment : 1 = false;
+	bool _minimized : 1 = false;
+	bool _backVisible : 1 = false;
 	bool _closeWithConfirmationScheduled : 1 = false;
 	bool _allowClipboardRead : 1 = false;
 	bool _sameOrigin : 1 = false;

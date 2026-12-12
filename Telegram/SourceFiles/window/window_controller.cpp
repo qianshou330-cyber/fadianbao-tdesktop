@@ -14,7 +14,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_thread.h"
+#include "data/data_user.h"
 #include "export/export_manager.h"
+#include "inline_bots/bot_attach_web_view.h"
 #include "intro/intro_widget.h"
 #include "lang/lang_hardcoded.h"
 #include "lang/lang_keys.h"
@@ -32,6 +34,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/platform/ui_platform_window.h"
 #include "ui/toast/toast.h"
 #include "ui/emoji_config.h"
+#include "ui/painter.h"
+#include "ui/userpic_view.h"
 #include "wallet/wallet_panel.h"
 #include "wallet/wallet_session.h"
 #include "window/themes/window_theme_editor.h"
@@ -41,11 +45,313 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_layers.h"
 
+#include <QtGui/QFontMetrics>
+#include <QtGui/QMouseEvent>
+#include <QtGui/QPainterPath>
 #include <QtGui/QWindow>
 #include <QtGui/QScreen>
+#include <QtWidgets/QApplication>
+
+#include <algorithm>
 
 namespace Window {
 namespace {
+
+class MiniAppFloatingBubble final : public Ui::RpWidget {
+public:
+	MiniAppFloatingBubble(
+		not_null<QWidget*> parent,
+		not_null<Main::Session*> session);
+
+	void syncFromSession();
+	void clampToParent();
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
+
+private:
+	static constexpr auto kShadowMargin = 4;
+	static constexpr auto kPillHeight = 44;
+	static constexpr auto kTotalHeight = kPillHeight + kShadowMargin * 2;
+	static constexpr auto kAvatarSize = 28;
+	static constexpr auto kCloseSize = 24;
+	static constexpr auto kMinWidth = 152;
+	static constexpr auto kMaxWidth = 248;
+
+	[[nodiscard]] QRect pillRect() const;
+	[[nodiscard]] QRect closeRect() const;
+	void updateSizeForTitle();
+
+	const not_null<Main::Session*> _session;
+	base::weak_ptr<InlineBots::WebViewInstance> _instance;
+	UserData *_bot = nullptr;
+	Ui::PeerUserpicView _userpicView;
+	QString _title;
+	int _count = 0;
+
+	bool _customPos = false;
+	bool _pressed = false;
+	bool _pressedClose = false;
+	bool _dragging = false;
+	bool _hovered = false;
+	bool _hoveredClose = false;
+	QPoint _pressGlobalPos;
+	QPoint _pressWidgetPos;
+
+};
+
+MiniAppFloatingBubble::MiniAppFloatingBubble(
+	not_null<QWidget*> parent,
+	not_null<Main::Session*> session)
+: Ui::RpWidget(parent)
+, _session(session) {
+	setMouseTracking(true);
+	setCursor(style::cur_pointer);
+	resize(kMinWidth, kTotalHeight);
+	hide();
+}
+
+QRect MiniAppFloatingBubble::pillRect() const {
+	return rect().adjusted(
+		kShadowMargin,
+		kShadowMargin,
+		-kShadowMargin,
+		-kShadowMargin);
+}
+
+QRect MiniAppFloatingBubble::closeRect() const {
+	const auto pill = pillRect();
+	return QRect(
+		pill.x() + pill.width() - kCloseSize - 8,
+		pill.y() + (pill.height() - kCloseSize) / 2,
+		kCloseSize,
+		kCloseSize);
+}
+
+void MiniAppFloatingBubble::updateSizeForTitle() {
+	const auto display = (_count > 1)
+		? u"%1 (+%2)"_q.arg(_title).arg(_count - 1)
+		: _title;
+	const auto fm = QFontMetrics(st::semiboldFont->f);
+	const auto textW = fm.horizontalAdvance(display);
+	const auto wanted = kShadowMargin * 2
+		+ 10
+		+ kAvatarSize
+		+ 8
+		+ textW
+		+ 8
+		+ kCloseSize
+		+ 10;
+	resize(std::clamp(wanted, kMinWidth, kMaxWidth), kTotalHeight);
+}
+
+void MiniAppFloatingBubble::clampToParent() {
+	const auto parent = parentWidget();
+	if (!parent) {
+		return;
+	}
+	const auto bounds = parent->rect();
+	if (bounds.isEmpty()) {
+		return;
+	}
+	constexpr auto kEdgeMargin = 10;
+	const auto maxX = std::max(kEdgeMargin, bounds.width() - width() - kEdgeMargin);
+	const auto maxY = std::max(kEdgeMargin, bounds.height() - height() - kEdgeMargin);
+	if (!_customPos) {
+		const auto defaultX = std::max(kEdgeMargin, bounds.width() - width() - 18);
+		const auto defaultY = std::max(kEdgeMargin, bounds.height() - height() - 82);
+		move(defaultX, defaultY);
+		return;
+	}
+	move(
+		std::clamp(x(), kEdgeMargin, maxX),
+		std::clamp(y(), kEdgeMargin, maxY));
+}
+
+void MiniAppFloatingBubble::syncFromSession() {
+	const auto list = _session->attachWebView().minimizedInstances();
+	if (list.empty()) {
+		_instance = nullptr;
+		_bot = nullptr;
+		_userpicView = {};
+		_title.clear();
+		_count = 0;
+		_pressed = false;
+		_dragging = false;
+		hide();
+		return;
+	}
+	const auto &top = list.back();
+	if (_bot != top.bot.get()) {
+		_bot = top.bot.get();
+		_userpicView = {};
+		_bot->loadUserpic();
+	}
+	_instance = top.instance;
+	_title = !top.title.isEmpty() ? top.title : u"小程序"_q;
+	_count = int(list.size());
+	setToolTip(u"点击恢复「%1」（可拖动）"_q.arg(_title));
+	updateSizeForTitle();
+	clampToParent();
+	show();
+	raise();
+	update();
+}
+
+void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+
+	const auto pill = QRectF(pillRect());
+	const auto radius = pill.height() / 2.;
+
+	// Soft elevation shadow.
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(0, 0, 0, 26));
+	p.drawRoundedRect(pill.adjusted(-2., 1., 2., 4.), radius + 2., radius + 2.);
+	p.setBrush(QColor(0, 0, 0, 44));
+	p.drawRoundedRect(pill.adjusted(-0.5, 1., 0.5, 2.5), radius + 0.5, radius + 0.5);
+
+	// Frosted dark pill surface.
+	p.setBrush(_hovered
+		? QColor(34, 38, 46, 240)
+		: QColor(24, 27, 33, 232));
+	p.setPen(QPen(QColor(255, 255, 255, _hovered ? 64 : 44), 1.));
+	p.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+
+	// Bot avatar + live green indicator dot.
+	const auto avatarX = int(pill.x()) + 8;
+	const auto avatarY = int(pill.y()) + (int(pill.height()) - kAvatarSize) / 2;
+	if (_bot) {
+		_bot->paintUserpicLeft(
+			p,
+			_userpicView,
+			avatarX,
+			avatarY,
+			width(),
+			kAvatarSize,
+			true);
+	} else {
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(64, 158, 255));
+		p.drawEllipse(avatarX, avatarY, kAvatarSize, kAvatarSize);
+	}
+	const auto dotCenter = QPointF(
+		avatarX + kAvatarSize - 3.,
+		avatarY + kAvatarSize - 3.);
+	p.setPen(QPen(QColor(24, 27, 33), 1.6));
+	p.setBrush(QColor(46, 213, 115));
+	p.drawEllipse(dotCenter, 4.0, 4.0);
+
+	// Elided Mini App title.
+	const auto closeR = closeRect();
+	const auto textLeft = avatarX + kAvatarSize + 8;
+	const auto textRight = closeR.x() - 6;
+	const auto textWidth = std::max(0, textRight - textLeft);
+	const auto display = (_count > 1)
+		? u"%1 (+%2)"_q.arg(_title).arg(_count - 1)
+		: _title;
+	p.setFont(st::semiboldFont->f);
+	const auto elided = QFontMetrics(st::semiboldFont->f).elidedText(
+		display,
+		Qt::ElideRight,
+		textWidth);
+	p.setPen(QColor(255, 255, 255, 242));
+	p.drawText(
+		QRect(textLeft, int(pill.y()), textWidth, int(pill.height())),
+		Qt::AlignVCenter | Qt::AlignLeft,
+		elided);
+
+	// Quick close × button.
+	if (_hoveredClose) {
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(255, 255, 255, 38));
+		p.drawEllipse(closeR);
+	}
+	auto pen = QPen(
+		QColor(255, 255, 255, _hoveredClose ? 245 : 185),
+		1.7,
+		Qt::SolidLine,
+		Qt::RoundCap,
+		Qt::RoundJoin);
+	p.setPen(pen);
+	const auto c = QRectF(closeR).center();
+	constexpr auto kHalf = 4.2;
+	p.drawLine(QPointF(c.x() - kHalf, c.y() - kHalf), QPointF(c.x() + kHalf, c.y() + kHalf));
+	p.drawLine(QPointF(c.x() + kHalf, c.y() - kHalf), QPointF(c.x() - kHalf, c.y() + kHalf));
+}
+
+void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	_pressed = true;
+	_dragging = false;
+	_pressedClose = closeRect().contains(e->pos());
+	_pressGlobalPos = e->globalPos();
+	_pressWidgetPos = pos();
+	raise();
+}
+
+void MiniAppFloatingBubble::mouseMoveEvent(QMouseEvent *e) {
+	const auto overClose = closeRect().contains(e->pos());
+	const auto overPill = pillRect().contains(e->pos());
+	if (_hovered != overPill || _hoveredClose != overClose) {
+		_hovered = overPill;
+		_hoveredClose = overClose;
+		setToolTip(_hoveredClose
+			? u"关闭小程序"_q
+			: u"点击恢复「%1」（可拖动）"_q.arg(_title));
+		update();
+	}
+	if (!_pressed) {
+		return;
+	}
+	const auto delta = e->globalPos() - _pressGlobalPos;
+	if (!_dragging && delta.manhattanLength() >= QApplication::startDragDistance()) {
+		_dragging = true;
+		_pressedClose = false;
+	}
+	if (_dragging) {
+		_customPos = true;
+		move(_pressWidgetPos + delta);
+		clampToParent();
+	}
+}
+
+void MiniAppFloatingBubble::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton || !_pressed) {
+		return;
+	}
+	const auto wasDragging = _dragging;
+	const auto wasClose = _pressedClose && closeRect().contains(e->pos());
+	_pressed = false;
+	_dragging = false;
+	_pressedClose = false;
+	if (wasDragging) {
+		clampToParent();
+		return;
+	}
+	if (const auto strong = _instance.get()) {
+		if (wasClose) {
+			strong->close();
+		} else {
+			strong->restore();
+		}
+	}
+}
+
+void MiniAppFloatingBubble::leaveEventHook(QEvent *e) {
+	if (_hovered || _hoveredClose) {
+		_hovered = false;
+		_hoveredClose = false;
+		update();
+	}
+}
 
 class Show final : public Ui::Show {
 public:
@@ -426,6 +732,54 @@ void Controller::setupMain(
 	Expects(_sessionController != nullptr);
 
 	_widget.setupMain(singlePeerShowAtMsgId, std::move(oldContentCache));
+
+	if (isPrimary()) {
+		if (const auto body = _widget.bodyWidget()) {
+			const auto session = &_sessionController->session();
+			const auto bubbleHolder = _sessionController->lifetime().make_state<
+				base::unique_qptr<MiniAppFloatingBubble>
+			>(base::make_unique_q<MiniAppFloatingBubble>(body, session));
+			const auto bubble = bubbleHolder->get();
+			const auto refreshZOrder = [=] {
+				if (bubble && !bubble->isHidden() && !locked() && !isLayerShown()) {
+					bubble->raise();
+				}
+			};
+			body->sizeValue(
+			) | rpl::on_next([=] {
+				if (bubble) {
+					bubble->clampToParent();
+					refreshZOrder();
+				}
+			}, bubble->lifetime());
+			rpl::single(
+				rpl::empty
+			) | rpl::then(
+				session->attachWebView().minimizedInstancesChanges()
+			) | rpl::on_next([=] {
+				if (bubble) {
+					bubble->syncFromSession();
+					refreshZOrder();
+				}
+			}, bubble->lifetime());
+			_sessionController->activeChatChanges(
+			) | rpl::on_next([=] {
+				refreshZOrder();
+			}, bubble->lifetime());
+			layerShownValue(
+			) | rpl::on_next([=](bool shown) {
+				if (!shown) {
+					refreshZOrder();
+				}
+			}, bubble->lifetime());
+			session->downloaderTaskFinished(
+			) | rpl::on_next([=] {
+				if (bubble && !bubble->isHidden()) {
+					bubble->update();
+				}
+			}, bubble->lifetime());
+		}
+	}
 
 	if (const auto id = Ui::Emoji::NeedToSwitchBackToId()) {
 		Ui::Emoji::LoadAndSwitchTo(&_sessionController->session(), id);

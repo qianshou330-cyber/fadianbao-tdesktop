@@ -174,6 +174,9 @@ void AppendServer(
 		const auto password = qs(data.vpassword());
 		if (data.is_turn() && !username.isEmpty() && !password.isEmpty()) {
 			const auto pushTurn = [&](const QString &host) {
+				if (host.isEmpty()) {
+					return;
+				}
 				list.push_back(tgcalls::RtcServer{
 					.host = host.toStdString(),
 					.port = port,
