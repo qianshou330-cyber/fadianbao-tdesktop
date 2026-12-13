@@ -1905,8 +1905,7 @@ int HistoryInner::SelectionViewOffset(
 
 HistoryInner::VideoUserpic *HistoryInner::validateVideoUserpic(
 		not_null<PeerData*> peer) {
-	if (!peer->isPremium()
-		|| peer->userpicPhotoUnknown()
+	if (peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()) {
 		_videoUserpics.remove(peer);
 		return nullptr;

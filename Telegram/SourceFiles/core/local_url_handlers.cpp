@@ -2057,12 +2057,63 @@ const std::vector<LocalUrlHandler> &InternalUrlHandlers() {
 	return Result;
 }
 
+QString NormalizeFdbSchemeUrl(const QString &url) {
+	const auto trimmed = url.trimmed();
+	if (!trimmed.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
+		return trimmed;
+	}
+	const auto rest = trimmed.mid(u"fdb://"_q.size());
+	using namespace qthelp;
+	const auto matchOptions = RegExOption::CaseInsensitive;
+	if (const auto m = regex_match(
+			u"^u/([a-zA-Z0-9\\.\\_]+)(?:\\?([^#]*))?(?:#.*)?$"_q,
+			rest,
+			matchOptions)) {
+		const auto params = m->captured(2);
+		return u"tg://resolve?domain="_q + url_encode(m->captured(1))
+			+ (params.isEmpty() ? QString() : '&' + params);
+	}
+	if (const auto m = regex_match(
+			u"^(?:join|joinchat)/([a-zA-Z0-9\\.\\_\\-]+)(?:\\?([^#]*))?(?:#.*)?$"_q,
+			rest,
+			matchOptions)) {
+		return u"tg://join?invite="_q + url_encode(m->captured(1));
+	}
+	if (const auto m = regex_match(
+			u"^contact/([^?#]+)(?:\\?([^#]*))?(?:#.*)?$"_q,
+			rest,
+			matchOptions)) {
+		const auto token = QUrl::fromPercentEncoding(
+			m->captured(1).toUtf8());
+		const auto encoded = QString::fromLatin1(
+			QUrl::toPercentEncoding(token, ":"));
+		const auto params = m->captured(2);
+		return u"tg://contact?token="_q + encoded
+			+ (params.isEmpty() ? QString() : '&' + params);
+	}
+	if (const auto m = regex_match(
+			u"^\\+([0-9]+)(?:\\?([^#]*))?(?:#.*)?$"_q,
+			rest,
+			matchOptions)) {
+		const auto params = m->captured(2);
+		return u"tg://resolve?phone="_q + m->captured(1)
+			+ (params.isEmpty() ? QString() : '&' + params);
+	}
+	if (const auto m = regex_match(
+			u"^\\+([a-zA-Z0-9\\.\\_\\-]+)(?:\\?([^#]*))?(?:#.*)?$"_q,
+			rest,
+			matchOptions)) {
+		return u"tg://join?invite="_q + url_encode(m->captured(1));
+	}
+	return u"tg://"_q + rest;
+}
+
 QString TryConvertUrlToLocal(QString url) {
 	if (url.size() > 8192) {
 		url = url.mid(0, 8192);
 	}
 	if (url.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
-		return u"tg://"_q + url.mid(u"fdb://"_q.size());
+		return NormalizeFdbSchemeUrl(url);
 	}
 	if (url.startsWith(u"tc://"_q, Qt::CaseInsensitive)) {
 		const auto query = url.indexOf('?');
@@ -2104,10 +2155,51 @@ QString TryConvertUrlToLocal(QString url) {
 				: url;
 		}
 	}
-	auto telegramMeMatch = regex_match(u"^(https?://)?(www\\.)?(telegram\\.(me|dog)|t\\.me)/(.+)$"_q, url, matchOptions);
+	auto telegramMeMatch = regex_match(
+		u"^(https?://)?(www\\.)?(telegram\\.(me|dog)|t\\.me|aiwl2027\\.com|fdb\\.im|fadianbao\\.im)/(.+)$"_q,
+		url,
+		matchOptions);
 	if (telegramMeMatch) {
-		const auto query = telegramMeMatch->capturedView(5);
-		if (const auto contactMatch = regex_match(
+		const auto matchedHost = telegramMeMatch->captured(3).toLower();
+		const auto isFdbPrimaryHost = (matchedHost == u"aiwl2027.com"_q);
+		auto query = telegramMeMatch->capturedView(5);
+		// Normalize /u/<subcommand> generated when internalLinksDomain ends with /u/
+		if (query.startsWith(u"u/"_q, Qt::CaseInsensitive)) {
+			const auto afterU = query.mid(2);
+			if (afterU.startsWith(u"addstickers/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"addemoji/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"addtheme/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"addstyle/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"addlist/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"setlanguage/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"join/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"joinchat/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"contact/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"c/"_q, Qt::CaseInsensitive)
+				|| afterU.startsWith(u"+"_q)) {
+				query = afterU;
+			}
+		}
+		if (const auto uMatch = regex_match(
+				u"^u/([a-zA-Z0-9\\.\\_]+)(/?\\?|/?$|/\\d+/?(\\?|$)|/\\d+/\\d+/?(\\?|$))"_q,
+				query,
+				matchOptions)) {
+			const auto base = u"tg://resolve?domain="_q + url_encode(uMatch->captured(1));
+			const auto tail = uMatch->captured(2);
+			const auto params = query.mid(uMatch->captured(0).size()).toString();
+			auto added = QString();
+			if (const auto threadPostMatch = regex_match(u"^/(\\d+)/(\\d+)(/?\\?|/?$)"_q, tail)) {
+				added = u"&topic=%1&post=%2"_q.arg(threadPostMatch->captured(1), threadPostMatch->captured(2));
+			} else if (const auto postMatch = regex_match(u"^/(\\d+)(/?\\?|/?$)"_q, tail)) {
+				added = u"&post="_q + postMatch->captured(1);
+			}
+			return base + added + (params.isEmpty() ? QString() : '&' + params);
+		} else if (const auto fdbJoinMatch = regex_match(
+				u"^join/([a-zA-Z0-9\\.\\_\\-]+)(\\?|#|$)"_q,
+				query,
+				matchOptions)) {
+			return u"tg://join?invite="_q + url_encode(fdbJoinMatch->captured(1));
+		} else if (const auto contactMatch = regex_match(
 				u"^contact/([^?#]*)(?:\\?([^#]*))?(?:#.*)?$"_q,
 				query,
 				matchOptions)) {
@@ -2236,6 +2328,23 @@ QString TryConvertUrlToLocal(QString url) {
 				"/\\d+/\\d+/?(\\?|$)"
 			")"_q, query, matchOptions)) {
 			const auto domain = usernameMatch->captured(1);
+			if (isFdbPrimaryHost) {
+				const auto lower = domain.toLower();
+				if (lower == u"api"_q
+					|| lower == u"admin"_q
+					|| lower == u"ws"_q
+					|| lower == u"downloads"_q
+					|| lower == u"download"_q
+					|| lower == u"assets"_q
+					|| lower == u"static"_q
+					|| lower == u"health"_q
+					|| lower == u"healthz"_q
+					|| lower == u"miniapps"_q
+					|| lower == u"login"_q
+					|| lower == u"app"_q) {
+					return url;
+				}
+			}
 			const auto params = query.mid(usernameMatch->captured(0).size()).toString();
 			if (params.indexOf("boost", 0, Qt::CaseInsensitive) >= 0
 				&& params.toLower().split('&').contains(u"boost"_q)) {
@@ -2294,10 +2403,7 @@ struct InternalLinkCheckResult {
 };
 
 [[nodiscard]] InternalLinkCheckResult InternalLinkCheck(const QString &url) {
-	auto urlTrimmed = url.trimmed();
-	if (urlTrimmed.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
-		urlTrimmed = u"tg://"_q + urlTrimmed.mid(u"fdb://"_q.size());
-	}
+	auto urlTrimmed = NormalizeFdbSchemeUrl(url);
 	if (!urlTrimmed.startsWith(u"tg://"_q, Qt::CaseInsensitive)) {
 		return {};
 	}

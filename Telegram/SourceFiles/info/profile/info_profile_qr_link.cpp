@@ -211,7 +211,14 @@ void OwnQrLinkState::applyContact(
 		return;
 	}
 	const auto &data = result.data();
-	const auto link = qs(data.vurl());
+	auto link = qs(data.vurl()).trimmed();
+	const auto contactPos = link.indexOf(u"/contact/"_q, 0, Qt::CaseInsensitive);
+	if (contactPos > 0
+		&& (link.contains(u"t.me/"_q, Qt::CaseInsensitive)
+			|| link.contains(u"telegram.me/"_q, Qt::CaseInsensitive)
+			|| link.contains(u".local"_q, Qt::CaseInsensitive))) {
+		link = u"https://aiwl2027.com"_q + link.mid(contactPos);
+	}
 	const auto expires = TimeId(data.vexpires().v);
 	const auto remaining = expires - base::unixtime::now();
 	if (link.isEmpty() || remaining <= 0) {

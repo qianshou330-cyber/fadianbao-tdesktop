@@ -32,11 +32,15 @@ struct ArchiveEntries;
 
 struct FilePrepareResult;
 
-// Load files up to 2'000 MB.
-constexpr auto kFileSizeLimit = 2'000 * int64(1024 * 1024);
+// Load files up to 500 MB by default (honoring server upload_max_fileparts_default).
+constexpr auto kFileSizeLimit = 500 * int64(1024 * 1024);
 
-// Load files up to 4'000 MB.
+// Load files up to 4'000 MB hard ceiling.
 constexpr auto kFileSizePremiumLimit = 4'000 * int64(1024 * 1024);
+
+[[nodiscard]] int64 MaxUploadFileSizeBytes(
+	Main::Session *session = nullptr,
+	bool premium = false);
 
 [[nodiscard]] int PhotoSideLimit(bool large);
 [[nodiscard]] int PhotoSideLimit();
@@ -333,6 +337,7 @@ private:
 	uint64 _id = 0;
 	base::weak_ptr<Main::Session> _session;
 	MTP::DcId _dcId = 0;
+	int64 _maxUploadBytes = kFileSizeLimit;
 	FileLoadTo _to;
 	const std::shared_ptr<SendingAlbum> _album;
 	QString _filepath;

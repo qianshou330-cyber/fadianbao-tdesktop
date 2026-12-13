@@ -606,7 +606,7 @@ void PeerData::setUserpicChecked(
 		const auto known = !userpicPhotoUnknown();
 		setUserpic(photoId, location, hasVideo);
 		session().changes().peerUpdated(this, UpdateFlag::Photo);
-		if (known && isPremium() && userpicPhotoUnknown()) {
+		if (known && (hasVideo || isPremium()) && userpicPhotoUnknown()) {
 			updateFull();
 		}
 	}
@@ -2236,10 +2236,13 @@ void PeerData::setLoadedStatus(LoadedStatus status) {
 }
 
 TimeId PeerData::messagesTTL() const {
-	return _ttlPeriod;
+	return isNotificationsUser() ? 0 : _ttlPeriod;
 }
 
 void PeerData::setMessagesTTL(TimeId period) {
+	if (isNotificationsUser()) {
+		period = 0;
+	}
 	if (_ttlPeriod != period) {
 		_ttlPeriod = period;
 		session().changes().peerUpdated(

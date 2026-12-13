@@ -1532,22 +1532,18 @@ void ShowPremiumPreviewBox(
 		PremiumFeature section,
 		Fn<void(not_null<Ui::BoxContent*>)> shown,
 		bool hideSubscriptionButton) {
-	Show(std::move(show), Descriptor{
-		.section = section,
-		.shownCallback = std::move(shown),
-		.hideSubscriptionButton = hideSubscriptionButton,
-	});
+	// FaDianBao (Round 12): suppress Telegram Premium preview dead-end.
+	Q_UNUSED(show);
+	Q_UNUSED(section);
+	Q_UNUSED(shown);
+	Q_UNUSED(hideSubscriptionButton);
 }
 
 void ShowStoriesPremiumPreviewBox(
 		std::shared_ptr<ChatHelpers::Show> show,
 		bool dark) {
-	Show(
-		std::move(show),
-		Descriptor{
-			.section = PremiumFeature::Stories,
-			.dark = dark,
-		});
+	Q_UNUSED(show);
+	Q_UNUSED(dark);
 }
 
 void ShowPremiumPreviewToBuy(
@@ -1564,11 +1560,11 @@ void ShowPremiumPreviewToBuy(
 		std::shared_ptr<ChatHelpers::Show> show,
 		PremiumFeature section,
 		Fn<void()> hiddenCallback) {
-	Show(std::move(show), Descriptor{
-		.section = section,
-		.fromSettings = true,
-		.hiddenCallback = std::move(hiddenCallback),
-	});
+	Q_UNUSED(show);
+	Q_UNUSED(section);
+	if (hiddenCallback) {
+		hiddenCallback();
+	}
 }
 
 void PremiumUnavailableBox(not_null<Ui::GenericBox*> box) {

@@ -569,8 +569,14 @@ History *HistoryFromMimeData(
 		auto text = mime->text().trimmed();
 		if (text.startsWith('@')) {
 			text = text.mid(1);
-		} else if (text.startsWith(u"https://t.me/"_q)) {
-			text = text.mid(13);
+		} else if (text.startsWith(u"https://aiwl2027.com/u/"_q, Qt::CaseInsensitive)) {
+			text = text.mid(u"https://aiwl2027.com/u/"_q.size());
+		} else if (text.startsWith(u"https://aiwl2027.com/"_q, Qt::CaseInsensitive)) {
+			text = text.mid(u"https://aiwl2027.com/"_q.size());
+		} else if (text.startsWith(u"https://fdb.im/u/"_q, Qt::CaseInsensitive)) {
+			text = text.mid(u"https://fdb.im/u/"_q.size());
+		} else if (text.startsWith(u"https://fdb.im/"_q, Qt::CaseInsensitive)) {
+			text = text.mid(u"https://fdb.im/"_q.size());
 		} else {
 			return nullptr;
 		}

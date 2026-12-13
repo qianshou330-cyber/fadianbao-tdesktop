@@ -166,10 +166,10 @@ int PremiumLimits::messageLengthCurrent() const {
 }
 
 int PremiumLimits::uploadMaxDefault() const {
-	return appConfigLimit("upload_max_fileparts_default", 4000);
+	return appConfigLimit("upload_max_fileparts_default", 1000);
 }
 int PremiumLimits::uploadMaxPremium() const {
-	return appConfigLimit("upload_max_fileparts_premium", 8000);
+	return appConfigLimit("upload_max_fileparts_premium", uploadMaxDefault());
 }
 
 int PremiumLimits::aboutLengthDefault() const {

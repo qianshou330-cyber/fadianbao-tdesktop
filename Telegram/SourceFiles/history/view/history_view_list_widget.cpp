@@ -3819,8 +3819,7 @@ void ListWidget::paintUserpics(
 
 ListWidget::VideoUserpic *ListWidget::validateVideoUserpic(
 		not_null<PeerData*> peer) {
-	if (!peer->isPremium()
-		|| peer->userpicPhotoUnknown()
+	if (peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()) {
 		_videoUserpics.remove(peer);
 		return nullptr;

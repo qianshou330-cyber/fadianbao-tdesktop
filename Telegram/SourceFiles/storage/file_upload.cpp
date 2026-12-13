@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_photo.h"
+#include "data/data_premium_limits.h"
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
@@ -398,6 +399,7 @@ void Uploader::upload(
 				file->videoCover->photoThumbs);
 		}
 	}
+	rememberForRetry(itemId, file);
 	_queue.push_back({ itemId, file });
 	if (preparing) {
 		_queue.back().preparing = true;
@@ -405,6 +407,108 @@ void Uploader::upload(
 	} else if (!_nextTimer.isActive()) {
 		maybeSend();
 	}
+}
+
+void Uploader::ensureRetryCleanupSubscribed() {
+	if (_retryCleanupSubscribed) {
+		return;
+	}
+	_retryCleanupSubscribed = true;
+	auto &data = session().data();
+	data.itemRemoved(
+	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
+		forgetRetry(item->fullId());
+	}, _lifetime);
+	data.itemIdChanged(
+	) | rpl::on_next([=](const Data::Session::IdChange &change) {
+		forgetRetry(FullMsgId(change.newId.peer, change.oldId));
+	}, _lifetime);
+}
+
+void Uploader::rememberForRetry(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file) {
+	if (!file
+		|| !itemId
+		|| file->to.replaceMediaOf
+		|| !file->album.expired()
+		|| (file->type != SendMediaType::Photo
+			&& file->type != SendMediaType::File
+			&& file->type != SendMediaType::ThemeFile
+			&& file->type != SendMediaType::Audio
+			&& file->type != SendMediaType::Round)) {
+		return;
+	}
+	ensureRetryCleanupSubscribed();
+	const auto already = _retryFiles.contains(itemId);
+	_retryFiles.emplace_or_assign(itemId, file);
+	if (!already) {
+		_retryOrder.push_back(itemId);
+		constexpr auto kMaxRetryFiles = size_t(64);
+		while (_retryOrder.size() > kMaxRetryFiles) {
+			const auto oldest = _retryOrder.front();
+			_retryOrder.pop_front();
+			_retryFiles.remove(oldest);
+		}
+	}
+}
+
+void Uploader::forgetRetry(FullMsgId itemId) {
+	if (!_retryFiles.remove(itemId)) {
+		return;
+	}
+	_retryOrder.erase(
+		ranges::remove(_retryOrder, itemId),
+		end(_retryOrder));
+}
+
+bool Uploader::canRetry(FullMsgId itemId) const {
+	if (!itemId || !_retryFiles.contains(itemId)) {
+		return false;
+	}
+	const auto item = session().data().message(itemId);
+	return item && item->hasFailed();
+}
+
+bool Uploader::retry(FullMsgId itemId) {
+	const auto i = _retryFiles.find(itemId);
+	if (i == end(_retryFiles)) {
+		return false;
+	}
+	const auto item = session().data().message(itemId);
+	if (!item || !item->hasFailed()) {
+		forgetRetry(itemId);
+		return false;
+	}
+	const auto file = i->second;
+	if (!file) {
+		forgetRetry(itemId);
+		return false;
+	}
+	if (file->videoSource && !file->transcodedTempPath.isEmpty()) {
+		file->videoSource = nullptr;
+	}
+	if (file->animationJob && !file->content.isEmpty()) {
+		file->animationJob = nullptr;
+	}
+	const auto hasData = !file->content.isEmpty()
+		|| !file->fileparts.empty()
+		|| (!file->filepath.isEmpty() && QFileInfo::exists(file->filepath));
+	if (!hasData) {
+		Ui::Toast::Show(u"本地文件已丢失，无法重发"_q);
+		forgetRetry(itemId);
+		return false;
+	}
+	if (const auto media = item->media()) {
+		if (const auto document = media->document()) {
+			if (document->status == FileUploadFailed) {
+				document->status = FileReady;
+			}
+		}
+	}
+	item->retrySending();
+	upload(itemId, file);
+	return true;
 }
 
 void Uploader::startTranscode(FullMsgId itemId) {
@@ -444,9 +548,13 @@ void Uploader::runTranscode(FullMsgId itemId) {
 	const auto file = entry.file;
 	const auto job = file->animationJob;
 	const auto archiveWork = (file->archive != nullptr);
-	const auto archiveLimit = session().premium()
-		? kFileSizePremiumLimit
-		: kFileSizeLimit;
+	const auto limits = Data::PremiumLimits(&session());
+	const auto maxParts = std::max(
+		1,
+		session().premium()
+			? limits.uploadMaxPremium()
+			: limits.uploadMaxDefault());
+	const auto archiveLimit = int64(maxParts) * int64(512 * 1024);
 	const auto cancel = std::make_shared<std::atomic<bool>>(false);
 	entry.cancelPreparing = cancel;
 	crl::async([
@@ -567,9 +675,13 @@ void Uploader::finishTranscode(
 		? int64(QFileInfo(path).size())
 		: int64(bytes.size());
 	if (file->videoSource && !path.isEmpty()) {
-		const auto limit = session().premium()
-			? kFileSizePremiumLimit
-			: kFileSizeLimit;
+		const auto limits = Data::PremiumLimits(&session());
+		const auto maxParts = std::max(
+			1,
+			session().premium()
+				? limits.uploadMaxPremium()
+				: limits.uploadMaxDefault());
+		const auto limit = int64(maxParts) * int64(512 * 1024);
 		if (size > limit) {
 			QFile::remove(path);
 			Ui::show(
@@ -1002,6 +1114,8 @@ void Uploader::clear() {
 	}
 	_transcodeQueue.list.clear();
 	_archiveQueue.list.clear();
+	_retryFiles.clear();
+	_retryOrder.clear();
 	_queue.clear();
 	cancelAllRequests();
 	stopSessions();

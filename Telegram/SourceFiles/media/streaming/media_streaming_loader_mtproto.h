@@ -55,6 +55,9 @@ private:
 	bool feedPart(int64 offset, const QByteArray &bytes) override;
 	void requeueOffset(int64 offset) override;
 	void cancelOnFail() override;
+	int64 fdbFullSize() const override {
+		return _size;
+	}
 
 	void cancelForOffset(int64 offset);
 	void addToQueueWithPriority();

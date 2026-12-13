@@ -977,24 +977,6 @@ void StickerSetBox::updateButtons() {
 					tr::lng_stickers_context_delete_pack_self(tr::now),
 					deleteSelf,
 					&st::menuIconRemove);
-				menu->addSeparator(&st::expandedMenuSeparator);
-				auto item = base::make_unique_q<Ui::Menu::MultilineAction>(
-					menu->menu(),
-					st::defaultMenu,
-					st::historyHasCustomEmoji,
-					QPoint(
-						st::defaultMenu.itemPadding.left(),
-						st::defaultMenu.itemPadding.top()),
-					tr::lng_stickers_bot_more_options(
-						tr::now,
-						lt_bot,
-						Ui::Text::Colorized(tr::bold(u"@stickers"_q)),
-						Ui::Text::RichLangValue));
-				item->clicks(
-				) | rpl::on_next([] {
-					UrlClickHandler::Open(u"https://t.me/stickers"_q);
-				}, item->lifetime());
-				menu->addAction(std::move(item));
 			});
 		}();
 		if (_inner->notInstalled()) {

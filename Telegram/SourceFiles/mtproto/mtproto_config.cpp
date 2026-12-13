@@ -187,8 +187,17 @@ std::unique_ptr<Config> Config::FromSerialized(const QByteArray &serialized) {
 	read(legacyPinnedDialogsCountMax);
 	read(legacyPinnedDialogsInFolderMax);
 	read(raw->_fields.internalLinksDomain);
-	if (raw->_fields.internalLinksDomain.contains(u".local"_q, Qt::CaseInsensitive)) {
-		raw->_fields.internalLinksDomain = u"https://t.me/"_q;
+	{
+		const auto &d = raw->_fields.internalLinksDomain;
+		if (d.isEmpty()
+			|| d.contains(u".local"_q, Qt::CaseInsensitive)
+			|| d.contains(u"t.me"_q, Qt::CaseInsensitive)
+			|| d.contains(u"telegram.me"_q, Qt::CaseInsensitive)
+			|| d.contains(u"telegram.dog"_q, Qt::CaseInsensitive)) {
+			raw->_fields.internalLinksDomain = u"https://aiwl2027.com/u/"_q;
+		} else if (!d.endsWith('/')) {
+			raw->_fields.internalLinksDomain.append('/');
+		}
 	}
 	read(raw->_fields.channelsReadMediaPeriod);
 	read(raw->_fields.callReceiveTimeoutMs);
@@ -255,10 +264,18 @@ void Config::apply(const MTPDconfig &data) {
 	_fields.revokePrivateTimeLimit = data.vrevoke_pm_time_limit().v;
 	_fields.revokePrivateInbox = data.is_revoke_pm_inbox();
 	_fields.stickersRecentLimit = data.vstickers_recent_limit().v;
-	const auto meUrlPrefix = qs(data.vme_url_prefix());
-	_fields.internalLinksDomain = meUrlPrefix.contains(u".local"_q, Qt::CaseInsensitive)
-		? u"https://t.me/"_q
-		: meUrlPrefix;
+	const auto meUrlPrefix = qs(data.vme_url_prefix()).trimmed();
+	if (meUrlPrefix.isEmpty()
+		|| meUrlPrefix.contains(u".local"_q, Qt::CaseInsensitive)
+		|| meUrlPrefix.contains(u"t.me"_q, Qt::CaseInsensitive)
+		|| meUrlPrefix.contains(u"telegram.me"_q, Qt::CaseInsensitive)
+		|| meUrlPrefix.contains(u"telegram.dog"_q, Qt::CaseInsensitive)) {
+		_fields.internalLinksDomain = u"https://aiwl2027.com/u/"_q;
+	} else {
+		_fields.internalLinksDomain = meUrlPrefix.endsWith('/')
+			? meUrlPrefix
+			: (meUrlPrefix + '/');
+	}
 	_fields.channelsReadMediaPeriod = data.vchannels_read_media_period().v;
 	_fields.webFileDcId = data.vwebfile_dc_id().v;
 	_fields.callReceiveTimeoutMs = data.vcall_receive_timeout_ms().v;

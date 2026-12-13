@@ -688,8 +688,30 @@ void ApiWrap::sendMessageFail(
 		const auto failedDoc = failedMedia ? failedMedia->document() : nullptr;
 		if (failedDoc && failedDoc->isVoiceMessage()) {
 			show->showToast(u"语音发送失败，请点击重发"_q);
+		} else if (error == u"USER_IS_BLOCKED"_q
+			|| error == u"YOU_BLOCKED_USER"_q) {
+			show->showToast(u"无法发送消息，对方已将您拉黑或您已拉黑对方"_q);
+		} else if (error == u"INPUT_USER_DEACTIVATED"_q) {
+			show->showToast(u"对方账号已注销，无法发送消息"_q);
+		} else if (error == u"MESSAGE_TOO_LONG"_q) {
+			show->showToast(u"消息内容过长，请精简后重试"_q);
+		} else if (error == u"CHAT_SEND_MEDIA_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_VOICES_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_GIFS_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_STICKERS_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_DOCS_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_VIDEOS_FORBIDDEN"_q
+			|| error == u"CHAT_SEND_PHOTOS_FORBIDDEN"_q) {
+			show->showToast(u"管理员已限制发送该类型消息"_q);
+		} else if (error.startsWith(u"FLOOD_WAIT_"_q)) {
+			show->showToast(u"发送过于频繁，请稍后再试"_q);
+		} else if (error == u"FILE_PARTS_INVALID"_q
+			|| error == u"FILE_PART_MISSING"_q
+			|| error == u"MEDIA_EMPTY"_q
+			|| error == u"MEDIA_INVALID"_q) {
+			show->showToast(u"文件发送失败，请点击重发"_q);
 		} else {
-			show->showToast(error);
+			show->showToast(u"消息发送失败，请稍后重试"_q);
 		}
 	}
 	if (const auto item = _session->data().message(itemId)) {

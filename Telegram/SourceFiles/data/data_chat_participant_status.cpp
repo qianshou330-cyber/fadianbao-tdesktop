@@ -348,7 +348,8 @@ bool CanSendAnyOf(
 	} else if (const auto user = peer->asUser()) {
 		if (user->isInaccessible()
 			|| user->isRepliesChat()
-			|| user->isVerifyCodes()) {
+			|| user->isVerifyCodes()
+			|| user->isNotificationsUser()) {
 			return false;
 		} else if (user->requiresPremiumToWrite()
 			&& !user->session().premium()) {

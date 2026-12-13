@@ -140,7 +140,28 @@ rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
 }
 
 QString PublicLinkByPhone(not_null<UserData*> user) {
-	return user->session().createInternalLinkFull('+' + user->phone());
+	auto digits = QString();
+	const auto raw = user->phone();
+	digits.reserve(raw.size());
+	for (const auto ch : raw) {
+		if (ch.isDigit()) {
+			digits.append(ch);
+		}
+	}
+	if (digits.size() == 11
+		&& digits[0] == QLatin1Char('1')
+		&& digits[1] >= QLatin1Char('3')
+		&& digits[1] <= QLatin1Char('9')) {
+		digits = u"86"_q + digits;
+	}
+	auto base = user->session().createInternalLinkFull(QString());
+	if (base.endsWith(u"/u/"_q, Qt::CaseInsensitive)) {
+		base.chop(2);
+	}
+	if (!base.endsWith('/')) {
+		base.append('/');
+	}
+	return base + '+' + digits;
 }
 
 rpl::producer<TextWithEntities> PhoneOrHiddenValue(not_null<UserData*> user) {

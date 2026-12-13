@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_file_origin.h"
 
 class ApiWrap;
+class QNetworkAccessManager;
+class QNetworkReply;
 
 namespace MTP {
 class Error;
@@ -37,6 +39,7 @@ public:
 	[[nodiscard]] ApiWrap &api() const {
 		return *_api;
 	}
+	[[nodiscard]] not_null<QNetworkAccessManager*> fdbCdnNetwork();
 
 	void enqueue(not_null<Task*> task, int priority);
 	void remove(not_null<Task*> task);
@@ -118,6 +121,7 @@ private:
 	void removeSession(MTP::DcId dcId);
 
 	const not_null<ApiWrap*> _api;
+	std::unique_ptr<QNetworkAccessManager> _fdbCdnNetwork;
 
 	rpl::event_stream<> _taskFinished;
 	rpl::event_stream<DocumentId> _nonPremiumDelays;
@@ -209,17 +213,30 @@ private:
 		Cancel,
 	};
 
+	struct FdbCdnRequest {
+		QNetworkReply *reply = nullptr;
+		std::unique_ptr<base::Timer> timer;
+	};
 	// Called only if readyToRequest() == true.
 	[[nodiscard]] virtual int64 takeNextRequestOffset() = 0;
 	virtual bool feedPart(int64 offset, const QByteArray &bytes) = 0;
 	virtual bool setWebFileSizeHook(int64 size);
 	virtual void requeueOffset(int64 offset);
 	virtual void cancelOnFail() = 0;
+	[[nodiscard]] virtual int64 fdbFullSize() const {
+		return 0;
+	}
 
 	void cancelRequest(mtpRequestId requestId);
+	void cancelUnderlyingRequest(mtpRequestId requestId);
 	void failRequest(mtpRequestId requestId);
 	void failFinishedRequest(const RequestData &requestData, bool hashes);
 	void makeRequest(const RequestData &requestData);
+	[[nodiscard]] QString resolveFdbCdnUrl() const;
+	[[nodiscard]] mtpRequestId sendFdbCdnRequest(
+		const RequestData &requestData);
+	void fdbCdnPartFinished(mtpRequestId requestId);
+	void fdbCdnPartFallback(mtpRequestId requestId, const QString &reason);
 	void normalPartLoaded(
 		const MTPupload_File &result,
 		mtpRequestId requestId);
@@ -281,6 +298,10 @@ private:
 	base::flat_map<mtpRequestId, RequestData> _sentRequests;
 	base::flat_map<int64, mtpRequestId> _requestByOffset;
 	base::flat_set<int64> _resendOffsets;
+
+	base::flat_map<mtpRequestId, FdbCdnRequest> _fdbCdnRequests;
+	mtpRequestId _fdbCdnNextId = 0;
+	bool _fdbCdnDisabled = false;
 
 	MTP::DcId _cdnDcId = 0;
 	QByteArray _cdnToken;

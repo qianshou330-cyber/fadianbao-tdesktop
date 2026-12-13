@@ -70,6 +70,9 @@ public:
 	void cancel(FullMsgId itemId);
 	void cancelAll();
 
+	[[nodiscard]] bool canRetry(FullMsgId itemId) const;
+	bool retry(FullMsgId itemId);
+
 	[[nodiscard]] rpl::producer<UploadedMedia> photoReady() const {
 		return _photoReady.events();
 	}
@@ -177,6 +180,11 @@ private:
 
 	void notifyFailed(const Entry &entry);
 	void failed(FullMsgId itemId);
+	void rememberForRetry(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file);
+	void forgetRetry(FullMsgId itemId);
+	void ensureRetryCleanupSubscribed();
 	void cancelRequests(FullMsgId itemId);
 	void cancelAllRequests();
 	void clear();
@@ -191,6 +199,10 @@ private:
 	std::vector<Entry> _queue;
 	PrepareQueue _transcodeQueue;
 	PrepareQueue _archiveQueue;
+
+	base::flat_map<FullMsgId, std::shared_ptr<FilePrepareResult>> _retryFiles;
+	std::deque<FullMsgId> _retryOrder;
+	bool _retryCleanupSubscribed = false;
 
 	base::flat_map<mtpRequestId, Request> _requests;
 	std::vector<int> _sentPerDcIndex;

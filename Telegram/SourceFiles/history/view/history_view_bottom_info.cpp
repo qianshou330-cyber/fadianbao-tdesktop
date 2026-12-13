@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "storage/file_upload.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/message_bubble.h"
 #include "ui/effects/reaction_fly_animation.h"
@@ -31,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/format_values.h"
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
 #include "ui/painter.h"
 #include "window/window_session_controller.h"
 
@@ -211,6 +213,18 @@ TextState BottomInfo::textState(
 		st::msgDateFont->height
 	).contains(position);
 	if (inTime) {
+		if ((_data.flags & Data::Flag::OutLayout)
+			&& (_data.flags & Data::Flag::Failed)
+			&& item->hasFailed()
+			&& item->history()->session().uploader().canRetry(item->fullId())) {
+			if (!_retryLink) {
+				_retryLink = retryFailedLink(view);
+			}
+			result.link = _retryLink;
+			result.customTooltip = true;
+			result.customTooltipText = u"发送失败，点击重新发送"_q;
+			return result;
+		}
 		result.cursor = CursorState::Date;
 	}
 	return result;
@@ -254,6 +268,22 @@ ClickHandlerPtr BottomInfo::replayEffectLink(
 		if ([[maybe_unused]] const auto controller = my.sessionWindow.get()) {
 			if (const auto strong = weak.get()) {
 				strong->delegate()->elementStartEffect(strong, nullptr);
+			}
+		}
+	});
+}
+
+ClickHandlerPtr BottomInfo::retryFailedLink(
+		not_null<const Message*> view) const {
+	const auto weak = base::make_weak(view);
+	return std::make_shared<LambdaClickHandler>([=](ClickContext) {
+		if (const auto strong = weak.get()) {
+			const auto item = strong->data();
+			if (item->hasFailed()) {
+				auto &session = item->history()->session();
+				if (!session.uploader().retry(item->fullId())) {
+					Ui::Toast::Show(u"无法重新发送该消息"_q);
+				}
 			}
 		}
 	});

@@ -1168,7 +1168,6 @@ try {
                         )
                         $gifPlayDiff = Measure-PngDiffRatio -FileA "17c_r6_gif_sent_playback.png" -FileB "17d_r6_gif_playback_frame2.png"
                         Write-Host ("[R6-CHECK] GIF send/playback frame diff ratio: {0:P4}" -f $gifPlayDiff)
-                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
                     } catch {
                         Write-Warning "[WARN] Step 17c/17d GIF send & playback check error: $_"
                         Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500

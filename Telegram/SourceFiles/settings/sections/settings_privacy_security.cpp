@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_peer_values.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
 #include "history/view/media/history_view_media_common.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
@@ -919,8 +920,7 @@ void BuildPrivacySection(SectionBuilder &builder) {
 
 	using Key = Privacy::Key;
 
-	// FaDianBao (C-P1-10): omit Phone Number privacy row in username/password private deployments.
-	if (false) {
+	if (!session->user()->phone().isEmpty()) {
 		builder.addPrivacyButton({
 			.id = u"privacy/phone_number"_q,
 			.title = tr::lng_settings_phone_number_privacy(),
@@ -962,15 +962,23 @@ void BuildPrivacySection(SectionBuilder &builder) {
 		.keywords = { u"forwards"_q, u"link"_q },
 	});
 
-	builder.addPrivacyButton({
-		.id = u"privacy/calls"_q,
-		.title = tr::lng_settings_calls(),
-		.key = Key::Calls,
-		.controllerFactory = [] {
-			return std::make_unique<CallsPrivacyController>();
-		},
-		.keywords = { u"calls"_q, u"voice"_q },
-	});
+	const auto callsAllowed = session->appConfig().get<bool>(
+		u"fdb_allow_voice_call"_q,
+		false)
+		|| session->appConfig().get<bool>(
+			u"fdb_allow_video_call"_q,
+			false);
+	if (callsAllowed) {
+		builder.addPrivacyButton({
+			.id = u"privacy/calls"_q,
+			.title = tr::lng_settings_calls(),
+			.key = Key::Calls,
+			.controllerFactory = [] {
+				return std::make_unique<CallsPrivacyController>();
+			},
+			.keywords = { u"calls"_q, u"voice"_q },
+		});
+	}
 
 	builder.addPrivacyButton({
 		.id = u"privacy/birthday"_q,
@@ -990,16 +998,6 @@ void BuildPrivacySection(SectionBuilder &builder) {
 			return std::make_unique<AboutPrivacyController>();
 		},
 		.keywords = { u"bio"_q, u"about"_q },
-	});
-
-	builder.addPrivacyButton({
-		.id = u"privacy/saved_music"_q,
-		.title = tr::lng_settings_saved_music_privacy(),
-		.key = Key::SavedMusic,
-		.controllerFactory = [] {
-			return std::make_unique<SavedMusicPrivacyController>();
-		},
-		.keywords = { u"music"_q, u"saved"_q },
 	});
 
 	builder.addPrivacyButton({

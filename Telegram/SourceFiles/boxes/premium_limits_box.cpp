@@ -1012,57 +1012,21 @@ void FileSizeLimitBox(
 		not_null<Main::Session*> session,
 		uint64 fileSizeBytes,
 		const style::PremiumLimits *stOverride) {
+	Q_UNUSED(fileSizeBytes);
 	const auto limits = Data::PremiumLimits(session);
-	const auto defaultLimit = float64(limits.uploadMaxDefault());
-	const auto premiumLimit = float64(limits.uploadMaxPremium());
-
-	const auto defaultGb = float64(int(defaultLimit + 999) / 2000);
-	const auto premiumGb = float64(int(premiumLimit + 999) / 2000);
-
-	const auto tooLarge = (fileSizeBytes > premiumLimit * 512ULL * 1024);
-	const auto showLimit = tooLarge ? premiumGb : defaultGb;
-	const auto premiumPossible = !tooLarge && session->premiumPossible();
-
-	const auto current = (fileSizeBytes && premiumPossible)
-		? std::clamp(
-			float64(((fileSizeBytes / uint64(1024 * 1024)) + 499) / 1000),
-			defaultGb,
-			premiumGb)
-		: showLimit;
-	const auto gb = [](int count) {
-		return tr::lng_file_size_limit(tr::now, lt_count, count);
-	};
-
-	auto text = rpl::combine(
-		tr::lng_file_size_limit1(
-			lt_size,
-			rpl::single(tr::bold(gb(showLimit))),
-			tr::rich),
-		(!premiumPossible
-			? rpl::single(TextWithEntities())
-			: tr::lng_file_size_limit2(
-				lt_size,
-				rpl::single(tr::bold(gb(premiumGb))),
-				tr::rich))
-	) | rpl::map([](TextWithEntities &&a, TextWithEntities &&b) {
-		return a.append(QChar(' ')).append(std::move(b));
+	const auto defaultParts = std::max(1, limits.uploadMaxDefault());
+	const auto maxBytes = uint64(defaultParts) * 512ULL * 1024ULL;
+	const auto maxMb = int(
+		(maxBytes + (1024ULL * 1024ULL - 1)) / (1024ULL * 1024ULL));
+	const auto limitText = (maxMb >= 1024 && (maxMb % 1024 == 0))
+		? (QString::number(maxMb / 1024) + u" GB"_q)
+		: (QString::number(maxMb) + u" MB"_q);
+	Ui::ConfirmBox(box, Ui::ConfirmBoxArgs{
+		.text = u"单个文件大小不能超过 %1。"_q.arg(limitText),
+		.labelStyle = stOverride ? &stOverride->boxLabel : nullptr,
+		.inform = true,
 	});
-
-	SimpleLimitBox(
-		box,
-		stOverride,
-		session,
-		premiumPossible,
-		tr::lng_file_size_limit_title(),
-		std::move(text),
-		"upload_max_fileparts",
-		{
-			defaultGb,
-			current,
-			(tooLarge ? showLimit * 2 : premiumGb),
-			&st::premiumIconFiles,
-			tr::lng_file_size_limit
-		});
+	box->setTitle(tr::lng_file_size_limit_title());
 }
 
 void AccountsLimitBox(

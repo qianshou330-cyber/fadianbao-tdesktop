@@ -122,6 +122,8 @@ private:
 		QPoint position) const;
 	[[nodiscard]] ClickHandlerPtr replayEffectLink(
 		not_null<const Message*> view) const;
+	[[nodiscard]] ClickHandlerPtr retryFailedLink(
+		not_null<const Message*> view) const;
 
 	const not_null<::Data::Reactions*> _reactionsOwner;
 	Data _data;
@@ -130,6 +132,7 @@ private:
 	Ui::Text::String _replies;
 	std::unique_ptr<Effect> _effect;
 	mutable ClickHandlerPtr _replayLink;
+	mutable ClickHandlerPtr _retryLink;
 	int _effectMaxWidth = 0;
 	bool _authorElided = false;
 

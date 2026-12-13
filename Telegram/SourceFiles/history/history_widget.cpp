@@ -3669,7 +3669,9 @@ void HistoryWidget::showHistory(
 			updateNotifyControls();
 			session().data().notifySettings().request(_peer);
 			refreshSilentToggle();
-		} else if (_peer->isRepliesChat() || _peer->isVerifyCodes()) {
+		} else if (_peer->isRepliesChat()
+			|| _peer->isVerifyCodes()
+			|| _peer->isNotificationsUser()) {
 			updateNotifyControls();
 		}
 		refreshSuggestPostToggle();
@@ -4152,7 +4154,11 @@ void HistoryWidget::updateFieldSubmitSettings() {
 }
 
 void HistoryWidget::updateNotifyControls() {
-	if (!_peer || (!_peer->isChannel() && !_peer->isRepliesChat() && !_peer->isVerifyCodes())) {
+	if (!_peer
+		|| (!_peer->isChannel()
+			&& !_peer->isRepliesChat()
+			&& !_peer->isVerifyCodes()
+			&& !_peer->isNotificationsUser())) {
 		return;
 	}
 
@@ -7122,7 +7128,8 @@ bool HistoryWidget::isMuteUnmute() const {
 		&& ((_peer->isBroadcast() && !_peer->asChannel()->canPostMessages())
 			|| (_peer->isGigagroup() && !Data::CanSendAnything(_peer))
 			|| _peer->isRepliesChat()
-			|| _peer->isVerifyCodes());
+			|| _peer->isVerifyCodes()
+			|| _peer->isNotificationsUser());
 }
 
 bool HistoryWidget::isSearching() const {

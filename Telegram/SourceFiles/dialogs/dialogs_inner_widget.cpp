@@ -1951,8 +1951,7 @@ Ui::VideoUserpic *InnerWidget::validateVideoUserpic(not_null<Row*> row) {
 Ui::VideoUserpic *InnerWidget::validateVideoUserpic(
 		not_null<History*> history) {
 	const auto peer = history->peer;
-	if (!peer->isPremium()
-		|| peer->userpicPhotoUnknown()
+	if (peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()
 		|| peer->isSelf()
 		|| peer->isRepliesChat()) {

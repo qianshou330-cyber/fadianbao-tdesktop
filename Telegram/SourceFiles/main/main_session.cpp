@@ -86,7 +86,10 @@ constexpr auto kTmpPasswordReserveTime = TimeId(10);
 		u"https://"_q,
 		u"http://"_q,
 	};
-	if (!domain.contains(u".local"_q, Qt::CaseInsensitive)) {
+	if (!domain.contains(u".local"_q, Qt::CaseInsensitive)
+		&& !domain.contains(u"t.me"_q, Qt::CaseInsensitive)
+		&& !domain.contains(u"telegram.me"_q, Qt::CaseInsensitive)
+		&& !domain.contains(u"telegram.dog"_q, Qt::CaseInsensitive)) {
 		for (const auto &prefix : prefixes) {
 			if (domain.startsWith(prefix, Qt::CaseInsensitive)) {
 				return domain.endsWith('/')

@@ -750,7 +750,10 @@ bool UserData::messageMoneyRestrictionsKnown() const {
 }
 
 bool UserData::canSendIgnoreMoneyRestrictions() const {
-	return !isInaccessible() && !isRepliesChat() && !isVerifyCodes();
+	return !isInaccessible()
+		&& !isRepliesChat()
+		&& !isVerifyCodes()
+		&& !isNotificationsUser();
 }
 
 bool UserData::readDatesPrivate() const {

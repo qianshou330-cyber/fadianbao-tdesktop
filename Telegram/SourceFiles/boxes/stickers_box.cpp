@@ -2313,12 +2313,14 @@ void StickersBox::Inner::AddressField::correctValue(
 	auto removeFromBeginning = {
 		u"http://"_q,
 		u"https://"_q,
-		u"www.t.me/"_q,
-		u"www.telegram.me/"_q,
-		u"www.telegram.dog/"_q,
-		u"t.me/"_q,
-		u"telegram.me/"_q,
-		u"telegram.dog/"_q,
+		u"www.aiwl2027.com/u/"_q,
+		u"www.aiwl2027.com/"_q,
+		u"aiwl2027.com/u/"_q,
+		u"aiwl2027.com/"_q,
+		u"www.fdb.im/u/"_q,
+		u"www.fdb.im/"_q,
+		u"fdb.im/u/"_q,
+		u"fdb.im/"_q,
 		u"addstickers/"_q,
 	};
 	for (const auto &removePhrase : removeFromBeginning) {

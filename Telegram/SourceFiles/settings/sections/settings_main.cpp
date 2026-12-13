@@ -257,9 +257,12 @@ Cover::Cover(
 		refreshNameGeometry(width());
 	}, _name->lifetime());
 
-	// FaDianBao: omit official https://t.me/ QR code button in private deployments.
 	_qrButton.create(this, st::infoProfileLabeledButtonQr);
-	_qrButton->hide();
+	_qrButton->setAccessibleName(tr::lng_group_invite_context_qr(tr::now));
+	_qrButton->setClickedCallback([=, show = controller->uiShow()] {
+		Ui::DefaultShowFillPeerQrBoxCallback(show, _user);
+	});
+	_qrButton->show();
 	refreshNameGeometry(width());
 	refreshQrButtonGeometry(width());
 }

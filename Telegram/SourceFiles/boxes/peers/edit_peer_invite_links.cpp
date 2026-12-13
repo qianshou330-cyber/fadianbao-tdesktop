@@ -298,10 +298,19 @@ QString Row::generateName() {
 		u"https://"_q,
 		QString()
 	).replace(
-		u"t.me/+"_q,
+		u"aiwl2027.com/join/"_q,
 		QString()
 	).replace(
-		u"t.me/joinchat/"_q,
+		u"aiwl2027.com/+"_q,
+		QString()
+	).replace(
+		u"aiwl2027.com/joinchat/"_q,
+		QString()
+	).replace(
+		u"fdb.im/join/"_q,
+		QString()
+	).replace(
+		u"fdb.im/+"_q,
 		QString()
 	);
 }

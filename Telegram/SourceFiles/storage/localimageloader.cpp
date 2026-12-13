@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "core/mime_type.h"
 #include "data/data_document.h"
+#include "data/data_premium_limits.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "editor/scene/scene.h"
@@ -28,6 +29,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_animation.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -506,10 +509,30 @@ std::shared_ptr<FilePrepareResult> MakePreparedFile(
 	return std::make_shared<FilePrepareResult>(std::move(descriptor));
 }
 
+int64 MaxUploadFileSizeBytes(Main::Session *session, bool premium) {
+	constexpr auto kDefaultParts = 1000;
+	constexpr auto kPartBytes = int64(512 * 1024);
+	if (!session && Core::IsAppLaunched()) {
+		auto &domain = Core::App().domain();
+		if (domain.started() && domain.active().sessionExists()) {
+			session = &domain.active().session();
+		}
+	}
+	if (!session) {
+		return kDefaultParts * kPartBytes;
+	}
+	const auto limits = Data::PremiumLimits(session);
+	const auto parts = std::max(
+		1,
+		premium ? limits.uploadMaxPremium() : limits.uploadMaxDefault());
+	return int64(parts) * kPartBytes;
+}
+
 FileLoadTask::FileLoadTask(Args &&args)
 : _id(args.idOverride ? args.idOverride : base::RandomValue<uint64>())
 , _session(args.session)
 , _dcId(args.session->mainDcId())
+, _maxUploadBytes(MaxUploadFileSizeBytes(args.session, args.session->premium()))
 , _to(std::move(args.to))
 , _album(std::move(args.album))
 , _filepath(std::move(args.filepath))
@@ -536,6 +559,7 @@ FileLoadTask::FileLoadTask(VoiceArgs &&args)
 : _id(base::RandomValue<uint64>())
 , _session(args.session)
 , _dcId(args.session->mainDcId())
+, _maxUploadBytes(MaxUploadFileSizeBytes(args.session, args.session->premium()))
 , _to(std::move(args.to))
 , _content(std::move(args.voice))
 , _duration(args.duration)
@@ -935,7 +959,7 @@ void FileLoadTask::process(ProcessArgs &&args) {
 	}
 	_result->filesize = std::min(filesize, qint64(UINT_MAX));
 
-	if (!filesize || filesize > kFileSizePremiumLimit) {
+	if (!filesize || filesize > _maxUploadBytes) {
 		return;
 	}
 
@@ -1308,8 +1332,7 @@ void FileLoadTask::finish() {
 				: tr::lng_send_image_empty(tr::now, lt_name, _filepath)),
 			Ui::LayerOption::KeepOther);
 		removeFromAlbum();
-	} else if (_result->filesize > kFileSizePremiumLimit
-		|| (_result->filesize > kFileSizeLimit && !premium)) {
+	} else if (_result->filesize > MaxUploadFileSizeBytes(session, premium)) {
 		Ui::show(
 			Box(FileSizeLimitBox, session, _result->filesize, nullptr),
 			Ui::LayerOption::KeepOther);

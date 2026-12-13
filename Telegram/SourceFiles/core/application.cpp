@@ -1369,10 +1369,7 @@ void Application::registerWindowActivation(not_null<QWidget*> window) {
 }
 
 bool Application::openLocalUrl(const QString &url, QVariant context) {
-	auto urlTrimmed = url.trimmed();
-	if (urlTrimmed.startsWith(u"fdb://"_q, Qt::CaseInsensitive)) {
-		urlTrimmed = u"tg://"_q + urlTrimmed.mid(u"fdb://"_q.size());
-	}
+	const auto urlTrimmed = Core::NormalizeFdbSchemeUrl(url);
 	const auto protocol = u"tg://"_q;
 	if (urlTrimmed.startsWith(protocol, Qt::CaseInsensitive)
 		&& !passcodeLocked()) {

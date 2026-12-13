@@ -69,6 +69,9 @@ private:
 	bool feedPart(int64 offset, const QByteArray &bytes) override;
 	void cancelOnFail() override;
 	bool setWebFileSizeHook(int64 size) override;
+	int64 fdbFullSize() const override {
+		return _full;
+	}
 
 	const not_null<DocumentData*> _video;
 	base::flat_map<uint32, QByteArray> _parts;

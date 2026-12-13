@@ -310,7 +310,7 @@ MimeDataState ComputeMimeDataState(const QMimeData *data) {
 
 		using namespace Core;
 		const auto filesize = info.size();
-		if (filesize > kFileSizePremiumLimit) {
+		if (filesize > MaxUploadFileSizeBytes(nullptr, true)) {
 			return MimeDataState::None;
 		//} else if (filesize > kFileSizeLimit) {
 		//	return MimeDataState::PremiumFile;
@@ -376,6 +376,7 @@ PreparedList PrepareMediaList(
 		Fn<void(const PreparedList &)> errorCallback) {
 	auto result = PreparedList();
 	result.files.reserve(files.size());
+	const auto maxFileSize = MaxUploadFileSizeBytes(nullptr, premium);
 	for (const auto &file : files) {
 		const auto fileinfo = QFileInfo(file);
 		const auto filesize = fileinfo.size();
@@ -400,8 +401,7 @@ PreparedList PrepareMediaList(
 			}
 			errorCallback(errorResult);
 			continue;
-		} else if (filesize > kFileSizePremiumLimit
-			|| (filesize > kFileSizeLimit && !premium)) {
+		} else if (filesize > maxFileSize) {
 			auto errorResult = PreparedList(
 				PreparedList::Error::TooLargeFile,
 				file);

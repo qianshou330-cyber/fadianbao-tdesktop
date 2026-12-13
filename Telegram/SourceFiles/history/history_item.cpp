@@ -4708,6 +4708,16 @@ void HistoryItem::sendFailed() {
 		Data::HistoryUpdate::Flag::ClientSideMessages);
 }
 
+void HistoryItem::retrySending() {
+	Expects(_flags & MessageFlag::SendingFailed);
+
+	_flags = (_flags & ~MessageFlag::SendingFailed) | MessageFlag::BeingSent;
+	_history->owner().notifyItemDataChange(this);
+	_history->session().changes().historyUpdated(
+		_history,
+		Data::HistoryUpdate::Flag::ClientSideMessages);
+}
+
 bool HistoryItem::needCheck() const {
 	return (out() && !isEmpty())
 		|| (!isRegular() && _history->peer->isSelf());
@@ -7031,7 +7041,7 @@ void HistoryItem::setServiceMessageByAction(const MTPmessageAction &action) {
 	auto prepareTopicCreate = [&](const MTPDmessageActionTopicCreate &action) {
 		auto result = PreparedServiceText();
 		const auto topicUrl = UrlClickHandler::EncodeInternalWrappedUrl(
-			u"https://t.me/c/%1/%2"_q
+			u"https://aiwl2027.com/c/%1/%2"_q
 				.arg(peerToChannel(_history->peer->id).bare)
 				.arg(id.bare));
 		result.text = tr::lng_action_topic_created(

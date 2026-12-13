@@ -968,12 +968,13 @@ void DeleteContactNote(
 		return Data::IsBirthdayTodayValue(value);
 	}) | rpl::flatten_latest(
 	) | rpl::distinct_until_changed(
-	) | rpl::on_next([=](bool today) {
-		const auto disable = !today && user->session().premiumCanBuy();
+	) | rpl::on_next([=](bool) {
+		// FaDianBao (Round 12): disable StarGift dead-end on birthday row.
+		const auto disable = true;
 		button->setDisabled(disable);
 		button->setAttribute(Qt::WA_TransparentForMouseEvents, disable);
 		button->clearState();
-		giftIcon->setVisible(!disable);
+		giftIcon->setVisible(false);
 	}, result->lifetime());
 
 	BirthdayValueText(
@@ -1018,12 +1019,6 @@ void DeleteContactNote(
 	result->finishAnimating();
 
 	Ui::ResizeFitChild(button, outer);
-
-	button->setClickedCallback([=] {
-		if (!button->isDisabled()) {
-			Ui::ShowStarGiftBox(controller, user);
-		}
-	});
 
 	return result;
 }

@@ -582,7 +582,8 @@ bool BottomControls::isMuteUnmute() const {
 	return (_peer->isBroadcast() && !_peer->asChannel()->canPostMessages())
 		|| (_peer->isGigagroup() && !Data::CanSendAnything(_peer))
 		|| _peer->isRepliesChat()
-		|| _peer->isVerifyCodes();
+		|| _peer->isVerifyCodes()
+		|| _peer->isNotificationsUser();
 }
 
 bool BottomControls::isReportMessages() const {

@@ -237,7 +237,9 @@ namespace {
 		ChatRestrictions rights,
 		bool forbidInForums) {
 	if (const auto user = peer->asUser()) {
-		if (user->isRepliesChat() || user->isVerifyCodes()) {
+		if (user->isRepliesChat()
+			|| user->isVerifyCodes()
+			|| user->isNotificationsUser()) {
 			return rpl::single(false);
 		}
 		using namespace rpl::mappers;

@@ -2731,22 +2731,8 @@ bool Gif::needCornerStatusDisplay() const {
 }
 
 void Gif::ensureTranscribeButton() const {
-	const auto media = _parent->data()->media();
-	if (_data->isVideoMessage()
-		&& (!media || !media->ttlSeconds())
-		&& !_parent->data()->isScheduled()
-		&& !_parent->data()->isAdminLogEntry()
-		&& (_parent->context() != Context::MediaEditor)
-		&& (_data->session().premium()
-			|| _data->session().api().transcribes().trialsSupport())) {
-		if (!_transcribe) {
-			_transcribe = std::make_unique<TranscribeButton>(
-				_realParent,
-				true);
-		}
-	} else {
-		_transcribe = nullptr;
-	}
+	// FaDianBao (Round 12): hide unsupported ->A transcription button.
+	_transcribe = nullptr;
 }
 
 } // namespace HistoryView

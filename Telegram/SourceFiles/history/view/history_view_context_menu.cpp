@@ -84,6 +84,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_timecode_action.h"
 #include "settings/sections/settings_premium.h"
 #include "spellcheck/spellcheck_types.h"
+#include "storage/file_upload.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_selection.h"
 #include "ui/boxes/confirm_box.h"
@@ -1400,6 +1401,22 @@ void AddMessageActions(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
+	if (request.item
+		&& request.selectedItems.empty()
+		&& request.item->hasFailed()
+		&& request.item->history()->session().uploader().canRetry(
+			request.item->fullId())) {
+		const auto itemId = request.item->fullId();
+		const auto session = &request.item->history()->session();
+		menu->addAction(
+			u"重新发送"_q,
+			[=] {
+				if (!session->uploader().retry(itemId)) {
+					Ui::Toast::Show(u"无法重新发送该消息"_q);
+				}
+			},
+			&st::menuIconSend);
+	}
 	AddPostLinkAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddOfferAction(menu, request, list);
