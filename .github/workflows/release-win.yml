@@ -232,6 +232,16 @@ jobs:
           where cl
           where ninja
           where ccache
+          set "LLD_LINK=%llvmX64%\lld-link.exe"
+          if not exist "%LLD_LINK%" (
+            for /f "delims=" %%i in ('where lld-link 2^>nul') do set "LLD_LINK=%%i"
+          )
+          if not exist "%LLD_LINK%" (
+            echo ERROR: lld-link.exe not found under %llvmX64% or PATH
+            exit /b 1
+          )
+          echo Using LLVM COFF linker: %LLD_LINK%
+          "%LLD_LINK%" --version
           ccache --version
           ccache --zero-stats
           cd /d %TBUILD%\fdb\Telegram
@@ -241,6 +251,7 @@ jobs:
             -D CMAKE_CONFIGURATION_TYPES=Release ^
             -D CMAKE_POLICY_DEFAULT_CMP0141=NEW ^
             -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded ^
+            -D "CMAKE_LINKER=%LLD_LINK:\=/%" ^
             -D CMAKE_C_COMPILER_LAUNCHER=ccache ^
             -D CMAKE_CXX_COMPILER_LAUNCHER=ccache ^
             -D DESKTOP_APP_ENABLE_LTO=OFF ^
@@ -252,47 +263,6 @@ jobs:
             -D FDB_UPDATE_URL_PREFIX=%FDB_UPDATE_URL_PREFIX% ^
             -D FDB_RSA_PUBKEY_FILE=%TBUILD%\fdb_rsa_pub.pem
 
-      - name: Expand Windows Pagefile for /Z7 Full-PDB Linking (Prevent LNK1102 OOM)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Continue"
-          Write-Host "=== Virtual Memory BEFORE ==="
-          Get-CimInstance -ClassName Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, TotalVirtualMemorySize, FreeVirtualMemory | Format-List
-          Get-CimInstance -ClassName Win32_PageFileUsage | Format-Table Name, AllocatedBaseSize, CurrentUsage, PeakUsage -AutoSize
-          Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name -in @('C','D') } | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize
-          try {
-            $cs = Get-CimInstance -ClassName Win32_ComputerSystem
-            if ($cs.AutomaticManagedPagefile) {
-              Set-CimInstance -InputObject $cs -Property @{ AutomaticManagedPagefile = $false } | Out-Null
-            }
-            $usage = Get-CimInstance -ClassName Win32_PageFileUsage | Select-Object -First 1
-            $targetPath = if ($usage -and $usage.Name) { $usage.Name } else { "D:\pagefile.sys" }
-            $driveLetter = $targetPath.Substring(0, 1)
-            $drive = Get-PSDrive -Name $driveLetter -ErrorAction SilentlyContinue
-            $freeMB = if ($drive) { [int]($drive.Free / 1MB) } else { 0 }
-            $desiredMB = [Math]::Min(24576, [Math]::Max(8192, $freeMB - 16384))
-            if ($freeMB -lt 24576) {
-              # Prefer D: if C: is tight and D: has plenty of space
-              $dDrive = Get-PSDrive -Name D -ErrorAction SilentlyContinue
-              if ($dDrive -and ($dDrive.Free / 1MB) -gt 40000) {
-                $targetPath = "D:\pagefile.sys"
-                $desiredMB = 24576
-              }
-            }
-            Write-Host "Configuring pagefile $targetPath -> InitialSize=$desiredMB MB, MaximumSize=32768 MB (freeMB=$freeMB)"
-            $existing = Get-CimInstance -ClassName Win32_PageFileSetting | Where-Object { $_.Name -ieq $targetPath } | Select-Object -First 1
-            if ($existing) {
-              Set-CimInstance -InputObject $existing -Property @{ InitialSize = $desiredMB; MaximumSize = 32768 } | Out-Null
-            } else {
-              New-CimInstance -ClassName Win32_PageFileSetting -Property @{ Name = $targetPath; InitialSize = $desiredMB; MaximumSize = 32768 } | Out-Null
-            }
-          } catch {
-            Write-Warning "Pagefile expansion skipped: $_"
-          }
-          Write-Host "=== Virtual Memory AFTER ==="
-          Get-CimInstance -ClassName Win32_OperatingSystem | Select-Object TotalVisibleMemorySize, TotalVirtualMemorySize, FreeVirtualMemory | Format-List
-          Get-CimInstance -ClassName Win32_PageFileUsage | Format-Table Name, AllocatedBaseSize, CurrentUsage, PeakUsage -AutoSize
-
       - name: Compile Release FaDianBao.exe, Updater.exe & Packer.exe
         env:
           CCACHE_DEPEND: '1'
@@ -301,7 +271,6 @@ jobs:
           CCACHE_COMPRESSLEVEL: '3'
           CCACHE_NOHASHDIR: '1'
           CCACHE_MAXSIZE: '8G'
-          LINK: '/CGTHREADS:1 /PDBPAGESIZE:16384'
         run: |
           cd /d %TBUILD%\fdb
           cmake --build out --config Release --target Updater Packer -- -j 4
