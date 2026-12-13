@@ -294,7 +294,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           New-Item -ItemType Directory -Force -Path $symStage | Out-Null
 
-          # Verify and archive standalone FaDianBao.pdb into an isolated private symbols directory
+          # Verify and archive standalone FaDianBao.pdb (plus helper PDBs) into an isolated private symbols directory
           # (NEVER copied into release_stage, update_stage, portable_pkg, Setup EXE, Portable ZIP, or td-update-*).
           $pdbSrc = "$outRel\Telegram.pdb"
           if (-not (Test-Path $pdbSrc)) {
@@ -306,12 +306,40 @@ jobs:
           }
           Copy-Item $pdbSrc "$symStage\FaDianBao.pdb" -Force
           Write-Host ("Archived private Windows debug symbols: {0} ({1:N1} MB)" -f "$symStage\FaDianBao.pdb", ($pdbSize / 1MB))
+          if (Test-Path "$outRel\Updater.pdb") {
+            Copy-Item "$outRel\Updater.pdb" "$symStage\Updater.pdb" -Force
+          }
 
           Copy-Item "$outRel\Telegram.exe" "$stage\FaDianBao.exe"
           Copy-Item "$outRel\Updater.exe" "$stage\Updater.exe"
           if (Test-Path "$outRel\modules") {
             Copy-Item "$outRel\modules" "$stage\modules" -Recurse -Force
+            Get-ChildItem "$stage\modules" -Recurse -Filter "*.pdb" -ErrorAction SilentlyContinue | ForEach-Object {
+              Copy-Item $_.FullName "$symStage\$($_.Name)" -Force
+              Remove-Item $_.FullName -Force
+              Write-Host "Moved helper debug symbol out of public modules staging: $($_.Name)"
+            }
           }
+
+          # Pre-compress private .pdb symbols (FaDianBao.pdb can exceed 4 GiB with /Z7 + lld-link) into a single archive for reliable upload
+          $pdbNames = @(Get-ChildItem $symStage -Filter "*.pdb" | Select-Object -ExpandProperty Name)
+          $zstdExe = Get-Command zstd -ErrorAction SilentlyContinue
+          if ($zstdExe) {
+            $symTar = "$env:TBUILD\symbols_bundle.tar"
+            $symArchive = "$symStage\FaDianBao-Win64-PDB-$env:RELEASE_VERSION.tar.zst"
+            & C:\Windows\System32\tar.exe -cf $symTar -C $symStage @pdbNames
+            if ($LASTEXITCODE -ne 0) { throw "tar.exe failed while bundling private symbols" }
+            & $zstdExe.Source -T0 -3 --rm -f $symTar -o $symArchive
+            if ($LASTEXITCODE -ne 0) { throw "zstd failed while compressing private symbols" }
+          } else {
+            $symArchive = "$symStage\FaDianBao-Win64-PDB-$env:RELEASE_VERSION.tar.gz"
+            & C:\Windows\System32\tar.exe -czf $symArchive -C $symStage @pdbNames
+            if ($LASTEXITCODE -ne 0) { throw "tar.exe -czf failed while bundling private symbols" }
+          }
+          Get-ChildItem $symStage -Filter "*.pdb" | Remove-Item -Force
+          $symArcSize = (Get-Item $symArchive).Length
+          if ($symArcSize -lt 1MB) { throw "Compressed private symbols archive is unexpectedly small: $symArcSize bytes" }
+          Write-Host ("Compressed private Windows debug symbols archive: {0} ({1:N1} MB)" -f $symArchive, ($symArcSize / 1MB))
 
           # Stage 282 local-bundled official dynamic .tgs stickers next to FaDianBao.exe
           $stickersSrc = "$env:TBUILD\fdb\Telegram\Resources\fdb_stickers"
@@ -451,7 +479,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FaDianBao-Win64-Symbols-${{ env.RELEASE_VERSION }}
-          path: ${{ env.TBUILD }}\symbols_stage\FaDianBao.pdb
+          path: ${{ env.TBUILD }}\symbols_stage\FaDianBao-Win64-PDB-*
+          compression-level: 0
           if-no-files-found: error
           retention-days: 90
 
