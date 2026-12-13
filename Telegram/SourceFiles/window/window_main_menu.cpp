@@ -678,6 +678,9 @@ void MainMenu::setupAccountsToggle() {
 }
 
 void MainMenu::setupSetEmojiStatus() {
+	// FaDianBao: commercial purification — hide official Telegram Premium
+	// "Set Emoji Status" prompt in navigation drawer cover.
+	_setEmojiStatus->hide();
 	_setEmojiStatus->overrideLinkClickHandler([=] {
 		chooseEmojiStatus();
 	});
@@ -938,8 +941,6 @@ void MainMenu::chooseEmojiStatus() {
 	} else if (const auto widget = _badge->widget()) {
 		setupEmojiStatusDismiss();
 		_emojiStatusPanel->show(_controller, widget, _badge->sizeTag());
-	} else {
-		ShowPremiumPreviewBox(_controller, PremiumFeature::EmojiStatus);
 	}
 }
 

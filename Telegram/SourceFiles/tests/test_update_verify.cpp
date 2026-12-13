@@ -713,8 +713,8 @@ int main(int argc, char *argv[]) {
 			"verification works with no held manifest at all");
 	}
 
-	{ // An expired manifest still verifies packages (revocation is the
-	  // kill switch, expiry only drives the build-time watchdog).
+	{ // FaDianBao security hardening: an expired manifest must be rejected
+	  // to prevent replay of stale manifests.
 		auto staleSpec = spec;
 		staleSpec.version = 4;
 		staleSpec.expires = kNow - 1000;
@@ -727,9 +727,9 @@ int main(int argc, char *argv[]) {
 			sig,
 			{ &cp },
 			payload);
-		Check(verify(package, Channel::CanaryPublic, false, runningCanary)
+		Check(!verify(package, Channel::CanaryPublic, false, runningCanary)
 				.has_value(),
-			"package with expired manifest still accepted");
+			"package with expired manifest rejected");
 	}
 
 	{ // Tampering with any signed byte must break verification.

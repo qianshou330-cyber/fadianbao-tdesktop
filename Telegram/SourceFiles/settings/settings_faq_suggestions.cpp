@@ -78,26 +78,9 @@ FaqSuggestions::~FaqSuggestions() {
 }
 
 void FaqSuggestions::request() {
-	if (_loaded.current() || _requestId) {
-		return;
-	}
-	auto link = tr::lng_settings_faq_link(tr::now);
-	const auto hash = link.indexOf('#');
-	const auto url = (hash > 0) ? link.mid(0, hash) : link;
-
-	_requestId = _session->api().request(MTPmessages_GetWebPage(
-		MTP_string(url),
-		MTP_int(0)
-	)).done([=](const MTPmessages_WebPage &result) {
-		_requestId = 0;
-		result.data().vwebpage().match([&](const MTPDwebPage &data) {
-			parse(data);
-		}, [&](const auto &) {});
-		_loaded = true;
-	}).fail([=] {
-		_requestId = 0;
-		_loaded = true;
-	}).send();
+	// FaDianBao: commercial purification — never fetch official telegram.org/faq
+	// web page suggestions or populate official FAQ items into Settings search.
+	_loaded = true;
 }
 
 bool FaqSuggestions::loaded() const {

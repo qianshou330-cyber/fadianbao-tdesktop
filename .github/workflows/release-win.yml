@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.13)'
+        description: 'Release semver (e.g. 4.0.14)'
         required: false
-        default: '4.0.13'
+        default: '4.0.14'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -101,7 +101,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.13"
+              VER="4.0.14"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -162,7 +162,7 @@ jobs:
 
       # Install ccache 4.13.6 natively via PowerShell Expand-Archive (msys64 unzip was removed during disk cleanup).
       # Use ccache 4.13+ (instead of sccache) because tdesktop requires MSVC PCH (/Yc + /Yu + /FI stdafx.h),
-      # which sccache treats as non-cacheable whereas ccache 4.10+ natively caches MSVC PCH + depend_mode.
+      # which sccache treats as non-cacheable whereas ccache 4.10+ natively caches MSVC PCH + depend_mode + /Z7.
       - name: Install ccache 4.13.6 binary (MSVC PCH-aware)
         shell: pwsh
         run: |
@@ -184,8 +184,8 @@ jobs:
         with:
           variant: ccache
           install: no
-          key: win64-msvc-14.44-release-pch-v2
-          max-size: 6G
+          key: win64-msvc-14.44-release-pch-z7-v1
+          max-size: 8G
           verbose: 1
 
       - uses: Eden-CI/msvc-dev-cmd@master
@@ -217,7 +217,7 @@ jobs:
                   print(f"[ci] Updated core/version_values.cpp -> {os.environ['RELEASE_VERSION']} ({os.environ['APP_VERSION_INT']}) without touching core/version.h")
           PY
 
-      - name: Configure CMake (Release x64 via Ninja Multi-Config + ccache)
+      - name: Configure CMake (Release x64 via Ninja Multi-Config + ccache + /Z7 PDB)
         env:
           FDB_MTPROTO_HOST: ${{ secrets.FDB_MTPROTO_HOST }}
           FDB_MTPROTO_PORT: ${{ secrets.FDB_MTPROTO_PORT }}
@@ -227,7 +227,7 @@ jobs:
           CCACHE_COMPRESS: '1'
           CCACHE_COMPRESSLEVEL: '3'
           CCACHE_NOHASHDIR: '1'
-          CCACHE_MAXSIZE: '6G'
+          CCACHE_MAXSIZE: '8G'
         run: |
           where cl
           where ninja
@@ -239,7 +239,8 @@ jobs:
             -D TDESKTOP_API_ID=2040 ^
             -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
             -D CMAKE_CONFIGURATION_TYPES=Release ^
-            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+            -D CMAKE_POLICY_DEFAULT_CMP0141=NEW ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded ^
             -D CMAKE_C_COMPILER_LAUNCHER=ccache ^
             -D CMAKE_CXX_COMPILER_LAUNCHER=ccache ^
             -D DESKTOP_APP_ENABLE_LTO=OFF ^
@@ -258,19 +259,34 @@ jobs:
           CCACHE_COMPRESS: '1'
           CCACHE_COMPRESSLEVEL: '3'
           CCACHE_NOHASHDIR: '1'
-          CCACHE_MAXSIZE: '6G'
+          CCACHE_MAXSIZE: '8G'
         run: |
           cd /d %TBUILD%\fdb
           cmake --build out --config Release --target Telegram Updater Packer -- -j 4
           ccache --show-stats
 
-      - name: Stage binaries, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP
+      - name: Stage binaries, archive private .pdb symbols, build Ed25519 signed update bundle, Inno Setup installer & Portable ZIP
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $outRel = "$env:TBUILD\fdb\out\Release"
           $stage = "$env:TBUILD\release_stage"
+          $symStage = "$env:TBUILD\symbols_stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path $symStage | Out-Null
+
+          # Verify and archive standalone FaDianBao.pdb into an isolated private symbols directory
+          # (NEVER copied into release_stage, update_stage, portable_pkg, Setup EXE, Portable ZIP, or td-update-*).
+          $pdbSrc = "$outRel\Telegram.pdb"
+          if (-not (Test-Path $pdbSrc)) {
+            throw "Missing generated debug symbols PDB: $pdbSrc"
+          }
+          $pdbSize = (Get-Item $pdbSrc).Length
+          if ($pdbSize -le 0) {
+            throw "Generated debug symbols PDB is empty: $pdbSrc"
+          }
+          Copy-Item $pdbSrc "$symStage\FaDianBao.pdb" -Force
+          Write-Host ("Archived private Windows debug symbols: {0} ({1:N1} MB)" -f "$symStage\FaDianBao.pdb", ($pdbSize / 1MB))
 
           Copy-Item "$outRel\Telegram.exe" "$stage\FaDianBao.exe"
           Copy-Item "$outRel\Updater.exe" "$stage\Updater.exe"
@@ -352,6 +368,12 @@ jobs:
           }
           Compress-Archive -Path "$portDir\*" -DestinationPath "$stage\FaDianBao-Portable-$env:RELEASE_VERSION-win64.zip" -Force
 
+          # Security gate: guarantee zero .pdb files exist in any public package staging directory
+          $leakedPdbs = @(Get-ChildItem $stage, $updStage, $portDir -Recurse -Filter "*.pdb" -ErrorAction SilentlyContinue)
+          if ($leakedPdbs.Count -gt 0) {
+            throw "SECURITY GATE FAILED: Found .pdb symbol file(s) inside public release staging directories: $($leakedPdbs.FullName -join ', ')"
+          }
+
           # Generate SHA256SUMS.txt
           $artifacts = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(FaDianBao-Setup-|FaDianBao-Portable-|td-update-|tx64upd)' }
           $lines = @()
@@ -406,6 +428,14 @@ jobs:
             ${{ env.TBUILD }}\release_stage\SHA256SUMS.txt
           retention-days: 14
 
+      - name: Upload Windows Private Debug Symbols (.pdb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: FaDianBao-Win64-Symbols-${{ env.RELEASE_VERSION }}
+          path: ${{ env.TBUILD }}\symbols_stage\FaDianBao.pdb
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Real Windows UI Screenshot Capture (PrintWindow + UIA)
         shell: powershell
         continue-on-error: false
@@ -452,14 +482,12 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.13：
-          - 新增原生 ESA CDN 媒体下载加速通道：读取服务端 `fdb_media_cdn_base_url`，对 >64KB 且携带 `fdb1|` 凭证的图片/视频/语音/流式视频走 Qt HTTPS Range 并发加速下载（8s/15s 超时保护），任意异常秒级透明回退 MTProto `upload.getFile`
-          - 跨端深度链接与二维码全面统一为 `https://aiwl2027.com/u/<用户名>`、`/join/<邀请码>`、`/contact/<令牌>` 及 `/+86...`，完整向下兼容历史 `fdb://` 与 `fdb.im`；恢复设置页「我的二维码」与「手机号码隐私」入口并自动规范 11 位国内手机号为 `+86`
-          - 实装离线/失败语音与媒体消息点击红叹号重发与右键「重新发送」（复用本地缓存重试），并全量中文化非语音发送错误提示
-          - 文件上传严格对齐服务端 `upload_max_fileparts_default`（500 MB），彻底修复超限弹窗显示「0 GB」与 Telegram Premium 付费引导
-          - 777000 官方系统通知会话改用官方只读底栏（隐藏消息输入栏）并消除头像/聊天 `1月` 自动删除角标
-          - 解除动态视频头像对 `isPremium` 的门控（全员直接按 `hasVideo` 播放）并隐藏不支持的 `->A` 语音转文字按钮
-          - 清理残余 `Telegram Desktop`、`t.me`、`desktop.telegram.org` 及 SavedMusic / Payments / Birthday StarGift / `ShowPremiumPreviewBox` 死链，通话隐私行按通话开关动态显隐
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.14：
+          - 阿里云 ESA 中国大陆 CDN 媒体加速全面升级：下载阈值由 64KB 降至 16KB，精准映射图片 `m`/`x`/`orig` 变体（跳过视频头像 `u`/`p` 及文档缩略图，文档下载严格对齐服务端 `variant=raw`）；动态消费 `help.getAppConfig` 下发的 `fdb_media_cdn_urls[]` 多 CDN 节点队列并实装 60 秒单节点熔断轮转与 MTProto 透明回退
+          - 零脏缓存与零内存放大保护：在 `QNetworkReply::metaDataChanged` 与首包阶段实时拦截 `text/html` / `application/xhtml+xml`（WAF 拦截页）及超额 `200 OK` 异常响应，立刻 `abort()` 释放连接并熔断故障节点，严禁写入本地缓存
+          - 纯国产 DoH 抗封锁路由解析：彻底移除 `1.1.1.1` / `8.8.8.8` / `dns.google` 等境外探针，修正 `doh.pub/resolve` JSON API 并接入阿里云公共 DoH（`dns.alidns.com/resolve`）3 秒并行竞速
+          - 全链路安全加固：自动更新强制校验 `manifest.expires` 防重放、强制 `https://` 与可信域名白名单校验；移除 `QDir::current()` 工作目录配置劫持风险；日志系统集中脱敏 `#tgWebAppData=` / `sig=` / `token=` / `password`；修复小程序最小化悬浮球越层显示在本地锁屏密码界面之上的问题
+          - 商业化净化与诊断能力：清理设置搜索、侧边抽屉与 FAQ 残留官方死链及休眠官方 RSA 公钥；在「设置 → 高级」新增「导出诊断日志」一键导出脱敏 JSON 诊断包；CI 启用 `/Z7` + `/DEBUG` 独立归档私有 `FaDianBao.pdb` 符号文件（绝不打入公开安装包）
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

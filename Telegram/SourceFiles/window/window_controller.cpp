@@ -61,6 +61,7 @@ class MiniAppFloatingBubble final : public Ui::RpWidget {
 public:
 	MiniAppFloatingBubble(
 		not_null<QWidget*> parent,
+		not_null<Controller*> window,
 		not_null<Main::Session*> session);
 
 	void syncFromSession();
@@ -82,10 +83,12 @@ private:
 	static constexpr auto kMinWidth = 152;
 	static constexpr auto kMaxWidth = 248;
 
+	[[nodiscard]] bool isBlockedByLock() const;
 	[[nodiscard]] QRect pillRect() const;
 	[[nodiscard]] QRect closeRect() const;
 	void updateSizeForTitle();
 
+	const not_null<Controller*> _window;
 	const not_null<Main::Session*> _session;
 	base::weak_ptr<InlineBots::WebViewInstance> _instance;
 	UserData *_bot = nullptr;
@@ -106,13 +109,19 @@ private:
 
 MiniAppFloatingBubble::MiniAppFloatingBubble(
 	not_null<QWidget*> parent,
+	not_null<Controller*> window,
 	not_null<Main::Session*> session)
 : Ui::RpWidget(parent)
+, _window(window)
 , _session(session) {
 	setMouseTracking(true);
 	setCursor(style::cur_pointer);
 	resize(kMinWidth, kTotalHeight);
 	hide();
+}
+
+bool MiniAppFloatingBubble::isBlockedByLock() const {
+	return _window->locked() || Core::App().passcodeLocked();
 }
 
 QRect MiniAppFloatingBubble::pillRect() const {
@@ -181,7 +190,10 @@ void MiniAppFloatingBubble::syncFromSession() {
 		_title.clear();
 		_count = 0;
 		_pressed = false;
+		_pressedClose = false;
 		_dragging = false;
+		_hovered = false;
+		_hoveredClose = false;
 		hide();
 		return;
 	}
@@ -197,6 +209,15 @@ void MiniAppFloatingBubble::syncFromSession() {
 	setToolTip(u"点击恢复「%1」（可拖动）"_q.arg(_title));
 	updateSizeForTitle();
 	clampToParent();
+	if (isBlockedByLock()) {
+		_pressed = false;
+		_pressedClose = false;
+		_dragging = false;
+		_hovered = false;
+		_hoveredClose = false;
+		hide();
+		return;
+	}
 	show();
 	raise();
 	update();
@@ -286,6 +307,13 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 }
 
 void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
+	if (isBlockedByLock()) {
+		_pressed = false;
+		_pressedClose = false;
+		_dragging = false;
+		hide();
+		return;
+	}
 	if (e->button() != Qt::LeftButton) {
 		return;
 	}
@@ -324,6 +352,13 @@ void MiniAppFloatingBubble::mouseMoveEvent(QMouseEvent *e) {
 }
 
 void MiniAppFloatingBubble::mouseReleaseEvent(QMouseEvent *e) {
+	if (isBlockedByLock()) {
+		_pressed = false;
+		_pressedClose = false;
+		_dragging = false;
+		hide();
+		return;
+	}
 	if (e->button() != Qt::LeftButton || !_pressed) {
 		return;
 	}
@@ -738,10 +773,17 @@ void Controller::setupMain(
 			const auto session = &_sessionController->session();
 			const auto bubbleHolder = _sessionController->lifetime().make_state<
 				base::unique_qptr<MiniAppFloatingBubble>
-			>(base::make_unique_q<MiniAppFloatingBubble>(body, session));
+			>(base::make_unique_q<MiniAppFloatingBubble>(body, this, session));
 			const auto bubble = bubbleHolder->get();
 			const auto refreshZOrder = [=] {
-				if (bubble && !bubble->isHidden() && !locked() && !isLayerShown()) {
+				if (!bubble) {
+					return;
+				}
+				if (locked() || Core::App().passcodeLocked()) {
+					bubble->hide();
+					return;
+				}
+				if (!bubble->isHidden() && !isLayerShown()) {
 					bubble->raise();
 				}
 			};
@@ -749,6 +791,18 @@ void Controller::setupMain(
 			) | rpl::on_next([=] {
 				if (bubble) {
 					bubble->clampToParent();
+					refreshZOrder();
+				}
+			}, bubble->lifetime());
+			Core::App().passcodeLockValue(
+			) | rpl::on_next([=](bool isLocked) {
+				if (!bubble) {
+					return;
+				}
+				if (isLocked) {
+					bubble->hide();
+				} else {
+					bubble->syncFromSession();
 					refreshZOrder();
 				}
 			}, bubble->lifetime());

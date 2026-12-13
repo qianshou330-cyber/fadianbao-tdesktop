@@ -52,13 +52,26 @@ namespace {
 		|| id.startsWith(u"currency"_q)
 		|| id.startsWith(u"business"_q)
 		|| id.startsWith(u"passkeys"_q)
+		|| id.startsWith(u"chat/support"_q)
+		|| id == u"chat/peer-color"_q
+		|| id == u"edit/your-color"_q
+		|| id == u"edit/chat-automation"_q
+		|| id == u"edit/phone"_q
 		|| id == u"security/passkeys"_q
-		|| id.startsWith(u"privacy/self_destruct"_q)
-		|| id == u"privacy/phone_number"_q
-		|| id == u"edit/phone"_q) {
+		|| id == u"security/login_email"_q
+		|| id == u"privacy/bots"_q
+		|| id == u"privacy/bots_payment"_q
+		|| id == u"privacy/new_unknown"_q
+		|| id == u"privacy/archive_and_mute"_q
+		|| id.startsWith(u"privacy/self_destruct"_q)) {
 		return true;
 	}
 	const auto &cfg = session->appConfig();
+	if (id == u"privacy/calls"_q
+		&& !cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_video_call"_q, false)) {
+		return true;
+	}
 	if (id == u"main/profile-photo"_q
 		&& !cfg.get<bool>(u"fdb_allow_change_avatar"_q, true)) {
 		return true;

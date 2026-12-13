@@ -738,7 +738,6 @@ void Main::setupContent() {
 	session->api().globalPrivacy().reload();
 	session->api().premium().reload();
 	session->data().cloudThemes().refresh();
-	session->faqSuggestions().request();
 }
 
 void Main::showFinished() {
@@ -860,18 +859,16 @@ void SetupValidatePhoneNumberSuggestion(
 			tr::lng_settings_suggestion_phone_number_about(
 				lt_link,
 				tr::lng_collectible_learn_more(tr::url(
-					tr::lng_settings_suggestion_phone_number_about_link(
-						tr::now))),
+					u"https://aiwl2027.com/privacy"_q)),
 				tr::marked),
 			st::boxLabel),
 		st::boxRowPadding);
-	label->setClickHandlerFilter([=, weak = base::make_weak(controller)](
+	label->setClickHandlerFilter([weak = base::make_weak(controller)](
 			const auto &...) {
-		HiddenUrlClickHandler::OpenTranslated(
-			tr::lng_settings_suggestion_phone_number_about_link,
-			QVariant::fromValue(ClickHandlerContext{
-				.sessionWindow = weak,
-			}));
+		if (const auto strong = weak.get()) {
+			strong->show(Ui::MakeInformBox(
+				u"如需变更或咨询绑定手机号，请联系系统管理员"_q));
+		}
 		return false;
 	});
 
@@ -1179,54 +1176,20 @@ Type MainId() {
 }
 
 void OpenFaq(base::weak_ptr<Window::SessionController> weak) {
-	HiddenUrlClickHandler::OpenTranslated(
-		tr::lng_settings_faq_link,
-		QVariant::fromValue(ClickHandlerContext{
-			.sessionWindow = weak,
-		}));
+	if (const auto strong = weak.get()) {
+		strong->show(Box(AboutBox));
+	}
 }
 
 void OpenFeatures(base::weak_ptr<Window::SessionController> weak) {
-	HiddenUrlClickHandler::OpenTranslated(
-		tr::lng_telegram_features_url,
-		QVariant::fromValue(ClickHandlerContext{
-			.sessionWindow = weak,
-		}));
+	if (const auto strong = weak.get()) {
+		strong->show(Box(AboutBox));
+	}
 }
 
 void OpenAskQuestionConfirm(not_null<Window::SessionController*> window) {
-	const auto requestId = std::make_shared<mtpRequestId>();
-	const auto sure = [=](Fn<void()> close) {
-		if (*requestId) {
-			return;
-		}
-		*requestId = window->session().api().request(
-			MTPhelp_GetSupport()
-		).done(crl::guard(window, [=](const MTPhelp_Support &result) {
-			*requestId = 0;
-			result.match([&](const MTPDhelp_support &data) {
-				auto &owner = window->session().data();
-				if (const auto user = owner.processUser(data.vuser())) {
-					window->showPeerHistory(user);
-				}
-			});
-			close();
-		})).fail([=] {
-			*requestId = 0;
-			close();
-		}).send();
-	};
-	window->show(Ui::MakeConfirmBox({
-		.text = tr::lng_settings_ask_sure(),
-		.confirmed = sure,
-		.cancelled = [=](Fn<void()> close) {
-			OpenFaq(window);
-			close();
-		},
-		.confirmText = tr::lng_settings_ask_ok(),
-		.cancelText = tr::lng_settings_faq_button(),
-		.strictCancel = true,
-	}));
+	window->show(Ui::MakeInformBox(
+		u"如需帮助或技术支持，请联系系统管理员"_q));
 }
 
 } // namespace Settings

@@ -778,6 +778,10 @@ bool VerifyChannelAuthorization(
 		const std::vector<EnvelopeSignature> &signatures,
 		qint64 now,
 		QString *error) {
+	if (manifest.expires > 0 && manifest.expires <= now) {
+		SetError(error, QStringLiteral("Manifest has expired."));
+		return false;
+	}
 	const auto i = manifest.channels.find(ChannelName(channel));
 	if (i == manifest.channels.end() || i->second.empty()) {
 		SetError(error, QStringLiteral("Channel is not in the manifest."));
@@ -881,6 +885,10 @@ std::optional<VerifiedUpdate> VerifyUpdate(
 	if (!carried) {
 		return std::nullopt;
 	}
+	if (carried->expires > 0 && carried->expires <= now) {
+		SetError(error, QStringLiteral("Manifest has expired."));
+		return std::nullopt;
+	}
 
 	auto result = VerifiedUpdate();
 	const auto heldVersion = held ? held->version : quint32(0);
@@ -889,6 +897,10 @@ std::optional<VerifiedUpdate> VerifyUpdate(
 		result.manifest = std::move(*carried);
 	} else {
 		result.manifest = *held;
+	}
+	if (result.manifest.expires > 0 && result.manifest.expires <= now) {
+		SetError(error, QStringLiteral("Manifest has expired."));
+		return std::nullopt;
 	}
 
 	if (!ChannelPolicyAllows(

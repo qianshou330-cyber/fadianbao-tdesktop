@@ -251,7 +251,7 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 			updateField->showError();
 			updateField->setFocus();
 			weakBox->uiShow()->showToast(
-				u"更新源前缀格式无效，需以 http:// 或 https:// 开头"_q);
+				u"更新源前缀格式无效，需使用合法的 https:// 地址"_q);
 			return;
 		}
 
@@ -337,7 +337,7 @@ void FdbServerSettingsBox(not_null<Ui::GenericBox*> box) {
 }
 
 QString telegramFaqLink() {
-	return Local::readAutoupdatePrefix();
+	return u"https://aiwl2027.com/privacy"_q;
 }
 
 namespace {

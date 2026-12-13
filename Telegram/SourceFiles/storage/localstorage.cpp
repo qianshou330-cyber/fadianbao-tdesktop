@@ -553,7 +553,7 @@ const QString &readAutoupdatePrefixRaw() {
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
 	if (overrideCfg.active
 		&& overrideCfg.hasUpdateUrlPrefix
-		&& !overrideCfg.updateUrlPrefix.isEmpty()) {
+		&& FdbConfig::IsTrustedAutoupdatePrefix(overrideCfg.updateUrlPrefix)) {
 		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
 	}
 	const auto builtInHost = FdbConfig::NormalizeHost(
@@ -562,24 +562,24 @@ const QString &readAutoupdatePrefixRaw() {
 	const auto hostOverridden = overrideCfg.active
 		&& !activeHost.isEmpty()
 		&& (activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0);
-	if (hostOverridden && !overrideCfg.updateUrlPrefix.isEmpty()) {
+	if (hostOverridden
+		&& FdbConfig::IsTrustedAutoupdatePrefix(overrideCfg.updateUrlPrefix)) {
 		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
 	}
 	if (!overrideCfg.active) {
 		const auto failover = FdbConfig::LoadRouteFailoverState();
-		if (!failover.activeUpdateUrlPrefix.isEmpty()
-			&& FdbConfig::IsValidUpdateUrlPrefix(failover.activeUpdateUrlPrefix)) {
+		if (FdbConfig::IsTrustedAutoupdatePrefix(failover.activeUpdateUrlPrefix)) {
 			return AutoupdatePrefix(failover.activeUpdateUrlPrefix);
 		}
 	}
 	const auto &result = AutoupdatePrefix();
-	if (!result.isEmpty()) {
+	if (!result.isEmpty() && FdbConfig::IsTrustedAutoupdatePrefix(result)) {
 		return result;
 	}
 	QFile f(autoupdatePrefixFile());
 	if (f.open(QIODevice::ReadOnly)) {
 		const auto value = QString::fromUtf8(f.readAll()).trimmed();
-		if (!value.isEmpty()) {
+		if (FdbConfig::IsTrustedAutoupdatePrefix(value)) {
 			return AutoupdatePrefix(value);
 		}
 	}
@@ -602,12 +602,18 @@ void writeAutoupdatePrefix(const QString &prefix) {
 		return;
 	}
 
+	const auto normalized = FdbConfig::NormalizeHttpsBaseUrl(prefix);
+	if (normalized.isEmpty() || !FdbConfig::IsTrustedAutoupdatePrefix(normalized)) {
+		LOG(("Update Error: Rejecting untrusted or non-HTTPS autoupdate prefix."));
+		return;
+	}
+
 	const auto current = readAutoupdatePrefixRaw();
-	if (current != prefix) {
-		AutoupdatePrefix(prefix);
+	if (current != normalized) {
+		AutoupdatePrefix(normalized);
 		QFile f(autoupdatePrefixFile());
-		if (f.open(QIODevice::WriteOnly)) {
-			f.write(prefix.toUtf8());
+		if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			f.write(normalized.toUtf8());
 			f.close();
 		}
 		if (cAutoUpdate()) {

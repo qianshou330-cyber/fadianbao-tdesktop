@@ -8,11 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/special_config_request.h"
 
 #include "core/fdb_server_override.h"
-#include "mtproto/details/mtproto_rsa_public_key.h"
 #include "mtproto/mtproto_dc_options.h"
-#include "mtproto/mtproto_auth_key.h"
 #include "base/unixtime.h"
-#include "base/openssl_help.h"
 #include "base/call_delayed.h"
 
 #include <QtCore/QDateTime>
@@ -33,17 +30,16 @@ namespace {
 
 constexpr auto kSendNextTimeout = crl::time(800);
 constexpr auto kMaxDynamicBeacons = 8;
+constexpr auto kChinaRaceTimeoutMs = 3000;
+constexpr auto kFallbackBeaconTimeoutMs = 6000;
 
-constexpr auto kPublicKey = "\
------BEGIN RSA PUBLIC KEY-----\n\
-MIIBCgKCAQEAyr+18Rex2ohtVy8sroGPBwXD3DOoKCSpjDqYoXgCqB7ioln4eDCF\n\
-fOBUlfXUEvM/fnKCpF46VkAftlb4VuPDeQSS/ZxZYEGqHaywlroVnXHIjgqoxiAd\n\
-192xRGreuXIaUKmkwlM9JID9WS2jUsTpzQ91L8MEPLJ/4zrBwZua8W5fECwCCh2c\n\
-9G5IzzBm+otMS/YKwmR1olzRCyEkyAEjXWqBI9Ftv5eG8m0VkBzOG655WIYdyV0H\n\
-fDK/NWcvGqa0w/nriMD6mDjKOryamw0OP9QuYgMN0C9xMW9y8SmP4h92OAWodTYg\n\
-Y1hZCxdv6cs5UnW9+PWvS+WIbkh+GaWYxwIDAQAB\n\
------END RSA PUBLIC KEY-----\
-"_cs;
+[[nodiscard]] bool IsGithubFallbackUrl(const QString &url) {
+	const auto host = QUrl(url).host().trimmed().toLower();
+	return host == u"github.com"_q
+		|| host.endsWith(u".github.com"_q)
+		|| host == u"raw.githubusercontent.com"_q
+		|| host.endsWith(u".githubusercontent.com"_q);
+}
 
 [[nodiscard]] bool IsOfficialTelegramTxtDomain(const QString &domain) {
 	const auto lower = domain.trimmed().toLower();
@@ -166,24 +162,6 @@ Y1hZCxdv6cs5UnW9+PWvS+WIbkh+GaWYxwIDAQAB\n\
 	return s.trimmed();
 }
 
-bool CheckPhoneByPrefixesRules(const QString &phone, const QString &rules) {
-	static const auto RegExp = QRegularExpression("[^0-9]");
-	const auto check = QString(phone).replace(
-		RegExp,
-		QString());
-	auto result = false;
-	for (const auto &prefix : rules.split(',')) {
-		if (prefix.isEmpty()) {
-			result = true;
-		} else if (prefix[0] == '+' && check.startsWith(prefix.mid(1))) {
-			result = true;
-		} else if (prefix[0] == '-' && check.startsWith(prefix.mid(1))) {
-			return false;
-		}
-	}
-	return result;
-}
-
 [[nodiscard]] QDateTime ParseHttpDate(const QString &date) {
 	// Wed, 10 Jul 2019 14:33:38 GMT
 	static const auto expression = QRegularExpression(
@@ -253,19 +231,34 @@ SpecialConfigRequest::SpecialConfigRequest(
 	_manager.setRedirectPolicy(QNetworkRequest::NoLessSafeRedirectPolicy);
 
 	// FaDianBao Anti-DDoS Failover: fetch Ed25519-signed route manifests from
-	// HTTPS beacons and China-reachable DoH TXT resolvers (never official
-	// Telegram Firebase / blocked Google DoH endpoints).
+	// China-reachable ESA beacons and Alibaba/Tencent JSON DoH (/resolve)
+	// in parallel with 3s timeout, placing GitHub fallback last.
 	const auto overrideCfg = FdbConfig::LoadRuntimeOverride();
 	const auto state = FdbConfig::LoadRouteFailoverState();
 
+	auto primaryBeacons = QStringList();
+	auto fallbackBeacons = QStringList();
+	const auto collectBeacon = [&](const QString &raw) {
+		const auto url = raw.trimmed();
+		if (!FdbConfig::IsValidHttpsBeaconUrl(url)
+			|| primaryBeacons.contains(url)
+			|| fallbackBeacons.contains(url)) {
+			return;
+		}
+		if (IsGithubFallbackUrl(url)) {
+			fallbackBeacons.push_back(url);
+		} else {
+			primaryBeacons.push_back(url);
+		}
+	};
 	for (const auto &url : FdbConfig::DefaultRouteBeacons()) {
-		enqueueBeaconUrl(url);
+		collectBeacon(url);
 	}
 	for (const auto &url : overrideCfg.beaconUrls) {
-		enqueueBeaconUrl(url);
+		collectBeacon(url);
 	}
 	for (const auto &url : state.beaconUrls) {
-		enqueueBeaconUrl(url);
+		collectBeacon(url);
 	}
 
 	auto dohTxtHosts = QStringList();
@@ -289,17 +282,48 @@ SpecialConfigRequest::SpecialConfigRequest(
 	}
 	addDohHost(_domainString);
 
-	for (const auto &txtHost : dohTxtHosts) {
-		_attempts.push_back({ Type::Google, u"223.5.5.5"_q, txtHost });
-		_attempts.push_back({ Type::Mozilla, u"doh.pub"_q, txtHost });
-		_attempts.push_back({ Type::Mozilla, u"1.1.1.1"_q, txtHost });
+	// Wave 0 (immediate parallel race, 3s timeout):
+	// Primary China ESA beacon(s) + Alibaba Cloud DoH + DNSPod DoH.
+	auto immediateRace = std::vector<Attempt>();
+	for (const auto &url : primaryBeacons) {
+		if (!_seenBeaconUrls.contains(url)) {
+			_seenBeaconUrls.push_back(url);
+			immediateRace.push_back({ Type::FdbBeacon, url, QString() });
+		}
+	}
+	if (!dohTxtHosts.isEmpty()) {
+		const auto &primaryTxt = dohTxtHosts.front();
+		immediateRace.push_back({ Type::Google, u"dns.alidns.com"_q, primaryTxt });
+		immediateRace.push_back({ Type::Google, u"doh.pub"_q, primaryTxt });
 	}
 
-	if (_attempts.empty()) {
-		return;
+	// Wave 1+ (staggered fallbacks): IP-based China DoH, extra TXT hosts, GitHub last.
+	for (auto idx = 0; idx < dohTxtHosts.size(); ++idx) {
+		const auto &txtHost = dohTxtHosts[idx];
+		if (idx > 0) {
+			_attempts.push_back({ Type::Google, u"dns.alidns.com"_q, txtHost });
+			_attempts.push_back({ Type::Google, u"doh.pub"_q, txtHost });
+		}
+		_attempts.push_back({ Type::Google, u"223.5.5.5"_q, txtHost });
+		_attempts.push_back({ Type::Google, u"1.12.12.12"_q, txtHost });
 	}
+	for (const auto &url : fallbackBeacons) {
+		enqueueBeaconUrl(url);
+	}
+
 	std::reverse(begin(_attempts), end(_attempts));
-	sendNextRequest();
+	for (const auto &attempt : immediateRace) {
+		performRequest(attempt);
+	}
+	if (!_attempts.empty()) {
+		if (immediateRace.empty()) {
+			sendNextRequest();
+		} else {
+			base::call_delayed(kSendNextTimeout, this, [=] {
+				sendNextRequest();
+			});
+		}
+	}
 }
 
 SpecialConfigRequest::SpecialConfigRequest(
@@ -373,22 +397,11 @@ void SpecialConfigRequest::performRequest(const Attempt &attempt) {
 		url = QUrl(attempt.data);
 		request.setRawHeader("Accept", "application/json");
 		request.setRawHeader("Cache-Control", "no-cache");
-		request.setTransferTimeout(8000);
+		request.setTransferTimeout(IsGithubFallbackUrl(attempt.data)
+			? kFallbackBeaconTimeoutMs
+			: kChinaRaceTimeoutMs);
 	} break;
-	case Type::Mozilla: {
-		const auto txtDomain = attempt.host.isEmpty()
-			? _domainString
-			: attempt.host;
-		url.setScheme(u"https"_q);
-		url.setHost(attempt.data);
-		url.setPath(u"/dns-query"_q);
-		QUrlQuery q;
-		q.addQueryItem(u"name"_q, txtDomain);
-		q.addQueryItem(u"type"_q, u"16"_q);
-		url.setQuery(q);
-		request.setRawHeader("accept", "application/dns-json");
-		request.setTransferTimeout(6000);
-	} break;
+	case Type::Mozilla:
 	case Type::Google: {
 		const auto txtDomain = attempt.host.isEmpty()
 			? _domainString
@@ -398,10 +411,10 @@ void SpecialConfigRequest::performRequest(const Attempt &attempt) {
 		url.setPath(u"/resolve"_q);
 		QUrlQuery q;
 		q.addQueryItem(u"name"_q, txtDomain);
-		q.addQueryItem(u"type"_q, u"16"_q);
+		q.addQueryItem(u"type"_q, u"TXT"_q);
 		url.setQuery(q);
 		request.setRawHeader("accept", "application/dns-json");
-		request.setTransferTimeout(6000);
+		request.setTransferTimeout(kChinaRaceTimeoutMs);
 	} break;
 	case Type::RemoteConfig:
 	case Type::Realtime:
@@ -531,7 +544,7 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		return false;
 	}
 
-	// Collect learned revision, beacon URLs, and DoH TXT hosts.
+	// Collect learned revision, beacon URLs, DoH TXT hosts, and media CDN URLs.
 	FdbConfig::RouteFailoverState nextState;
 	nextState.lastRevision = revision;
 	for (const auto &v : payload.value(u"beacon_urls"_q).toArray()) {
@@ -544,6 +557,12 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		const auto h = FdbConfig::NormalizeHost(v.toString());
 		if (FdbConfig::IsValidDnsTxtHost(h) && !IsOfficialTelegramTxtDomain(h)) {
 			nextState.dohTxtHosts.push_back(h);
+		}
+	}
+	for (const auto &v : payload.value(u"media_cdn_urls"_q).toArray()) {
+		const auto u = FdbConfig::NormalizeHttpsBaseUrl(v.toString());
+		if (!u.isEmpty() && !nextState.mediaCdnUrls.contains(u)) {
+			nextState.mediaCdnUrls.push_back(u);
 		}
 	}
 
@@ -589,7 +608,8 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 	if (candidates.empty()) {
 		if (revision > prevState.lastRevision
 			|| !nextState.beaconUrls.isEmpty()
-			|| !nextState.dohTxtHosts.isEmpty()) {
+			|| !nextState.dohTxtHosts.isEmpty()
+			|| !nextState.mediaCdnUrls.isEmpty()) {
 			FdbConfig::SaveRouteFailoverState(nextState);
 		}
 		LOG(("FdbRoutes Warning: Verified manifest contains no MTProto endpoints."));
@@ -630,6 +650,7 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 	if (revision > prevState.lastRevision
 		|| !nextState.beaconUrls.isEmpty()
 		|| !nextState.dohTxtHosts.isEmpty()
+		|| !nextState.mediaCdnUrls.isEmpty()
 		|| !nextState.activeMtprotoHost.empty()
 		|| !nextState.activeUpdateUrlPrefix.isEmpty()
 		|| !nextState.activeApiUrl.isEmpty()) {
@@ -747,140 +768,6 @@ QByteArray SpecialConfigRequest::finalizeRequest(
 		[](const ServiceWebRequest &request) { return request.reply; });
 	_requests.erase(from, end(_requests));
 	return result;
-}
-
-bool SpecialConfigRequest::decryptSimpleConfig(const QByteArray &bytes) {
-	auto cleanBytes = bytes;
-	auto removeFrom = std::remove_if(cleanBytes.begin(), cleanBytes.end(), [](char ch) {
-		auto isGoodBase64 = (ch == '+') || (ch == '=') || (ch == '/')
-			|| (ch >= 'a' && ch <= 'z')
-			|| (ch >= 'A' && ch <= 'Z')
-			|| (ch >= '0' && ch <= '9');
-		return !isGoodBase64;
-	});
-	if (removeFrom != cleanBytes.end()) {
-		cleanBytes.remove(removeFrom - cleanBytes.begin(), cleanBytes.end() - removeFrom);
-	}
-
-	constexpr auto kGoodSizeBase64 = 344;
-	if (cleanBytes.size() != kGoodSizeBase64) {
-		LOG(("Config Error: Bad data size %1 required %2").arg(cleanBytes.size()).arg(kGoodSizeBase64));
-		return false;
-	}
-	constexpr auto kGoodSizeData = 256;
-	auto decodedBytes = QByteArray::fromBase64(cleanBytes, QByteArray::Base64Encoding);
-	if (decodedBytes.size() != kGoodSizeData) {
-		LOG(("Config Error: Bad data size %1 required %2").arg(decodedBytes.size()).arg(kGoodSizeData));
-		return false;
-	}
-
-	auto publicKey = details::RSAPublicKey(bytes::make_span(kPublicKey));
-	auto decrypted = publicKey.decrypt(bytes::make_span(decodedBytes));
-	if (decrypted.size() != kGoodSizeData) {
-		LOG(("Config Error: Bad decrypted size %1 required %2"
-			).arg(decrypted.size()).arg(kGoodSizeData));
-		return false;
-	}
-	auto decryptedBytes = gsl::make_span(decrypted);
-
-	auto aesEncryptedBytes = decryptedBytes.subspan(CTRState::KeySize);
-	auto aesivec = bytes::make_vector(decryptedBytes.subspan(CTRState::KeySize - CTRState::IvecSize, CTRState::IvecSize));
-	AES_KEY aeskey;
-	AES_set_decrypt_key(reinterpret_cast<const unsigned char*>(decryptedBytes.data()), CTRState::KeySize * CHAR_BIT, &aeskey);
-	AES_cbc_encrypt(reinterpret_cast<const unsigned char*>(aesEncryptedBytes.data()), reinterpret_cast<unsigned char*>(aesEncryptedBytes.data()), aesEncryptedBytes.size(), &aeskey, reinterpret_cast<unsigned char*>(aesivec.data()), AES_DECRYPT);
-
-	constexpr auto kDigestSize = 16;
-	auto dataSize = aesEncryptedBytes.size() - kDigestSize;
-	auto data = aesEncryptedBytes.subspan(0, dataSize);
-	auto hash = openssl::Sha256(data);
-	if (bytes::compare(gsl::make_span(hash).subspan(0, kDigestSize), aesEncryptedBytes.subspan(dataSize)) != 0) {
-		LOG(("Config Error: Bad digest."));
-		return false;
-	}
-
-	mtpBuffer buffer;
-	buffer.resize(data.size() / sizeof(mtpPrime));
-	bytes::copy(bytes::make_span(buffer), data);
-	auto from = &*buffer.cbegin();
-	auto end = from + buffer.size();
-	auto realLength = *from++;
-	if (realLength <= 0 || realLength > dataSize || (realLength & 0x03)) {
-		LOG(("Config Error: Bad length %1.").arg(realLength));
-		return false;
-	}
-
-	if (!_simpleConfig.read(from, end)) {
-		LOG(("Config Error: Could not read configSimple."));
-		return false;
-	}
-	if ((end - from) * sizeof(mtpPrime) != (dataSize - realLength)) {
-		LOG(("Config Error: Bad read length %1, should be %2.").arg((end - from) * sizeof(mtpPrime)).arg(dataSize - realLength));
-		return false;
-	}
-	return true;
-}
-
-void SpecialConfigRequest::handleResponse(const QByteArray &bytes) {
-	if (!decryptSimpleConfig(bytes)) {
-		return;
-	}
-	Assert(_simpleConfig.type() == mtpc_help_configSimple);
-	const auto &config = _simpleConfig.c_help_configSimple();
-	const auto now = base::unixtime::http_now();
-	if (now > config.vexpires().v) {
-		LOG(("Config Error: "
-			"Bad date frame for simple config: %1-%2, our time is %3."
-			).arg(config.vdate().v
-			).arg(config.vexpires().v
-			).arg(now));
-		return;
-	}
-	if (config.vrules().v.empty()) {
-		LOG(("Config Error: Empty simple config received."));
-		return;
-	}
-	for (const auto &rule : config.vrules().v) {
-		Assert(rule.type() == mtpc_accessPointRule);
-		const auto &data = rule.c_accessPointRule();
-		const auto phoneRules = qs(data.vphone_prefix_rules());
-		if (!CheckPhoneByPrefixesRules(_phone, phoneRules)) {
-			continue;
-		}
-
-		const auto dcId = data.vdc_id().v;
-		for (const auto &address : data.vips().v) {
-			const auto parseIp = [](const MTPint &ipv4) {
-				const auto ip = *reinterpret_cast<const uint32*>(&ipv4.v);
-				return (u"%1.%2.%3.%4"_q
-				).arg((ip >> 24) & 0xFF
-				).arg((ip >> 16) & 0xFF
-				).arg((ip >> 8) & 0xFF
-				).arg(ip & 0xFF).toStdString();
-			};
-			switch (address.type()) {
-			case mtpc_ipPort: {
-				const auto &fields = address.c_ipPort();
-				const auto ip = parseIp(fields.vipv4());
-				if (!ip.empty()) {
-					_callback(dcId, ip, fields.vport().v, {});
-				}
-			} break;
-			case mtpc_ipPortSecret: {
-				const auto &fields = address.c_ipPortSecret();
-				const auto ip = parseIp(fields.vipv4());
-				if (!ip.empty()) {
-					_callback(
-						dcId,
-						ip,
-						fields.vport().v,
-						bytes::make_span(fields.vsecret().v));
-				}
-			} break;
-			default: Unexpected("Type in simpleConfig ips.");
-			}
-		}
-	}
-	_callback(0, std::string(), 0, {});
 }
 
 } // namespace MTP::details

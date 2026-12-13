@@ -43,11 +43,16 @@ inline QStringList DefaultDohTxtHosts() {
 	};
 }
 
+inline QString DefaultPrimaryMediaCdnUrl() {
+	return QStringLiteral("https://cdn.aiwl2027.com");
+}
+
 inline QStringList DefaultChinaDohEndpoints() {
 	return {
+		QStringLiteral("https://dns.alidns.com/resolve"),
+		QStringLiteral("https://doh.pub/resolve"),
 		QStringLiteral("https://223.5.5.5/resolve"),
-		QStringLiteral("https://doh.pub/dns-query"),
-		QStringLiteral("https://1.1.1.1/dns-query"),
+		QStringLiteral("https://1.12.12.12/resolve"),
 	};
 }
 
@@ -65,6 +70,7 @@ struct RouteFailoverState {
 	qint64 lastRevision = 0;
 	QStringList beaconUrls;
 	QStringList dohTxtHosts;
+	QStringList mediaCdnUrls;
 	std::string activeMtprotoHost;
 	int activeMtprotoPort = 0;
 	QString activeUpdateUrlPrefix;
@@ -141,18 +147,37 @@ inline bool IsValidDnsTxtHost(const QString &raw) {
 	return kDnsTxtHostnameRe.match(host).hasMatch();
 }
 
+inline QString NormalizeHttpsBaseUrl(const QString &raw) {
+	auto trimmed = raw.trimmed();
+	if (trimmed.isEmpty() || trimmed.size() > 1024) {
+		return QString();
+	}
+	const QUrl url(trimmed, QUrl::StrictMode);
+	if (!url.isValid()
+		|| url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0
+		|| url.host().isEmpty()
+		|| !url.userInfo().isEmpty()
+		|| url.hasQuery()
+		|| url.hasFragment()) {
+		return QString();
+	}
+	const auto path = url.path();
+	if (path.contains(QStringLiteral(".."))
+		|| path.contains(QLatin1Char('\\'))) {
+		return QString();
+	}
+	while (trimmed.endsWith(QLatin1Char('/'))) {
+		trimmed.chop(1);
+	}
+	return (trimmed.size() > 8) ? trimmed : QString();
+}
+
 inline bool IsValidUpdateUrlPrefix(const QString &raw) {
 	const auto trimmed = raw.trimmed();
 	if (trimmed.isEmpty()) {
 		return true;
 	}
-	const QUrl url(trimmed, QUrl::StrictMode);
-	if (!url.isValid() || url.host().isEmpty()) {
-		return false;
-	}
-	const auto scheme = url.scheme().toLower();
-	return (scheme == QStringLiteral("http")
-		|| scheme == QStringLiteral("https"));
+	return !NormalizeHttpsBaseUrl(trimmed).isEmpty();
 }
 
 inline bool IsValidHttpsBeaconUrl(const QString &raw) {
@@ -161,10 +186,28 @@ inline bool IsValidHttpsBeaconUrl(const QString &raw) {
 		return false;
 	}
 	const QUrl url(trimmed, QUrl::StrictMode);
-	if (!url.isValid() || url.host().isEmpty()) {
+	if (!url.isValid()
+		|| url.host().isEmpty()
+		|| !url.userInfo().isEmpty()) {
 		return false;
 	}
 	return url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
+}
+
+inline bool HostMatchesDomain(const QString &host, const QString &domain) {
+	const auto h = NormalizeHost(host).toLower();
+	const auto d = NormalizeHost(domain).toLower();
+	if (h.isEmpty() || d.isEmpty()) {
+		return false;
+	}
+	if (h == d) {
+		return true;
+	}
+	QHostAddress addr;
+	if (addr.setAddress(d)) {
+		return false;
+	}
+	return h.endsWith(QLatin1Char('.') + d);
 }
 
 inline QString DeriveUpdateUrlPrefix(const QString &host) {
@@ -174,33 +217,27 @@ inline QString DeriveUpdateUrlPrefix(const QString &host) {
 	}
 	QHostAddress addr;
 	const auto isRawIp = addr.setAddress(normalized);
-	const auto formattedHost = (isRawIp
-		&& addr.protocol() == QAbstractSocket::IPv6Protocol)
-		? QStringLiteral("[%1]").arg(normalized)
-		: normalized;
+	if (isRawIp) {
+		return QString::fromUtf8(FdbConfig::kUpdateUrlPrefix);
+	}
 	QUrl builtIn(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
 	if (builtIn.isValid() && !builtIn.scheme().isEmpty()) {
-		if (isRawIp
-			&& builtIn.scheme().compare(
-				QStringLiteral("https"),
-				Qt::CaseInsensitive) == 0) {
-			builtIn.setScheme(QStringLiteral("http"));
-			if (builtIn.port() <= 0 || builtIn.port() == 443) {
-				builtIn.setPort(18800);
-			}
+		builtIn.setScheme(QStringLiteral("https"));
+		if (builtIn.port() == 80 || builtIn.port() == 18800) {
+			builtIn.setPort(-1);
 		}
 		builtIn.setHost(normalized);
 		return builtIn.toString();
 	}
-	return QStringLiteral("http://%1:18800/downloads/tdesktop")
-		.arg(formattedHost);
+	return QStringLiteral("https://%1/downloads/tdesktop").arg(normalized);
 }
 
 inline QStringList OverrideCandidatePaths() {
 	QStringList candidates;
 	// Portable drop-in `fdb_server.json` next to `FaDianBao.exe` takes
 	// highest precedence for zero-rebuild ops server migration, followed by
-	// user-writable AppConfigLocation and current working directory.
+	// user-writable AppConfigLocation. Never read from QDir::current() to
+	// prevent CWD config hijacking when launched from untrusted folders.
 	if (QCoreApplication::instance()) {
 		const auto exeDir = QCoreApplication::applicationDirPath();
 		if (!exeDir.isEmpty()) {
@@ -216,11 +253,6 @@ inline QStringList OverrideCandidatePaths() {
 		if (!candidates.contains(path)) {
 			candidates.push_back(path);
 		}
-	}
-	const auto cwdPath = QDir::current().filePath(
-		QStringLiteral("fdb_server.json"));
-	if (!candidates.contains(cwdPath)) {
-		candidates.push_back(cwdPath);
 	}
 	return candidates;
 }
@@ -321,12 +353,17 @@ inline QString RouteFailoverStatePath() {
 			return QDir(exeDir).filePath(QStringLiteral("fdb_routes_state.json"));
 		}
 	}
-	return QDir::current().filePath(QStringLiteral("fdb_routes_state.json"));
+	// Never fall back to QDir::current() to avoid CWD config hijacking.
+	return QString();
 }
 
 inline RouteFailoverState ReadRouteFailoverStateFromDisk() {
 	RouteFailoverState state;
-	QFile f(RouteFailoverStatePath());
+	const auto statePath = RouteFailoverStatePath();
+	if (statePath.isEmpty()) {
+		return state;
+	}
+	QFile f(statePath);
 	if (!f.exists() || !f.open(QIODevice::ReadOnly)) {
 		return state;
 	}
@@ -356,6 +393,14 @@ inline RouteFailoverState ReadRouteFailoverStateFromDisk() {
 			&& !state.dohTxtHosts.contains(h)
 			&& state.dohTxtHosts.size() < 16) {
 			state.dohTxtHosts.push_back(h);
+		}
+	}
+	for (const auto &v : obj.value(QStringLiteral("media_cdn_urls")).toArray()) {
+		const auto url = NormalizeHttpsBaseUrl(v.toString());
+		if (!url.isEmpty()
+			&& !state.mediaCdnUrls.contains(url)
+			&& state.mediaCdnUrls.size() < 16) {
+			state.mediaCdnUrls.push_back(url);
 		}
 	}
 	const auto activeHost = NormalizeHost(
@@ -395,6 +440,63 @@ inline RouteFailoverState LoadRouteFailoverState() {
 	return MutableRouteFailoverStateLocked();
 }
 
+inline bool IsTrustedAutoupdatePrefix(const QString &raw) {
+	const auto normalized = NormalizeHttpsBaseUrl(raw);
+	if (normalized.isEmpty()) {
+		return false;
+	}
+	const QUrl url(normalized, QUrl::StrictMode);
+	const auto host = NormalizeHost(url.host()).toLower();
+	if (host.isEmpty()) {
+		return false;
+	}
+	// Primary production domain and its subdomains (e.g. dl.aiwl2027.com).
+	if (HostMatchesDomain(host, QStringLiteral("aiwl2027.com"))) {
+		return true;
+	}
+	// Built-in compile-time update URL prefix host / MTProto host.
+	const QUrl builtInUpd(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+	if (builtInUpd.isValid() && !builtInUpd.host().isEmpty()) {
+		if (HostMatchesDomain(host, builtInUpd.host())) {
+			return true;
+		}
+	}
+	const auto builtInMtHost = NormalizeHost(
+		QString::fromUtf8(FdbConfig::kMtprotoHost));
+	if (!builtInMtHost.isEmpty() && HostMatchesDomain(host, builtInMtHost)) {
+		return true;
+	}
+	// Active admin-configured override (exeDir / AppConfigLocation only).
+	const auto overrideCfg = LoadRuntimeOverride();
+	if (overrideCfg.active) {
+		if (!overrideCfg.updateUrlPrefix.isEmpty()) {
+			const QUrl ovUrl(overrideCfg.updateUrlPrefix, QUrl::StrictMode);
+			if (ovUrl.isValid()
+				&& !ovUrl.host().isEmpty()
+				&& HostMatchesDomain(host, ovUrl.host())) {
+				return true;
+			}
+		}
+		if (!overrideCfg.mtprotoHost.empty()) {
+			const auto ovHost = QString::fromStdString(overrideCfg.mtprotoHost);
+			if (HostMatchesDomain(host, ovHost)) {
+				return true;
+			}
+		}
+	}
+	// Ed25519-verified signed route failover prefix host.
+	const auto failover = LoadRouteFailoverState();
+	if (!failover.activeUpdateUrlPrefix.isEmpty()) {
+		const QUrl foUrl(failover.activeUpdateUrlPrefix, QUrl::StrictMode);
+		if (foUrl.isValid()
+			&& !foUrl.host().isEmpty()
+			&& HostMatchesDomain(host, foUrl.host())) {
+			return true;
+		}
+	}
+	return false;
+}
+
 inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 	RouteFailoverState next;
 	{
@@ -417,6 +519,20 @@ inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 				&& !cur.dohTxtHosts.contains(norm)
 				&& cur.dohTxtHosts.size() < 16) {
 				cur.dohTxtHosts.push_back(norm);
+			}
+		}
+		if (!incoming.mediaCdnUrls.isEmpty()) {
+			QStringList nextCdns;
+			for (const auto &u : incoming.mediaCdnUrls) {
+				const auto norm = NormalizeHttpsBaseUrl(u);
+				if (!norm.isEmpty()
+					&& !nextCdns.contains(norm)
+					&& nextCdns.size() < 16) {
+					nextCdns.push_back(norm);
+				}
+			}
+			if (!nextCdns.isEmpty()) {
+				cur.mediaCdnUrls = std::move(nextCdns);
 			}
 		}
 		const auto inHost = NormalizeHost(
@@ -449,6 +565,13 @@ inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 		dohHosts.push_back(h);
 	}
 	obj.insert(QStringLiteral("doh_txt_hosts"), dohHosts);
+	if (!next.mediaCdnUrls.isEmpty()) {
+		QJsonArray cdnArr;
+		for (const auto &u : next.mediaCdnUrls) {
+			cdnArr.push_back(u);
+		}
+		obj.insert(QStringLiteral("media_cdn_urls"), cdnArr);
+	}
 	if (!next.activeMtprotoHost.empty() && next.activeMtprotoPort > 0) {
 		obj.insert(
 			QStringLiteral("active_mtproto_host"),
@@ -469,6 +592,9 @@ inline void SaveRouteFailoverState(const RouteFailoverState &incoming) {
 	}
 
 	const auto path = RouteFailoverStatePath();
+	if (path.isEmpty()) {
+		return;
+	}
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	const auto tmpPath = path + QStringLiteral(".tmp");
 	QFile f(tmpPath);

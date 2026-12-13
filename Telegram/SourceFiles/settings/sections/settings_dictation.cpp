@@ -576,7 +576,7 @@ void AddVoiceMethod(
 		raw->setValue(effective());
 	};
 	const auto showPremium = [=] {
-		ShowPremiumPreviewBox(show, PremiumFeature::VoiceToText);
+		show->showToast(u"当前暂不支持云端语音转文字"_q);
 	};
 	raw->setChangedCallback([=](int value) {
 		if (value == effective()) {

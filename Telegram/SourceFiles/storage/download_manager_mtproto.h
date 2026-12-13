@@ -40,6 +40,12 @@ public:
 		return *_api;
 	}
 	[[nodiscard]] not_null<QNetworkAccessManager*> fdbCdnNetwork();
+	[[nodiscard]] bool isFdbCdnHostTripped(const QString &host) const;
+	void tripFdbCdnHost(
+		const QString &host,
+		const QString &reason,
+		bool isDirtyCache = false);
+	void recordFdbCdnHostSuccess(const QString &host);
 
 	void enqueue(not_null<Task*> task, int priority);
 	void remove(not_null<Task*> task);
@@ -122,6 +128,7 @@ private:
 
 	const not_null<ApiWrap*> _api;
 	std::unique_ptr<QNetworkAccessManager> _fdbCdnNetwork;
+	base::flat_map<QString, crl::time> _fdbCdnHostBlockedUntil;
 
 	rpl::event_stream<> _taskFinished;
 	rpl::event_stream<DocumentId> _nonPremiumDelays;
@@ -216,6 +223,13 @@ private:
 	struct FdbCdnRequest {
 		QNetworkReply *reply = nullptr;
 		std::unique_ptr<base::Timer> timer;
+		QString host;
+		bool mappedPhotoXFromOrig = false;
+	};
+	struct FdbCdnTarget {
+		QString url;
+		QString host;
+		bool mappedPhotoXFromOrig = false;
 	};
 	// Called only if readyToRequest() == true.
 	[[nodiscard]] virtual int64 takeNextRequestOffset() = 0;
@@ -232,11 +246,19 @@ private:
 	void failRequest(mtpRequestId requestId);
 	void failFinishedRequest(const RequestData &requestData, bool hashes);
 	void makeRequest(const RequestData &requestData);
-	[[nodiscard]] QString resolveFdbCdnUrl() const;
+	[[nodiscard]] std::vector<QString> resolveFdbCdnBaseUrls() const;
+	[[nodiscard]] FdbCdnTarget resolveFdbCdnTarget() const;
 	[[nodiscard]] mtpRequestId sendFdbCdnRequest(
 		const RequestData &requestData);
+	void fdbCdnPartMetaDataChanged(mtpRequestId requestId);
+	void fdbCdnPartReadyRead(mtpRequestId requestId);
 	void fdbCdnPartFinished(mtpRequestId requestId);
-	void fdbCdnPartFallback(mtpRequestId requestId, const QString &reason);
+	void fdbCdnPartFallback(
+		mtpRequestId requestId,
+		const QString &reason,
+		bool tripHost,
+		bool isDirtyCache = false,
+		bool allowPhotoXOrigRetry = false);
 	void normalPartLoaded(
 		const MTPupload_File &result,
 		mtpRequestId requestId);
@@ -300,8 +322,10 @@ private:
 	base::flat_set<int64> _resendOffsets;
 
 	base::flat_map<mtpRequestId, FdbCdnRequest> _fdbCdnRequests;
+	base::flat_set<QString> _fdbCdnTriedHosts;
 	mtpRequestId _fdbCdnNextId = 0;
 	bool _fdbCdnDisabled = false;
+	bool _fdbCdnPhotoXFallbackOrig = false;
 
 	MTP::DcId _cdnDcId = 0;
 	QByteArray _cdnToken;

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "logs.h"
 
 #include "core/crash_reports.h"
+#include "core/fdb_diagnostics.h"
 #include "core/launcher.h"
 #include "core/update_channel.h"
 #include "core/version.h"
@@ -530,26 +531,10 @@ void closeMain() {
 	}
 }
 
-void writeMain(const QString &v) {
-	time_t t = time(NULL);
-	struct tm tm;
-	mylocaltime(&tm, &t);
+namespace {
 
-	const auto msg = QString("[%1.%2.%3 %4:%5:%6] %7\n"
-	).arg(tm.tm_year + 1900
-	).arg(tm.tm_mon + 1, 2, 10, QChar('0')
-	).arg(tm.tm_mday, 2, 10, QChar('0')
-	).arg(tm.tm_hour, 2, 10, QChar('0')
-	).arg(tm.tm_min, 2, 10, QChar('0')
-	).arg(tm.tm_sec, 2, 10, QChar('0')
-	).arg(v);
-	_logsWrite(LogDataMain, msg);
-
-	writeDebug(v);
-}
-
-void writeDebug(const QString &v) {
-	const auto msg = QString("%1 %2\n").arg(_logsEntryStart(), v);
+void WriteDebugSanitized(const QString &sanitized) {
+	const auto msg = QString("%1 %2\n").arg(_logsEntryStart(), sanitized);
 	_logsWrite(LogDataDebug, msg);
 
 #ifdef Q_OS_WIN
@@ -561,7 +546,37 @@ void writeDebug(const QString &v) {
 #endif
 }
 
+} // namespace
+
+void writeMain(const QString &v) {
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
+	FdbDiagnostics::RecordRecentEvent(sanitized);
+
+	time_t t = time(NULL);
+	struct tm tm;
+	mylocaltime(&tm, &t);
+
+	const auto msg = QString("[%1.%2.%3 %4:%5:%6] %7\n"
+	).arg(tm.tm_year + 1900
+	).arg(tm.tm_mon + 1, 2, 10, QChar('0')
+	).arg(tm.tm_mday, 2, 10, QChar('0')
+	).arg(tm.tm_hour, 2, 10, QChar('0')
+	).arg(tm.tm_min, 2, 10, QChar('0')
+	).arg(tm.tm_sec, 2, 10, QChar('0')
+	).arg(sanitized);
+	_logsWrite(LogDataMain, msg);
+
+	WriteDebugSanitized(sanitized);
+}
+
+void writeDebug(const QString &v) {
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
+	FdbDiagnostics::RecordRecentEvent(sanitized);
+	WriteDebugSanitized(sanitized);
+}
+
 void writeMtp(int32 dc, const QString &v) {
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
 	const auto expanded = [&] {
 		const auto bare = MTP::isTemporaryDcId(dc)
 			? MTP::getRealIdFromTemporaryDcId(dc)
@@ -601,7 +616,7 @@ void writeMtp(int32 dc, const QString &v) {
 	}();
 	const auto msg = _logsEntryStart()
 		+ u" (dc:%1) "_q.arg(expanded)
-		+ v
+		+ sanitized
 		+ '\n';
 	_logsWrite(LogDataMtp, msg);
 }

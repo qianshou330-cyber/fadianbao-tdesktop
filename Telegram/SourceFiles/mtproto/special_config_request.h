@@ -65,11 +65,9 @@ private:
 	void requestFinished(Type type, not_null<QNetworkReply*> reply);
 	void handleHeaderUnixtime(not_null<QNetworkReply*> reply);
 	QByteArray finalizeRequest(not_null<QNetworkReply*> reply);
-	void handleResponse(const QByteArray &bytes);
 	bool handleSignedManifest(const QByteArray &bytes);
 	void handleDnsTxtRecords(const std::vector<DnsEntry> &entries);
 	void enqueueBeaconUrl(const QString &url, bool immediate = false);
-	bool decryptSimpleConfig(const QByteArray &bytes);
 
 	Fn<void(
 		DcId dcId,
@@ -79,7 +77,6 @@ private:
 	Fn<void()> _timeDoneCallback;
 	QString _domainString;
 	QString _phone;
-	MTPhelp_ConfigSimple _simpleConfig;
 
 	QNetworkAccessManager _manager;
 	std::vector<Attempt> _attempts;

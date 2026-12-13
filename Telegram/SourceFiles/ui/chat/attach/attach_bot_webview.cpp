@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
+#include "core/fdb_diagnostics.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
 #include "lang/lang_keys.h"
@@ -2151,7 +2152,7 @@ void Panel::triggerEnterpriseFailover(const QString &reason) {
 	_initialOrigin = OriginFromUrl(_fallbackUrl);
 	LOG(("BotWebView: enterprise_first failover (%1) -> %2."
 		).arg(reason
-		).arg(_fallbackUrl));
+		).arg(FdbDiagnostics::RedactUrlForLog(_fallbackUrl)));
 	showWebviewProgress();
 	_webview->window.navigate(_fallbackUrl);
 	showToast({ u"主线路连接较慢，已自动切换备用线路"_q });

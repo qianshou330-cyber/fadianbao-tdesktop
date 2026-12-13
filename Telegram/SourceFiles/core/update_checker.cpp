@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/changelogs.h"
 #include "core/click_handler_types.h"
+#include "core/fdb_diagnostics.h"
+#include "core/fdb_server_override.h"
 #include "core/update_channel.h"
 #include "core/update_keys.h"
 #include "core/update_unpack.h"
@@ -752,14 +754,24 @@ HttpChecker::HttpChecker(bool testing) : Checker(testing) {
 }
 
 void HttpChecker::start() {
+	const auto prefix = Local::readAutoupdatePrefix();
+	if (!FdbConfig::IsTrustedAutoupdatePrefix(prefix)) {
+		LOG(("Update Error: Untrusted or non-HTTPS autoupdate prefix rejected: '%1'."
+			).arg(FdbDiagnostics::RedactUrlForLog(prefix)));
+		fail();
+		return;
+	}
 	const auto updaterVersion = Platform::AutoUpdateVersion();
-	const auto path = Local::readAutoupdatePrefix()
+	const auto path = prefix
 		+ qstr("/current")
 		+ (updaterVersion > 1 ? QString::number(updaterVersion) : QString());
 	auto url = QUrl(path);
 	DEBUG_LOG(("Update Info: requesting update state"));
 	auto request = QNetworkRequest(url);
 	request.setTransferTimeout(15000);
+	request.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::NoLessSafeRedirectPolicy);
 	// Qt's HTTP/2 backend does not apply the read-buffer limit.
 	request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
 	_manager = std::make_unique<QNetworkAccessManager>();
@@ -882,7 +894,20 @@ std::optional<QString> HttpChecker::parseResponse(
 				).arg(version));
 			return false;
 		}
-		bestLink = (*link).toString();
+		const auto candidate = (*link).toString().trimmed();
+		if (!candidate.startsWith(QLatin1Char('/'))
+			|| candidate.contains(u"://"_q)
+			|| candidate.contains(u".."_q)
+			|| candidate.contains(QLatin1Char('\\'))
+			|| candidate.contains(QLatin1Char('@'))
+			|| candidate.contains(QLatin1Char(' '))
+			|| candidate.contains(QLatin1Char('\r'))
+			|| candidate.contains(QLatin1Char('\n'))) {
+			LOG(("Update Error: Unsafe relative link rejected for version %1."
+				).arg(version));
+			return false;
+		}
+		bestLink = candidate;
 		return true;
 	};
 	const auto result = ParseCommonMap(response, testing(), accumulate);
@@ -914,6 +939,24 @@ QString HttpChecker::validateLatestUrl(
 			"{signature}",
 			countAlphaVersionSignature(availableVersion))
 		: versionUrl;
+	const auto parsed = QUrl(finalUrl, QUrl::StrictMode);
+	if (!parsed.isValid()
+		|| parsed.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0
+		|| parsed.host().isEmpty()
+		|| !parsed.userInfo().isEmpty()
+		|| parsed.path().contains(u".."_q)
+		|| parsed.path().contains(QLatin1Char('\\'))) {
+		LOG(("Update Error: Rejecting invalid or non-HTTPS update URL."));
+		return QString();
+	}
+	auto baseForTrustCheck = parsed;
+	baseForTrustCheck.setQuery(QString());
+	baseForTrustCheck.setFragment(QString());
+	if (!FdbConfig::IsTrustedAutoupdatePrefix(baseForTrustCheck.toString())) {
+		LOG(("Update Error: Rejecting untrusted update download host '%1'."
+			).arg(parsed.host()));
+		return QString();
+	}
 	return finalUrl;
 }
 
@@ -927,7 +970,8 @@ HttpLoader::HttpLoader(const QString &url)
 }
 
 void HttpLoader::startLoading() {
-	LOG(("Update Info: Loading using HTTP from '%1'.").arg(_url));
+	LOG(("Update Info: Loading using HTTP from '%1'."
+		).arg(FdbDiagnostics::RedactUrlForLog(_url)));
 
 	_thread = std::make_unique<QThread>();
 	_actor = new HttpLoaderActor(this, _thread.get(), _url);
@@ -967,6 +1011,9 @@ void HttpLoaderActor::start() {
 void HttpLoaderActor::sendRequest() {
 	auto request = QNetworkRequest(_url);
 	request.setTransferTimeout(30000);
+	request.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::NoLessSafeRedirectPolicy);
 	const auto rangeHeaderValue = "bytes="
 		+ QByteArray::number(_parent->alreadySize())
 		+ "-";

@@ -19,10 +19,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/download_path_box.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "core/fdb_diagnostics.h"
+#include "core/fdb_server_override.h"
 #include "core/file_utilities.h"
 #include "core/launcher.h"
 #include "core/update_channel.h"
 #include "core/update_checker.h"
+#include "core/version.h"
 #include "data/data_auto_download.h"
 #include "data/data_session.h"
 #include "export/export_manager.h"
@@ -1219,6 +1222,121 @@ void BuildExportSection(SectionBuilder &builder) {
 	});
 }
 
+void BuildDiagnosticsSection(SectionBuilder &builder) {
+	const auto controller = builder.controller();
+	const auto session = builder.session();
+
+	builder.addButton({
+		.id = u"advanced/export_diagnostics"_q,
+		.title = rpl::single(u"导出诊断日志"_q),
+		.icon = { &st::menuIconInfo },
+		.onClick = [=] {
+			const auto &proxySettings = Core::App().settings().proxy();
+			const auto proxyEnabled = proxySettings.isEnabled();
+			const auto proxyType = [&] {
+				if (!proxyEnabled) {
+					return u"none"_q;
+				}
+				switch (proxySettings.selected().type) {
+				case MTP::ProxyData::Type::Socks5: return u"socks5"_q;
+				case MTP::ProxyData::Type::Http: return u"http"_q;
+				case MTP::ProxyData::Type::Mtproto: return u"mtproto"_q;
+				case MTP::ProxyData::Type::Web: return u"web"_q;
+				case MTP::ProxyData::Type::None: return u"none"_q;
+				}
+				return u"unknown"_q;
+			}();
+
+			const auto &appCfg = session->appConfig();
+			QStringList activeCdnUrls;
+			const auto pushCdn = [&](const QString &raw) {
+				const auto norm = FdbConfig::NormalizeHttpsBaseUrl(raw);
+				if (!norm.isEmpty() && !activeCdnUrls.contains(norm)) {
+					activeCdnUrls.push_back(norm);
+				}
+			};
+			const auto configuredCdns = appCfg.get<std::vector<QString>>(
+				u"fdb_media_cdn_urls"_q,
+				{});
+			for (const auto &entry : configuredCdns) {
+				pushCdn(entry);
+			}
+			pushCdn(appCfg.get<QString>(
+				u"fdb_media_cdn_base_url"_q,
+				QString()));
+			const auto failover = FdbConfig::LoadRouteFailoverState();
+			if (activeCdnUrls.isEmpty()) {
+				for (const auto &entry : failover.mediaCdnUrls) {
+					pushCdn(entry);
+				}
+			}
+			if (activeCdnUrls.isEmpty()) {
+				pushCdn(FdbConfig::DefaultPrimaryMediaCdnUrl());
+			}
+
+			const auto overrideCfg = FdbConfig::LoadRuntimeOverride();
+			const auto beaconCount = !overrideCfg.beaconUrls.isEmpty()
+				? int(overrideCfg.beaconUrls.size())
+				: (!failover.beaconUrls.isEmpty()
+					? int(failover.beaconUrls.size())
+					: int(FdbConfig::DefaultRouteBeacons().size()));
+			const auto dohTxtCount = !overrideCfg.dohTxtHosts.isEmpty()
+				? int(overrideCfg.dohTxtHosts.size())
+				: (!failover.dohTxtHosts.isEmpty()
+					? int(failover.dohTxtHosts.size())
+					: int(FdbConfig::DefaultDohTxtHosts().size()));
+
+			FdbDiagnostics::DiagnosticsInput input;
+			input.appVersionStr = QString::fromLatin1(AppVersionStr);
+			input.appVersionInt = AppVersion;
+			input.mtpTransport = session->mtp().dctransport();
+			input.endpointDisplay = FdbConfig::DisplayEndpoint();
+			input.proxyEnabled = proxyEnabled;
+			input.proxyType = proxyType;
+			input.failoverRevision = failover.lastRevision;
+			input.configuredBeaconCount = beaconCount;
+			input.configuredDohTxtHostCount = dohTxtCount;
+			input.activeCdnUrls = std::move(activeCdnUrls);
+			input.chinaDohEndpoints = FdbConfig::DefaultChinaDohEndpoints();
+
+			const auto payload = FdbDiagnostics::BuildDiagnosticsJson(input);
+			const auto stamp = QDateTime::currentDateTime().toString(
+				u"yyyyMMdd_HHmmss"_q);
+			const auto defaultName = u"fadianbao_diagnostics_%1_%2.json"_q
+				.arg(QString::fromLatin1(AppVersionStr))
+				.arg(stamp);
+			FileDialog::GetWritePath(
+				Core::App().getFileDialogParent(),
+				u"导出诊断日志"_q,
+				u"JSON 文件 (*.json)"_q,
+				defaultName,
+				crl::guard(controller, [=](QString &&result) {
+					if (result.isEmpty()) {
+						return;
+					}
+					QFile file(result);
+					if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+						&& file.write(payload) == payload.size()) {
+						file.close();
+						controller->showToast(u"已导出脱敏诊断日志"_q);
+					} else {
+						controller->showToast(u"导出诊断日志失败，请检查目标目录权限"_q);
+					}
+				}));
+		},
+		.keywords = {
+			u"诊断"_q,
+			u"日志"_q,
+			u"导出"_q,
+			u"diagnostics"_q,
+			u"log"_q,
+			u"network"_q,
+			u"cdn"_q,
+		},
+	});
+	builder.addSkip();
+}
+
 void BuildScreenReaderSection(SectionBuilder &builder) {
 	const auto detected = base::ScreenReaderState::Instance()->active();
 	const auto disabled = Ui::ScreenReaderModeDisabled();
@@ -1296,6 +1414,7 @@ const auto kMeta = BuildHelper({
 		BuildUpdateSection(builder, false);
 	}
 	BuildExportSection(builder);
+	BuildDiagnosticsSection(builder);
 });
 
 const SectionBuildMethod kAdvancedSection = kMeta.build;

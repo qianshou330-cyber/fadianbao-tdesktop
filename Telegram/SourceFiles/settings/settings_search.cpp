@@ -227,25 +227,7 @@ void Search::setupContent() {
 }
 
 void Search::setupCustomizations() {
-	const auto isPaused = Window::PausedIn(
-		controller(),
-		Window::GifPauseReason::Layer);
-	const auto add = [&](const QString &id, ResultCustomization value) {
-		_customizations[id] = std::move(value);
-	};
-
-	add(u"main/credits"_q, {
-		.hook = [=](not_null<Ui::SettingsButton*> b) {
-			AddPremiumStar(b, true, isPaused);
-		},
-		.st = &st::settingsSearchResult,
-	});
-	add(u"main/premium"_q, {
-		.hook = [=](not_null<Ui::SettingsButton*> b) {
-			AddPremiumStar(b, false, isPaused);
-		},
-		.st = &st::settingsSearchResult,
-	});
+	// FaDianBao: commercial purification — main/credits and main/premium are hidden.
 }
 
 void Search::buildIndex() {
@@ -271,21 +253,6 @@ void Search::buildIndex() {
 	}
 
 	_faqStartIndex = int(_entries.size());
-
-	const auto &faq = controller()->session().faqSuggestions();
-	for (const auto &faqEntry : faq.entries()) {
-		auto entry = Builder::SearchEntry{
-			.title = faqEntry.title,
-		};
-		auto indexed = IndexedEntry{
-			.entry = std::move(entry),
-			.terms = TextUtilities::PrepareSearchWords(faqEntry.title),
-			.depth = 1000,
-			.faqUrl = faqEntry.url,
-			.faqSection = faqEntry.section,
-		};
-		_entries.push_back(std::move(indexed));
-	}
 
 	for (auto i = 0; i < int(_entries.size()); ++i) {
 		for (const auto &term : _entries[i].terms) {

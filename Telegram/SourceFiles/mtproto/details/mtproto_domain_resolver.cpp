@@ -28,9 +28,10 @@ constexpr auto kMaxTimeToLive = 300 * crl::time(1000);
 
 const std::vector<QString> &DnsDomains() {
 	static const auto kResult = std::vector<QString>{
-		u"223.5.5.5"_q,
+		u"dns.alidns.com"_q,
 		u"doh.pub"_q,
-		u"1.1.1.1"_q,
+		u"223.5.5.5"_q,
+		u"1.12.12.12"_q,
 	};
 	return kResult;
 }
@@ -202,14 +203,18 @@ void DomainResolver::resolve(const AttemptKey &key) {
 		return;
 	}
 
+	// Mainland China dual-stack JSON DoH (/resolve) with parallel racing.
 	auto attempts = std::vector<Attempt>();
+	attempts.push_back({ Type::Google, u"dns.alidns.com"_q });
+	attempts.push_back({ Type::Google, u"doh.pub"_q });
 	attempts.push_back({ Type::Google, u"223.5.5.5"_q });
-	attempts.push_back({ Type::Mozilla, u"doh.pub"_q });
-	attempts.push_back({ Type::Mozilla, u"1.1.1.1"_q });
+	attempts.push_back({ Type::Google, u"1.12.12.12"_q });
 
 	ranges::reverse(attempts); // We go from last to first.
 
 	_attempts.emplace(key, Attempts{ std::move(attempts) });
+	// Race Alibaba Cloud DoH and DNSPod DoH in parallel immediately.
+	sendNextRequest(key);
 	sendNextRequest(key);
 }
 
@@ -236,6 +241,9 @@ void DomainResolver::sendNextRequest(const AttemptKey &key) {
 	}
 	auto &attempts = i->second;
 	auto &list = attempts.list;
+	if (list.empty()) {
+		return;
+	}
 	const auto attempt = list.back();
 	list.pop_back();
 
@@ -254,14 +262,7 @@ void DomainResolver::performRequest(
 	url.setScheme("https");
 	auto request = QNetworkRequest();
 	switch (attempt.type) {
-	case Type::Mozilla: {
-		url.setHost(attempt.data);
-		url.setPath("/dns-query");
-		url.setQuery(QStringLiteral("name=%1&type=%2"
-		).arg(key.domain
-		).arg(key.ipv6 ? 28 : 1));
-		request.setRawHeader("accept", "application/dns-json");
-	} break;
+	case Type::Mozilla:
 	case Type::Google: {
 		url.setHost(attempt.data);
 		url.setPath("/resolve");
@@ -276,7 +277,7 @@ void DomainResolver::performRequest(
 	default: Unexpected("Type in DomainResolver::performRequest.");
 	}
 	request.setUrl(url);
-	request.setTransferTimeout(6000);
+	request.setTransferTimeout(3000);
 	request.setRawHeader("User-Agent", DnsUserAgent());
 	const auto i = _requests.emplace(
 		key,

@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/openssl_help.h"
 #include "base/unixtime.h"
+#include "core/fdb_diagnostics.h"
+#include "core/fdb_server_override.h"
 #include "data/data_document.h"
 #include "data/data_session.h"
 #include "main/main_app_config.h"
@@ -26,9 +28,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Storage {
 namespace {
 
-constexpr auto kFdbCdnMinFileSize = int64(65536);
+constexpr auto kFdbCdnMinFileSize = int64(16 * 1024);
 constexpr auto kFdbCdnTransferTimeoutMs = 8000;
 constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
+constexpr auto kFdbCdnCircuitBreakerMs = crl::time(60 * 1000);
 
 [[nodiscard]] bool IsSafeCdnToken(const QString &value, bool allowEquals = false) {
 	if (value.isEmpty() || value.size() > 256) {
@@ -63,6 +66,45 @@ constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
 	return true;
 }
 
+[[nodiscard]] bool IsDirtyHtmlContentType(const QByteArray &rawContentType) {
+	if (rawContentType.isEmpty()) {
+		return false;
+	}
+	const auto semi = rawContentType.indexOf(';');
+	const auto mime = ((semi >= 0) ? rawContentType.left(semi) : rawContentType)
+		.trimmed()
+		.toLower();
+	return (mime == "text/html")
+		|| (mime == "application/xhtml+xml")
+		|| (mime == "text/xml")
+		|| (mime == "application/xml");
+}
+
+[[nodiscard]] bool LooksLikeHtmlBody(const QByteArray &body) {
+	if (body.isEmpty()) {
+		return false;
+	}
+	auto pos = 0;
+	while (pos < body.size() && pos < 64) {
+		const auto c = body[pos];
+		if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+			++pos;
+		} else {
+			break;
+		}
+	}
+	if (pos >= body.size() || body[pos] != '<') {
+		return false;
+	}
+	const auto prefix = body.mid(pos, 24).toLower();
+	return prefix.startsWith("<!doctype html")
+		|| prefix.startsWith("<html")
+		|| prefix.startsWith("<head")
+		|| prefix.startsWith("<script")
+		|| prefix.startsWith("<title")
+		|| prefix.startsWith("<?xml");
+}
+
 [[nodiscard]] bool ValidateCdnContentRange(
 		const QByteArray &header,
 		int64 expectedOffset,
@@ -86,7 +128,11 @@ constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
 	if (!okStart || !okEnd || start != expectedOffset || end < start) {
 		return false;
 	}
-	if ((end - start + 1) != bodySize) {
+	const auto rangeLen = (end - start + 1);
+	if (rangeLen <= 0 || rangeLen > Storage::kDownloadPartSize) {
+		return false;
+	}
+	if (bodySize >= 0 && rangeLen != bodySize) {
 		return false;
 	}
 	const auto totalRaw = spec.mid(slash + 1).trimmed();
@@ -98,6 +144,19 @@ constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
 		}
 	}
 	return true;
+}
+
+[[nodiscard]] QByteArray ReplyContentType(const QNetworkReply *reply) {
+	if (!reply) {
+		return {};
+	}
+	auto raw = reply->rawHeader("Content-Type");
+	if (raw.isEmpty()) {
+		raw = reply->header(QNetworkRequest::ContentTypeHeader)
+			.toString()
+			.toLatin1();
+	}
+	return raw;
 }
 
 constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
@@ -225,6 +284,35 @@ not_null<QNetworkAccessManager*> DownloadManagerMtproto::fdbCdnNetwork() {
 			QNetworkRequest::NoLessSafeRedirectPolicy);
 	}
 	return _fdbCdnNetwork.get();
+}
+
+bool DownloadManagerMtproto::isFdbCdnHostTripped(const QString &host) const {
+	if (host.isEmpty()) {
+		return false;
+	}
+	const auto it = _fdbCdnHostBlockedUntil.find(host);
+	return (it != end(_fdbCdnHostBlockedUntil)) && (it->second > crl::now());
+}
+
+void DownloadManagerMtproto::tripFdbCdnHost(
+		const QString &host,
+		const QString &reason,
+		bool isDirtyCache) {
+	if (!host.isEmpty()) {
+		_fdbCdnHostBlockedUntil[host] = crl::now() + kFdbCdnCircuitBreakerMs;
+	}
+	FdbDiagnostics::RecordCdnHostTripped(
+		host,
+		qint64(kFdbCdnCircuitBreakerMs),
+		reason,
+		isDirtyCache);
+}
+
+void DownloadManagerMtproto::recordFdbCdnHostSuccess(const QString &host) {
+	if (!host.isEmpty()) {
+		_fdbCdnHostBlockedUntil.remove(host);
+	}
+	FdbDiagnostics::RecordCdnSuccess(host);
 }
 
 void DownloadManagerMtproto::enqueue(not_null<Task*> task, int priority) {
@@ -638,7 +726,56 @@ void DownloadMtprotoTask::removeSession(int sessionIndex) {
 	}
 }
 
-QString DownloadMtprotoTask::resolveFdbCdnUrl() const {
+std::vector<QString> DownloadMtprotoTask::resolveFdbCdnBaseUrls() const {
+	auto urls = std::vector<QString>();
+	auto hosts = QStringList();
+	const auto pushNormalized = [&](const QString &raw) {
+		const auto normalized = FdbConfig::NormalizeHttpsBaseUrl(raw);
+		if (normalized.isEmpty()) {
+			return;
+		}
+		if (ranges::contains(urls, normalized)) {
+			return;
+		}
+		if (urls.size() >= 8) {
+			return;
+		}
+		urls.push_back(normalized);
+		const auto parsed = QUrl(normalized);
+		const auto host = parsed.host().trimmed().toLower();
+		if (!host.isEmpty() && !hosts.contains(host)) {
+			hosts.push_back(host);
+		}
+	};
+
+	const auto &appCfg = api().session().appConfig();
+	const auto configuredList = appCfg.get<std::vector<QString>>(
+		u"fdb_media_cdn_urls"_q,
+		{});
+	for (const auto &entry : configuredList) {
+		pushNormalized(entry);
+	}
+	const auto primaryBase = appCfg.get<QString>(
+		u"fdb_media_cdn_base_url"_q,
+		QString());
+	pushNormalized(primaryBase);
+
+	if (urls.empty()) {
+		const auto failover = FdbConfig::LoadRouteFailoverState();
+		for (const auto &entry : failover.mediaCdnUrls) {
+			pushNormalized(entry);
+		}
+	}
+	if (urls.empty()) {
+		pushNormalized(FdbConfig::DefaultPrimaryMediaCdnUrl());
+	}
+	if (!hosts.isEmpty()) {
+		FdbDiagnostics::SetConfiguredCdnHosts(hosts);
+	}
+	return urls;
+}
+
+DownloadMtprotoTask::FdbCdnTarget DownloadMtprotoTask::resolveFdbCdnTarget() const {
 	if (_fdbCdnDisabled || _cdnDcId != 0) {
 		return {};
 	}
@@ -649,30 +786,24 @@ QString DownloadMtprotoTask::resolveFdbCdnUrl() const {
 	if (!storage || storage->isDocumentThumbnail()) {
 		return {};
 	}
-	auto cdnBase = api().session().appConfig().get<QString>(
-		u"fdb_media_cdn_base_url"_q,
-		QString()).trimmed();
-	if (!cdnBase.startsWith(u"https://"_q, Qt::CaseInsensitive)) {
+	const auto locType = storage->type();
+	if (locType != StorageFileLocation::Type::Document
+		&& locType != StorageFileLocation::Type::Photo) {
 		return {};
 	}
-	while (cdnBase.endsWith(QLatin1Char('/'))) {
-		cdnBase.chop(1);
-	}
-	if (cdnBase.size() <= 8) {
-		return {};
-	}
+
 	const auto ref = storage->fileReference();
 	if (!ref.startsWith("fdb1|")) {
 		return {};
 	}
 	const auto parts = QString::fromUtf8(ref).split(QLatin1Char('|'));
 	auto fid = QString();
-	auto variant = QString();
+	auto refVariant = QString();
 	auto exp = QString();
 	auto sig = QString();
 	if (parts.size() == 5) {
 		fid = parts[1];
-		variant = parts[2];
+		refVariant = parts[2].trimmed().toLower();
 		exp = parts[3];
 		sig = parts[4];
 	} else if (parts.size() == 4) {
@@ -683,7 +814,7 @@ QString DownloadMtprotoTask::resolveFdbCdnUrl() const {
 		return {};
 	}
 	if (!IsSafeCdnToken(fid)
-		|| (!variant.isEmpty() && !IsSafeCdnToken(variant))
+		|| (!refVariant.isEmpty() && !IsSafeCdnToken(refVariant))
 		|| !IsDigitsOnly(exp)
 		|| !IsSafeCdnToken(sig, true)) {
 		return {};
@@ -693,35 +824,88 @@ QString DownloadMtprotoTask::resolveFdbCdnUrl() const {
 	if (!okExp || expTs <= 0 || base::unixtime::now() >= expTs) {
 		return {};
 	}
-	if (storage->type() == StorageFileLocation::Type::Photo) {
+
+	auto variant = refVariant;
+	auto mappedPhotoXFromOrig = false;
+	if (locType == StorageFileLocation::Type::Photo) {
 		const auto tl = storage->tl(api().session().userId());
-		if (tl.type() == mtpc_inputPhotoFileLocation) {
-			const auto thumb = qs(
-				tl.c_inputPhotoFileLocation().vthumb_size());
-			if ((thumb == u"u"_q || thumb == u"p"_q)
-				&& variant != u"u"_q
-				&& variant != u"p"_q
-				&& variant != u"video"_q) {
+		if (tl.type() != mtpc_inputPhotoFileLocation) {
+			return {};
+		}
+		const auto thumb = qs(
+			tl.c_inputPhotoFileLocation().vthumb_size()).trimmed().toLower();
+		// Skip video avatars ("u"/"p") unless explicitly signed for them.
+		if (thumb == u"u"_q || thumb == u"p"_q) {
+			if (refVariant != u"u"_q
+				&& refVariant != u"p"_q
+				&& refVariant != u"video"_q) {
 				return {};
 			}
+		} else if (thumb == u"m"_q) {
+			variant = u"m"_q;
+		} else if (thumb == u"x"_q) {
+			if (_fdbCdnPhotoXFallbackOrig
+				&& (refVariant.isEmpty() || refVariant == u"orig"_q)) {
+				variant = u"orig"_q;
+			} else {
+				variant = u"x"_q;
+				mappedPhotoXFromOrig = (refVariant.isEmpty()
+					|| refVariant == u"orig"_q);
+			}
+		} else if (thumb.isEmpty()
+			|| thumb == u"y"_q
+			|| thumb == u"w"_q
+			|| thumb == u"z"_q) {
+			variant = refVariant.isEmpty() ? u"orig"_q : refVariant;
+		} else if (refVariant == thumb) {
+			variant = refVariant;
+		} else {
+			// Skip stripped/tiny/non-standard thumbnails not mapped to m/x/orig.
+			return {};
 		}
 	}
+	// Document downloads use server's explicit refVariant (v4.6.4 emits "raw"
+	// matching immutable tg.Document.Size 1:1).
+
+	const auto candidates = resolveFdbCdnBaseUrls();
+	auto selectedBase = QString();
+	auto selectedHost = QString();
+	for (const auto &base : candidates) {
+		const auto parsedBase = QUrl(base);
+		const auto host = parsedBase.host().trimmed().toLower();
+		if (host.isEmpty()
+			|| _fdbCdnTriedHosts.contains(host)
+			|| _owner->isFdbCdnHostTripped(host)) {
+			continue;
+		}
+		selectedBase = base;
+		selectedHost = host;
+		break;
+	}
+	if (selectedBase.isEmpty()) {
+		return {};
+	}
+
 	const auto path = variant.isEmpty()
-		? (cdnBase + u"/api/v1/media/"_q + fid)
-		: (cdnBase + u"/api/v1/media/"_q + fid + QLatin1Char('/') + variant);
+		? (selectedBase + u"/api/v1/media/"_q + fid)
+		: (selectedBase + u"/api/v1/media/"_q + fid + QLatin1Char('/') + variant);
 	const auto fullUrl = path + u"?exp="_q + exp + u"&sig="_q + sig;
 	const auto parsed = QUrl(fullUrl);
 	if (!parsed.isValid()
 		|| parsed.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
 		return {};
 	}
-	return fullUrl;
+	return FdbCdnTarget{
+		.url = fullUrl,
+		.host = selectedHost,
+		.mappedPhotoXFromOrig = mappedPhotoXFromOrig,
+	};
 }
 
 mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 		const RequestData &requestData) {
-	const auto urlStr = resolveFdbCdnUrl();
-	if (urlStr.isEmpty()) {
+	const auto target = resolveFdbCdnTarget();
+	if (target.url.isEmpty()) {
 		return 0;
 	}
 	const auto fullSize = fdbFullSize();
@@ -746,7 +930,7 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 		id = --_fdbCdnNextId;
 	}
 
-	auto request = QNetworkRequest(QUrl(urlStr));
+	auto request = QNetworkRequest(QUrl(target.url));
 	request.setTransferTimeout(kFdbCdnTransferTimeoutMs);
 	request.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
@@ -763,11 +947,15 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 	if (!reply) {
 		return 0;
 	}
+	reply->setReadBufferSize(Storage::kDownloadPartSize + 4096);
 	const auto weak = base::make_weak(this);
 	auto timer = std::make_unique<base::Timer>([weak, id] {
 		crl::on_main(weak, [weak, id] {
 			if (const auto strong = weak.get()) {
-				strong->fdbCdnPartFallback(id, u"hard-timeout-15s"_q);
+				strong->fdbCdnPartFallback(
+					id,
+					u"hard-timeout-15s"_q,
+					true);
 			}
 		});
 	});
@@ -775,6 +963,18 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 	_fdbCdnRequests.emplace(id, FdbCdnRequest{
 		.reply = reply,
 		.timer = std::move(timer),
+		.host = target.host,
+		.mappedPhotoXFromOrig = target.mappedPhotoXFromOrig,
+	});
+	QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [weak, id] {
+		if (const auto strong = weak.get()) {
+			strong->fdbCdnPartMetaDataChanged(id);
+		}
+	});
+	QObject::connect(reply, &QNetworkReply::readyRead, reply, [weak, id] {
+		if (const auto strong = weak.get()) {
+			strong->fdbCdnPartReadyRead(id);
+		}
 	});
 	QObject::connect(reply, &QNetworkReply::finished, reply, [weak, id] {
 		if (const auto strong = weak.get()) {
@@ -784,36 +984,190 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 	return id;
 }
 
+void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
+	const auto i = _fdbCdnRequests.find(requestId);
+	if (i == end(_fdbCdnRequests) || !i->second.reply) {
+		return;
+	}
+	const auto sentIt = _sentRequests.find(requestId);
+	if (sentIt == end(_sentRequests)) {
+		return;
+	}
+	auto *reply = i->second.reply;
+	const auto status = reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute).toInt();
+	if (status == 0 || (status >= 300 && status < 400)) {
+		return;
+	}
+
+	const auto contentType = ReplyContentType(reply);
+	if (IsDirtyHtmlContentType(contentType)) {
+		fdbCdnPartFallback(
+			requestId,
+			u"meta-dirty-content-type-%1"_q.arg(
+				QString::fromLatin1(contentType.left(48))),
+			true,
+			true);
+		return;
+	}
+	if (status == 403) {
+		fdbCdnPartFallback(requestId, u"meta-http-403"_q, false, false, true);
+		return;
+	}
+	if (status == 404) {
+		fdbCdnPartFallback(requestId, u"meta-http-404"_q, false, false, false);
+		return;
+	}
+	if (status != 200 && status != 206) {
+		fdbCdnPartFallback(
+			requestId,
+			u"meta-http-%1"_q.arg(status),
+			true);
+		return;
+	}
+
+	const auto offset = sentIt->second.offset;
+	const auto fullSize = fdbFullSize();
+	const auto expectedSize = (fullSize > 0)
+		? std::min<int64>(Storage::kDownloadPartSize, fullSize - offset)
+		: int64(-1);
+	const auto lenVar = reply->header(QNetworkRequest::ContentLengthHeader);
+	const auto hasLen = lenVar.isValid();
+	const auto contentLen = hasLen ? int64(lenVar.toLongLong()) : int64(-1);
+
+	const auto tripOnSizeMismatch = !_fdbCdnPhotoXFallbackOrig;
+	if (status == 200) {
+		if (offset != 0) {
+			fdbCdnPartFallback(
+				requestId,
+				u"meta-200-nonzero-offset-%1"_q.arg(offset),
+				true,
+				true);
+			return;
+		}
+		if (hasLen
+			&& (contentLen <= 0
+				|| contentLen > Storage::kDownloadPartSize
+				|| (fullSize > 0 && contentLen != fullSize))) {
+			fdbCdnPartFallback(
+				requestId,
+				u"meta-unexpected-200-len-%1"_q.arg(contentLen),
+				tripOnSizeMismatch,
+				tripOnSizeMismatch);
+			return;
+		}
+	} else {
+		if (hasLen
+			&& (contentLen <= 0
+				|| contentLen > Storage::kDownloadPartSize
+				|| (expectedSize > 0 && contentLen != expectedSize))) {
+			fdbCdnPartFallback(
+				requestId,
+				u"meta-bad-206-len-%1"_q.arg(contentLen),
+				tripOnSizeMismatch,
+				tripOnSizeMismatch);
+			return;
+		}
+		const auto rangeHeader = reply->rawHeader("Content-Range");
+		if (!rangeHeader.isEmpty()
+			&& !ValidateCdnContentRange(
+				rangeHeader,
+				offset,
+				expectedSize,
+				fullSize)) {
+			fdbCdnPartFallback(
+				requestId,
+				u"meta-bad-206-range"_q,
+				tripOnSizeMismatch,
+				tripOnSizeMismatch);
+			return;
+		}
+	}
+}
+
+void DownloadMtprotoTask::fdbCdnPartReadyRead(mtpRequestId requestId) {
+	const auto i = _fdbCdnRequests.find(requestId);
+	if (i == end(_fdbCdnRequests) || !i->second.reply) {
+		return;
+	}
+	const auto fullSize = fdbFullSize();
+	const auto cap = (fullSize > 0)
+		? std::min<int64>(Storage::kDownloadPartSize, fullSize)
+		: int64(Storage::kDownloadPartSize);
+	const auto avail = int64(i->second.reply->bytesAvailable());
+	if (avail > cap) {
+		fdbCdnPartFallback(
+			requestId,
+			u"readyread-exceeds-cap-%1"_q.arg(avail),
+			true,
+			true);
+	}
+}
+
 void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 	const auto i = _fdbCdnRequests.find(requestId);
 	if (i == end(_fdbCdnRequests)) {
 		return;
 	}
-	auto entry = std::move(i->second);
-	_fdbCdnRequests.erase(i);
-	if (entry.timer) {
-		entry.timer->cancel();
-	}
-	auto *reply = entry.reply;
-	const auto cleanup = gsl::finally([reply] {
-		if (reply) {
-			QObject::disconnect(reply, nullptr, nullptr, nullptr);
-			reply->deleteLater();
-		}
-	});
 	const auto sentIt = _sentRequests.find(requestId);
 	if (sentIt == end(_sentRequests)) {
+		auto entry = std::move(i->second);
+		_fdbCdnRequests.erase(i);
+		if (entry.timer) {
+			entry.timer->cancel();
+		}
+		if (entry.reply) {
+			QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
+			entry.reply->deleteLater();
+		}
 		return;
 	}
+	auto *reply = i->second.reply;
 	if (!reply || reply->error() != QNetworkReply::NoError) {
+		const auto status = reply
+			? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()
+			: 0;
+		const auto isPerFile4xx = (status == 403 || status == 404);
 		fdbCdnPartFallback(
 			requestId,
-			reply ? reply->errorString() : u"null-reply"_q);
+			isPerFile4xx
+				? u"http-%1"_q.arg(status)
+				: (reply ? reply->errorString() : u"null-reply"_q),
+			!isPerFile4xx,
+			false,
+			(status == 403));
+		return;
+	}
+	const auto contentType = ReplyContentType(reply);
+	if (IsDirtyHtmlContentType(contentType)) {
+		fdbCdnPartFallback(
+			requestId,
+			u"dirty-content-type-%1"_q.arg(
+				QString::fromLatin1(contentType.left(48))),
+			true,
+			true);
 		return;
 	}
 	const auto status = reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	const auto body = reply->readAll();
+	const auto body = reply->read(Storage::kDownloadPartSize + 1);
+	if (int64(body.size()) > Storage::kDownloadPartSize) {
+		fdbCdnPartFallback(
+			requestId,
+			u"body-exceeds-part-cap"_q,
+			true,
+			true);
+		return;
+	}
+	if (LooksLikeHtmlBody(body)) {
+		fdbCdnPartFallback(
+			requestId,
+			u"dirty-html-body"_q,
+			true,
+			true);
+		return;
+	}
+
 	const auto offset = sentIt->second.offset;
 	const auto fullSize = fdbFullSize();
 	const auto expectedSize = (fullSize > 0)
@@ -838,11 +1192,25 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 			&& (fullSize <= 0 || int64(body.size()) == fullSize);
 	}
 	if (!valid) {
+		const auto tripOnSizeMismatch = !_fdbCdnPhotoXFallbackOrig;
 		fdbCdnPartFallback(
 			requestId,
-			u"http-%1-len-%2"_q.arg(status).arg(body.size()));
+			u"http-%1-len-%2"_q.arg(status).arg(body.size()),
+			tripOnSizeMismatch,
+			tripOnSizeMismatch);
 		return;
 	}
+
+	auto entry = std::move(i->second);
+	_fdbCdnRequests.erase(i);
+	if (entry.timer) {
+		entry.timer->cancel();
+	}
+	if (entry.reply) {
+		QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
+		entry.reply->deleteLater();
+	}
+	_owner->recordFdbCdnHostSuccess(entry.host);
 
 	const auto requestData = finishSentRequest(
 		requestId,
@@ -857,11 +1225,18 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 
 void DownloadMtprotoTask::fdbCdnPartFallback(
 		mtpRequestId requestId,
-		const QString &reason) {
+		const QString &reason,
+		bool tripHost,
+		bool isDirtyCache,
+		bool allowPhotoXOrigRetry) {
+	auto host = QString();
+	auto mappedPhotoXFromOrig = false;
 	if (const auto i = _fdbCdnRequests.find(requestId);
 		i != end(_fdbCdnRequests)) {
 		auto entry = std::move(i->second);
 		_fdbCdnRequests.erase(i);
+		host = entry.host;
+		mappedPhotoXFromOrig = entry.mappedPhotoXFromOrig;
 		if (entry.timer) {
 			entry.timer->cancel();
 		}
@@ -874,13 +1249,45 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 	if (!_sentRequests.contains(requestId)) {
 		return;
 	}
-	_fdbCdnDisabled = true;
+
+	if (allowPhotoXOrigRetry
+		&& mappedPhotoXFromOrig
+		&& !_fdbCdnPhotoXFallbackOrig) {
+		_fdbCdnPhotoXFallbackOrig = true;
+		const auto requestData = finishSentRequest(
+			requestId,
+			FinishRequestReason::Redirect);
+		DEBUG_LOG(("FdbCdn: retry photo x as orig on host=%1 offset=%2 reason=%3"
+			).arg(host
+			).arg(requestData.offset
+			).arg(reason));
+		makeRequest(requestData);
+		return;
+	}
+
+	if (tripHost && !host.isEmpty()) {
+		_owner->tripFdbCdnHost(host, reason, isDirtyCache);
+		_fdbCdnTriedHosts.emplace(host);
+	}
+
+	const auto canRotate = tripHost && !resolveFdbCdnTarget().url.isEmpty();
 	const auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Redirect);
-	DEBUG_LOG(("FdbCdn: fallback to MTProto offset=%1 reason=%2"
-		).arg(requestData.offset
-		).arg(reason));
+	if (canRotate) {
+		FdbDiagnostics::RecordCdnRotation();
+		DEBUG_LOG(("FdbCdn: tripped host=%1 (60s), rotating to next healthy CDN offset=%2 reason=%3"
+			).arg(host
+			).arg(requestData.offset
+			).arg(reason));
+	} else {
+		_fdbCdnDisabled = true;
+		FdbDiagnostics::RecordMtprotoFallback(host, reason);
+		DEBUG_LOG(("FdbCdn: fallback to MTProto host=%1 offset=%2 reason=%3"
+			).arg(host
+			).arg(requestData.offset
+			).arg(reason));
+	}
 	makeRequest(requestData);
 }
 
