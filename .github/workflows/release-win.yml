@@ -68,10 +68,11 @@ jobs:
 
       - name: Prepare TBuild directory layout
         run: |
-          mkdir %userprofile%\TBuild\Libraries\win64
-          mkdir %userprofile%\TBuild\ThirdParty
+          mkdir D:\TBuild\Libraries\win64
+          mkdir D:\TBuild\ThirdParty
+          mklink /J %userprofile%\TBuild D:\TBuild
           mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
-          mklink /J C:\tb %userprofile%\TBuild
+          mklink /J C:\tb D:\TBuild
           echo TBUILD=C:\tb>>%GITHUB_ENV%
 
       - name: Checkout FaDianBao tdesktop with submodules
