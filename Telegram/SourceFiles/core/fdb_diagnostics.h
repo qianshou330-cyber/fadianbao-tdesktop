@@ -320,7 +320,7 @@ inline QByteArray BuildDiagnosticsJson(const DiagnosticsInput &in) {
 	for (const auto &[host, rec] : hostsCopy) {
 		QJsonObject hObj;
 		hObj.insert(QStringLiteral("host"), host);
-		const auto remainingMs = (std::max)<qint64>(0, rec.blockedUntilMs - nowMs);
+		const auto remainingMs = (std::max)(qint64(0), rec.blockedUntilMs - nowMs);
 		hObj.insert(
 			QStringLiteral("status"),
 			(remainingMs > 0) ? QStringLiteral("circuit_open") : QStringLiteral("healthy"));
