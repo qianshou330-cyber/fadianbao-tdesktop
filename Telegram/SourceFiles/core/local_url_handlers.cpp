@@ -2131,38 +2131,14 @@ QString TryConvertUrlToLocal(QString url) {
 		const auto protocol = tonsiteMatch->captured(1);
 		return u"tonsite://"_q + url.mid(protocol.size());
 	}
-	auto subdomainMatch = regex_match(u"^(https?://)?([a-zA-Z0-9\\_]+)\\.t\\.me"_q, url, matchOptions);
-	if (subdomainMatch) {
-		const auto name = subdomainMatch->captured(2);
-		if (name.size() > 1 && name != "www") {
-			const auto protocol = subdomainMatch->captured(1);
-			auto tail = url.mid(
-				protocol.size() + name.size() + u".t.me"_q.size());
-			const auto fragment = tail.indexOf('#');
-			if (fragment >= 0) {
-				tail.truncate(fragment);
-			}
-			if (!tail.isEmpty()
-				&& !tail.startsWith('/')
-				&& !tail.startsWith('?')) {
-				return url;
-			}
-			const auto result = TryConvertUrlToLocal(
-				protocol + "t.me/" + name + tail);
-			return (result.startsWith("tg://resolve?domain=")
-					|| IsGetPremiumLocalUrl(result))
-				? result
-				: url;
-		}
-	}
 	auto telegramMeMatch = regex_match(
-		u"^(https?://)?(www\\.)?(telegram\\.(me|dog)|t\\.me|aiwl2027\\.com|fdb\\.im|fadianbao\\.im)/(.+)$"_q,
+		u"^(https?://)?(www\\.)?(aiwl2027\\.com|fdb\\.im|fadianbao\\.im)/(.+)$"_q,
 		url,
 		matchOptions);
 	if (telegramMeMatch) {
 		const auto matchedHost = telegramMeMatch->captured(3).toLower();
 		const auto isFdbPrimaryHost = (matchedHost == u"aiwl2027.com"_q);
-		auto query = telegramMeMatch->capturedView(5);
+		auto query = telegramMeMatch->capturedView(4);
 		// Normalize /u/<subcommand> generated when internalLinksDomain ends with /u/
 		if (query.startsWith(u"u/"_q, Qt::CaseInsensitive)) {
 			const auto afterU = query.mid(2);
@@ -2210,7 +2186,7 @@ QString TryConvertUrlToLocal(QString url) {
 			const auto params = contactMatch->captured(2);
 			return u"tg://contact?token="_q + encoded
 				+ (params.isEmpty() ? QString() : '&' + params);
-		} else if (const auto phoneMatch = regex_match(u"^\\+([0-9]+)(\\?|$)"_q, query, matchOptions)) {
+		} else if (const auto phoneMatch = regex_match(u"^\\+([0-9]+)/?(\\?|$)"_q, query, matchOptions)) {
 			const auto params = query.mid(phoneMatch->captured(0).size()).toString();
 			return u"tg://resolve?phone="_q + phoneMatch->captured(1) + (params.isEmpty() ? QString() : '&' + params);
 		} else if (const auto joinChatMatch = regex_match(u"^(joinchat/|\\+|\\%20)([a-zA-Z0-9\\.\\_\\-]+)(\\?|$)"_q, query, matchOptions)) {
@@ -2341,7 +2317,10 @@ QString TryConvertUrlToLocal(QString url) {
 					|| lower == u"healthz"_q
 					|| lower == u"miniapps"_q
 					|| lower == u"login"_q
-					|| lower == u"app"_q) {
+					|| lower == u"app"_q
+					|| lower == u"about"_q
+					|| lower == u"privacy"_q
+					|| lower == u"terms"_q) {
 					return url;
 				}
 			}

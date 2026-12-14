@@ -143,7 +143,7 @@ endif()
 # FaDianBao (发电报) private MTProto server & self-hosted updater build config
 set(FDB_MTPROTO_HOST "127.0.0.1" CACHE STRING "FaDianBao MTProto 2.0 server host/IP")
 set(FDB_MTPROTO_PORT "18802" CACHE STRING "FaDianBao MTProto 2.0 server port")
-set(FDB_UPDATE_URL_PREFIX "http://127.0.0.1:18800/downloads/tdesktop" CACHE STRING "FaDianBao native HttpChecker auto-update URL prefix")
+set(FDB_UPDATE_URL_PREFIX "https://cdn.aiwl2027.com/downloads/tdesktop" CACHE STRING "FaDianBao native HttpChecker auto-update URL prefix")
 set(FDB_RSA_PUBKEY_FILE "" CACHE FILEPATH "Path to PKCS#1 RSA-2048 public key PEM for FaDianBao MTProto server")
 
 if (FDB_RSA_PUBKEY_FILE AND EXISTS "${FDB_RSA_PUBKEY_FILE}")

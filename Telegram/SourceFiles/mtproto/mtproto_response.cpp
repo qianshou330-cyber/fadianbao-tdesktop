@@ -101,8 +101,20 @@ QString LocalizedErrorMessage(const QString &type) {
 	if (IsFloodError(code)) {
 		return u"操作过于频繁，请稍后再试"_q;
 	}
-	if (code == u"USER_IS_BLOCKED"_q || code == u"YOU_BLOCKED_USER"_q) {
-		return u"无法操作，对方已将您拉黑或您已拉黑对方"_q;
+	if (code == u"USER_IS_BLOCKED"_q) {
+		return u"对方已将你拉黑"_q;
+	}
+	if (code == u"YOU_BLOCKED_USER"_q) {
+		return u"你已将对方拉黑，请先解除拉黑"_q;
+	}
+	if (code == u"CONTACT_ADD_DISABLED_BY_ADMIN"_q) {
+		return u"管理员已关闭添加联系人"_q;
+	}
+	if (code == u"USER_ID_INVALID"_q || code == u"CONTACT_ID_INVALID"_q) {
+		return u"用户不存在或无权操作"_q;
+	}
+	if (code == u"PHONE_NUMBER_INVALID"_q) {
+		return u"手机号格式无效"_q;
 	}
 	if (code == u"USER_PRIVACY_RESTRICTED"_q) {
 		return u"受对方隐私设置限制，无法完成操作"_q;

@@ -3604,7 +3604,8 @@ void SessionController::applyActiveChatsFilter(FilterId id) {
 }
 
 void SessionController::showAddContact() {
-	if (!session().appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
+	if (!session().appConfig().get<bool>(u"fdb_is_admin"_q, false)
+		&& !session().appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
 		showToast(u"管理员已关闭手动添加好友功能"_q);
 		return;
 	}

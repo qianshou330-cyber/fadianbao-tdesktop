@@ -37,9 +37,7 @@
 			<string>@bundle_identifier_plist@</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>tg</string>
-				<string>tonsite</string>
-				<string>ton</string>
+				<string>fdb</string>
 			</array>
 		</dict>
 	</array>

@@ -413,6 +413,9 @@ $LabelOneGeMonth = New-Object System.String -ArgumentList (,[char[]]@(0x0031, 0x
 $LabelServiceNotif = New-Object System.String -ArgumentList (,[char[]]@(0x901A, 0x77E5)) # notifications
 $LabelMiniApp = New-Object System.String -ArgumentList (,[char[]]@(0x5C0F, 0x7A0B, 0x5E8F)) # mini app
 $LabelAppCenter = New-Object System.String -ArgumentList (,[char[]]@(0x5E94, 0x7528)) # app
+$LabelCheckUpdate = New-Object System.String -ArgumentList (,[char[]]@(0x68C0, 0x67E5, 0x66F4, 0x65B0)) # check for updates
+$LabelUpdateFailed = New-Object System.String -ArgumentList (,[char[]]@(0x68C0, 0x67E5, 0x66F4, 0x65B0, 0x5931, 0x8D25)) # update check failed
+$LabelLatestInstalled = New-Object System.String -ArgumentList (,[char[]]@(0x5DF2, 0x662F, 0x6700, 0x65B0, 0x7248, 0x672C)) # latest version installed
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
@@ -1291,6 +1294,20 @@ try {
                 Write-Warning "[WARN] Step 22 settings information error: $_"
             }
 
+            # 22b (R15): My Profile QR Code popup (for zbarimg decode assertion of https://aiwl2027.com/ and zero t.me)
+            try {
+                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/qr-code" -WaitMs 2800
+                Capture-Screen -Hwnd $hwnd1 -FileName "22b_r15_profile_qr_code.png" -Required $false | Out-Null
+                Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "ProfileQrCodeBox" -Forbidden @(
+                    "t.me/", "telegram.me/"
+                )
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 900
+            } catch {
+                Write-Warning "[WARN] Step 22b profile QR code popup error: $_"
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
+            }
+
             # 23 (G7): Username edit box in locked read-only state (NO Save button + locked Chinese text)
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://settings/edit/username" -WaitMs 2000
@@ -1392,13 +1409,24 @@ try {
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
-            # 33 (G9): In-app updater section + 34 Back navigation to chat verified
+            # 33 (G9/R15): In-app updater section (click Check for updates & assert ZERO update-failed label) + 34 Back nav verified
             try {
-                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/updates" -WaitMs 2000
+                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/updates" -WaitMs 2200
                 Capture-Screen -Hwnd $hwnd1 -FileName "33_g9_inapp_updater.png" -Required $false | Out-Null
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                $clickedCheckUpd = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelCheckUpdate, "Check for updates")
+                Start-Sleep -Milliseconds 4500
+                Capture-Screen -Hwnd $hwnd1 -FileName "33b_r15_updater_checked.png" -Required $false | Out-Null
+                $updNames = Get-UiaNames -Hwnd $hwnd1
+                $hasLatest = ($updNames | Where-Object {
+                    $_.Contains($LabelLatestInstalled) -or
+                    $_.IndexOf("Latest version", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                }).Count -gt 0
+                Write-Host "[R15-CHECK] Settings->Advanced->Updates: CheckClicked=$clickedCheckUpd, LatestVisible=$hasLatest (scanned $($updNames.Count) elements)"
                 Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Advanced->Updates" -Forbidden @(
                     "ANGLE", "Direct3D", "OpenGL", "MTProto", "fdb_server.json",
-                    $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental
+                    $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental,
+                    $LabelUpdateFailed, "Update check failed"
                 )
                 Press-Escape -Hwnd $hwnd1 -Times 3 -DelayMs 700
                 Capture-Screen -Hwnd $hwnd1 -FileName "34_g9_back_to_chat_verified.png" -Required $false | Out-Null

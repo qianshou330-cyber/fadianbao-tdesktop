@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl.h"
+#include "mtproto/mtproto_response.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/text/format_values.h"
@@ -55,6 +56,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QClipboard>
 
 namespace {
+
+[[nodiscard]] QString AddContactErrorMessage(const MTP::Error &error) {
+	const auto type = error.type();
+	if (type == u"USER_IS_BLOCKED"_q) {
+		return u"对方已将你拉黑"_q;
+	} else if (type == u"YOU_BLOCKED_USER"_q) {
+		return u"你已将对方拉黑，请先解除拉黑"_q;
+	} else if (type == u"CONTACT_ADD_DISABLED_BY_ADMIN"_q) {
+		return u"管理员已关闭添加联系人"_q;
+	} else if (type == u"USER_ID_INVALID"_q || type == u"CONTACT_ID_INVALID"_q) {
+		return u"用户不存在或无权操作"_q;
+	} else if (type == u"USER_PRIVACY_RESTRICTED"_q) {
+		return u"对方隐私设置不允许添加"_q;
+	} else if (type == u"INPUT_USER_DEACTIVATED"_q) {
+		return u"对方账号已注销"_q;
+	} else if (type == u"PHONE_NUMBER_INVALID"_q) {
+		return u"手机号格式无效"_q;
+	} else if (MTP::IsFloodError(error) || type == u"PEER_FLOOD"_q) {
+		return u"操作过于频繁，请稍后再试"_q;
+	}
+	return MTP::LocalizedErrorMessage(type);
+}
 
 bool IsValidPhone(QString phone) {
 	phone = phone.replace(QRegularExpression(u"[^\\d]"_q), QString());
@@ -431,7 +454,8 @@ void AddContactBox::save() {
 	if (_addRequest) {
 		return;
 	}
-	if (!_session->appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
+	if (!_session->appConfig().get<bool>(u"fdb_is_admin"_q, false)
+		&& !_session->appConfig().get<bool>(u"fdb_allow_add_contact"_q, true)) {
 		uiShow()->showToast(u"管理员已关闭添加联系人功能"_q);
 		return;
 	}
@@ -505,6 +529,13 @@ void AddContactBox::save() {
 			_retrying = true;
 			updateButtons();
 			update();
+		} else {
+			_addRequest = 0;
+		}
+	})).fail(crl::guard(weak, [=](const MTP::Error &error) {
+		_addRequest = 0;
+		if (!MTP::IgnoreError(error)) {
+			uiShow()->showToast(AddContactErrorMessage(error));
 		}
 	})).send();
 }

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.15)'
+        description: 'Release semver (e.g. 4.0.16)'
         required: false
-        default: '4.0.15'
+        default: '4.0.16'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.15"
+              VER="4.0.16"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -216,6 +216,32 @@ jobs:
               if new_txt != txt:
                   p.write_text(new_txt, encoding="utf-8")
                   print(f"[ci] Updated core/version_values.cpp -> {os.environ['RELEASE_VERSION']} ({os.environ['APP_VERSION_INT']}) without touching core/version.h")
+          PY
+
+      - name: Verify FDB_UPDATE_URL_PREFIX HTTPS domain gate
+        shell: bash
+        env:
+          FDB_UPDATE_URL_PREFIX: ${{ secrets.FDB_UPDATE_URL_PREFIX }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, urllib.parse
+
+          prefix = (os.environ.get("FDB_UPDATE_URL_PREFIX") or "").strip()
+          if not prefix:
+              print("ERROR: secrets.FDB_UPDATE_URL_PREFIX is empty!", file=sys.stderr)
+              sys.exit(1)
+          if not prefix.lower().startswith("https://"):
+              print("ERROR: FDB_UPDATE_URL_PREFIX must start with https:// (plaintext HTTP / raw IP forbidden)!", file=sys.stderr)
+              sys.exit(1)
+          parsed = urllib.parse.urlparse(prefix)
+          host = (parsed.hostname or "").lower()
+          if not host or (host != "aiwl2027.com" and not host.endswith(".aiwl2027.com")):
+              print("ERROR: FDB_UPDATE_URL_PREFIX host must belong to aiwl2027.com!", file=sys.stderr)
+              sys.exit(1)
+          if parsed.username or parsed.password or parsed.query or parsed.fragment:
+              print("ERROR: FDB_UPDATE_URL_PREFIX must not contain credentials, query, or fragment!", file=sys.stderr)
+              sys.exit(1)
+          print(f"[gate] FDB_UPDATE_URL_PREFIX verified: https://{host}{parsed.path or '/'}")
           PY
 
       - name: Configure CMake (Release x64 via Ninja Multi-Config + ccache + /Z7 PDB)
@@ -530,12 +556,11 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.15：
-          - 建群链路全面兼容 `mtpc_channel`：创建群组后自动解析频道/超级群并秒级跳转聊天页、自动上传群头像与同步 TTL，同时清除受限提示中的无效 `spambot` 外链
-          - 1v1「禁止分享」免付费直通与商业化死入口清零：移除单聊禁止转发/保存的 Premium 门禁锁与付费弹窗；彻底隐藏群组/频道 Boost 与好友生日死礼物图标；收窄 `DeleteAndLeaveHandler` 仅限制单聊，确保普通群退群畅通
-          - ESA CDN 并发流控与 403 智能切备：为 FDB CDN 建立独立全局（6）/单任务（4）在途 HTTP 并发上限并解耦 MTProto 下载会话扩容，根治 128 并发排队触发 8s/15s 误超时熔断；HTTP 403 校验签名 `expTs > now + 60` 后精准熔断故障节点并自动轮转 `cdn2`/`cdn3`
-          - 小程序悬浮球与全屏胶囊体验修复：弹窗/模态层打开时自动隐藏小程序悬浮球防穿透，高分屏下全量采用 `style::ConvertScale` 自适应缩放避免裁切；全屏小程序最小化或窗口失焦时同步隐藏顶层胶囊防残留
-          - 品牌与中文化全量清零：替换 `mtproto_config`、`phone_banned_box`、`connection_box`、`about_sponsored_box`、`edit_peer_reactions`、`create_managed_bot_box`、`transfer_gift_box` 及 `lang.strings` 全部官方残余品牌与域名；统一中文映射 `METHOD_NOT_IMPLEMENTED_*`、`PEER_STRANGER_DM_DISABLED`、`SUPPORT_UNAVAILABLE`、`FLOOD_WAIT_*` 等原始英文错误码
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.16：
+          - 自动更新源全面切换 HTTPS/CDN 与构建门禁加固：默认 `FDB_UPDATE_URL_PREFIX` 升级为 `https://cdn.aiwl2027.com/downloads/tdesktop`，CI 配置前强校验必须为 `https://` 且属 `aiwl2027.com` 域，彻底杜绝明文 HTTP/裸 IP 编入正式包
+          - 更新检查失败体验与可观测性升级：将失败提示升级为“检查更新失败，请检查网络后点此重试”，支持在失败态直接点击状态文案或检查更新按钮立即清零冷却并重试；`HttpChecker` 与下载器补全脱敏 HTTP 状态码、网络错误码、非法 URL 与超时日志
+          - 二维码与深链域名安全收紧：内部链接解析正则移除官方 `t.me`/`telegram.me`/`telegram.dog` 及 `*.t.me` 子域，仅解析 `aiwl2027.com`（含 `/u/<username>`、`/contact/<token>`、`/+<phone>` 与官网保留路径隔离）及兼容域；统一桌面与 macOS URL scheme 注册为 `fdb`
+          - 添加/编辑联系人交互修复：为 `AddContactBox` 与 `showAddContact` 补齐 `fdb_is_admin` 管理员豁免；为 `ImportContacts` 补全 `.fail(...)` 回调清零 `_addRequest` 防止失败后弹框卡死，并在添加/编辑联系人失败时按错误码映射精准中文提示
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

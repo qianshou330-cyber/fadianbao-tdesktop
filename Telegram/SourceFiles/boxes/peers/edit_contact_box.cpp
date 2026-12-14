@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_frame_generator.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "mtproto/mtproto_response.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/emoji_button.h"
@@ -75,6 +76,36 @@ namespace {
 constexpr auto kAnimationStartFrame = 0;
 constexpr auto kAnimationEndFrame = 21;
 constexpr auto kMaxRemarkLength = 128;
+
+[[nodiscard]] QString EditContactErrorMessage(
+		const MTP::Error &error,
+		bool wasContact) {
+	const auto type = error.type();
+	if (type == u"USER_IS_BLOCKED"_q) {
+		return u"对方已将你拉黑"_q;
+	} else if (type == u"YOU_BLOCKED_USER"_q) {
+		return u"你已将对方拉黑，请先解除拉黑"_q;
+	} else if (type == u"CONTACT_ADD_DISABLED_BY_ADMIN"_q) {
+		return u"管理员已关闭添加联系人"_q;
+	} else if (type == u"USER_ID_INVALID"_q || type == u"CONTACT_ID_INVALID"_q) {
+		return u"用户不存在或无权操作"_q;
+	} else if (type == u"USER_PRIVACY_RESTRICTED"_q) {
+		return u"对方隐私设置不允许添加"_q;
+	} else if (type == u"INPUT_USER_DEACTIVATED"_q) {
+		return u"对方账号已注销"_q;
+	} else if (type == u"FIRSTNAME_INVALID"_q || type == u"CONTACT_NAME_EMPTY"_q) {
+		return u"请输入有效的联系人名称"_q;
+	} else if (MTP::IsFloodError(error) || type == u"PEER_FLOOD"_q) {
+		return u"操作过于频繁，请稍后再试"_q;
+	}
+	const auto localized = MTP::LocalizedErrorMessage(type);
+	if (localized != u"操作失败，请稍后重试"_q) {
+		return localized;
+	}
+	return wasContact
+		? u"保存备注失败，请稍后重试"_q
+		: u"添加联系人失败，请稍后重试"_q;
+}
 
 QString UserPhone(not_null<UserData*> user) {
 	const auto phone = user->phone();
@@ -137,8 +168,8 @@ void SendRequest(
 			box->closeBox();
 		}
 	}).fail([=](const MTP::Error &error) {
-		if (box) {
-			box->showToast(u"保存备注失败，请稍后重试"_q);
+		if (box && !MTP::IgnoreError(error)) {
+			box->showToast(EditContactErrorMessage(error, wasContact));
 		}
 	}).send();
 }

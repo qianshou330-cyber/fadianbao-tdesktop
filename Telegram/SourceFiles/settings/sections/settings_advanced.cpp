@@ -1001,21 +1001,49 @@ void SetDefaultStatus(
 	}
 }
 
+[[nodiscard]] QString UpdateFailedStatusText() {
+	const auto text = tr::lng_settings_update_fail(tr::now);
+	if (text.isEmpty()
+		|| text == u"检查更新失败 :("_q
+		|| text == u"Update check failed :("_q) {
+		return u"检查更新失败，请检查网络后点此重试"_q;
+	}
+	return text;
+}
+
+void TriggerUpdateCheckNow() {
+	if (!cAutoUpdate()) {
+		cSetAutoUpdate(true);
+		Local::writeSettings();
+	}
+	Core::UpdateChecker checker;
+	checker.stop();
+	cSetLastUpdateCheck(0);
+	checker.start();
+}
+
 void SubscribeToUpdateChecker(
 		const Core::UpdateChecker &checker,
 		not_null<Ui::SlideWrap<Ui::VerticalLayout>*> options,
 		not_null<rpl::event_stream<QString>*> texts,
 		not_null<rpl::event_stream<bool>*> downloading,
-		not_null<Ui::SettingsButton*> update) {
+		not_null<Ui::SettingsButton*> update,
+		rpl::event_stream<bool> *failed = nullptr) {
 	checker.checking() | rpl::on_next([=] {
 		options->setAttribute(Qt::WA_TransparentForMouseEvents);
 		texts->fire(tr::lng_settings_update_checking(tr::now));
 		downloading->fire(false);
+		if (failed) {
+			failed->fire(false);
+		}
 	}, options->lifetime());
 	checker.isLatest() | rpl::on_next([=] {
 		options->setAttribute(Qt::WA_TransparentForMouseEvents, false);
 		texts->fire(tr::lng_settings_latest_installed(tr::now));
 		downloading->fire(false);
+		if (failed) {
+			failed->fire(false);
+		}
 	}, options->lifetime());
 	checker.progress(
 	) | rpl::on_next([=](Core::UpdateChecker::Progress progress) {
@@ -1025,17 +1053,26 @@ void SubscribeToUpdateChecker(
 			progress.already,
 			progress.size,
 			progress.percent);
+		if (failed) {
+			failed->fire(false);
+		}
 	}, options->lifetime());
 	checker.failed() | rpl::on_next([=] {
 		options->setAttribute(Qt::WA_TransparentForMouseEvents, false);
-		texts->fire(tr::lng_settings_update_fail(tr::now));
+		texts->fire(UpdateFailedStatusText());
 		downloading->fire(false);
+		if (failed) {
+			failed->fire(true);
+		}
 	}, options->lifetime());
 	checker.ready() | rpl::on_next([=] {
 		options->setAttribute(Qt::WA_TransparentForMouseEvents, false);
 		texts->fire(tr::lng_settings_update_ready(tr::now));
 		update->show();
 		downloading->fire(false);
+		if (failed) {
+			failed->fire(false);
+		}
 	}, options->lifetime());
 }
 
@@ -1066,6 +1103,9 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 	const auto downloading = container
 		? Ui::CreateChild<rpl::event_stream<bool>>(container)
 		: nullptr;
+	const auto failed = container
+		? Ui::CreateChild<rpl::event_stream<bool>>(container)
+		: nullptr;
 
 	const auto toggle = builder.addButton({
 		.id = u"advanced/auto_update"_q,
@@ -1075,7 +1115,7 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 		.keywords = { u"update"_q, u"automatic"_q, u"version"_q },
 	});
 
-	if (toggle) {
+	if (toggle && texts) {
 		const auto label = Ui::CreateChild<Ui::FlatLabel>(
 			toggle,
 			texts->events(),
@@ -1090,6 +1130,24 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 				st::settingsUpdateStatePosition.y());
 		}, label->lifetime());
 		label->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+		if (failed) {
+			const auto retryOverlay = Ui::CreateChild<Ui::AbstractButton>(
+				toggle);
+			retryOverlay->hide();
+			retryOverlay->setClickedCallback([] {
+				TriggerUpdateCheckNow();
+			});
+			label->geometryValue() | rpl::on_next([=](QRect geometry) {
+				retryOverlay->setGeometry(geometry);
+			}, retryOverlay->lifetime());
+			failed->events() | rpl::on_next([=](bool isFailed) {
+				retryOverlay->setVisible(isFailed);
+				if (isFailed) {
+					retryOverlay->raise();
+				}
+			}, retryOverlay->lifetime());
+		}
 	}
 
 	auto optionsShown = rpl::producer<bool>(nullptr);
@@ -1117,9 +1175,7 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 			.title = tr::lng_settings_check_now(),
 			.st = &st::settingsButtonNoIcon,
 			.onClick = [] {
-				Core::UpdateChecker checker;
-				cSetLastUpdateCheck(0);
-				checker.start();
+				TriggerUpdateCheckNow();
 			},
 			.keywords = { u"check"_q, u"update"_q, u"version"_q },
 		});
@@ -1146,9 +1202,13 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 			Local::writeSettings();
 			Core::UpdateChecker checker;
 			if (cAutoUpdate()) {
+				cSetLastUpdateCheck(0);
 				checker.start();
 			} else {
 				checker.stop();
+				if (failed) {
+					failed->fire(false);
+				}
 				SetDefaultStatus(checker, texts, downloading, update, version);
 			}
 		}, toggle->lifetime());
@@ -1170,7 +1230,13 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 		}
 
 		Core::UpdateChecker checker;
-		SubscribeToUpdateChecker(checker, options, texts, downloading, update);
+		SubscribeToUpdateChecker(
+			checker,
+			options,
+			texts,
+			downloading,
+			update,
+			failed);
 		SetDefaultStatus(checker, texts, downloading, update, version);
 
 		update->setClickedCallback([] {
@@ -1483,6 +1549,8 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 		container.get());
 	const auto downloading = Ui::CreateChild<rpl::event_stream<bool>>(
 		container.get());
+	const auto failed = Ui::CreateChild<rpl::event_stream<bool>>(
+		container.get());
 	const auto version = tr::lng_settings_current_version(
 		tr::now,
 		lt_version,
@@ -1495,6 +1563,11 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 		toggle,
 		texts->events(),
 		st::settingsUpdateState);
+	const auto retryOverlay = Ui::CreateChild<Ui::AbstractButton>(toggle);
+	retryOverlay->hide();
+	retryOverlay->setClickedCallback([] {
+		TriggerUpdateCheckNow();
+	});
 
 	const auto options = container->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -1529,6 +1602,15 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 			st::settingsUpdateStatePosition.y());
 	}, label->lifetime());
 	label->setAttribute(Qt::WA_TransparentForMouseEvents);
+	label->geometryValue() | rpl::on_next([=](QRect geometry) {
+		retryOverlay->setGeometry(geometry);
+	}, retryOverlay->lifetime());
+	failed->events() | rpl::on_next([=](bool isFailed) {
+		retryOverlay->setVisible(isFailed);
+		if (isFailed) {
+			retryOverlay->raise();
+		}
+	}, retryOverlay->lifetime());
 
 	toggle->toggleOn(rpl::single(cAutoUpdate()));
 	toggle->toggledValue(
@@ -1540,9 +1622,11 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 		Local::writeSettings();
 		Core::UpdateChecker checker;
 		if (cAutoUpdate()) {
+			cSetLastUpdateCheck(0);
 			checker.start();
 		} else {
 			checker.stop();
+			failed->fire(false);
 			SetDefaultStatus(checker, texts, downloading, update, version);
 		}
 	}, toggle->lifetime());
@@ -1574,14 +1658,17 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 		return check && !downloading;
 	}));
 
-	SubscribeToUpdateChecker(checker, options, texts, downloading, update);
+	SubscribeToUpdateChecker(
+		checker,
+		options,
+		texts,
+		downloading,
+		update,
+		failed);
 	SetDefaultStatus(checker, texts, downloading, update, version);
 
 	check->addClickHandler([] {
-		Core::UpdateChecker checker;
-
-		cSetLastUpdateCheck(0);
-		checker.start();
+		TriggerUpdateCheckNow();
 	});
 	update->addClickHandler([] {
 		if (!Core::UpdaterDisabled()) {

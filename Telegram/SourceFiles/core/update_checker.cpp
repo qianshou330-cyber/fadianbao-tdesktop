@@ -178,7 +178,7 @@ private:
 	std::optional<QString> parseOldResponse(
 		const QByteArray &response) const;
 	std::optional<QString> parseResponse(const QByteArray &response) const;
-	QString validateLatestUrl(
+	std::optional<QString> validateLatestUrl(
 		uint64 availableVersion,
 		bool isAvailableAlpha,
 		QString url) const;
@@ -756,8 +756,17 @@ HttpChecker::HttpChecker(bool testing) : Checker(testing) {
 void HttpChecker::start() {
 	const auto prefix = Local::readAutoupdatePrefix();
 	if (!FdbConfig::IsTrustedAutoupdatePrefix(prefix)) {
-		LOG(("Update Error: Untrusted or non-HTTPS autoupdate prefix rejected: '%1'."
-			).arg(FdbDiagnostics::RedactUrlForLog(prefix)));
+		const auto trimmedPrefix = prefix.trimmed();
+		const auto parsedPrefix = QUrl(trimmedPrefix, QUrl::StrictMode);
+		const auto reason = trimmedPrefix.isEmpty()
+			? u"empty prefix"_q
+			: (!parsedPrefix.isValid())
+			? u"invalid URL syntax"_q
+			: (parsedPrefix.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0)
+			? u"non-HTTPS scheme '%1'"_q.arg(parsedPrefix.scheme())
+			: u"untrusted host '%1'"_q.arg(parsedPrefix.host());
+		LOG(("Update Error: Untrusted or invalid autoupdate prefix rejected (%1): '%2'."
+			).arg(reason, FdbDiagnostics::RedactUrlForLog(prefix)));
 		fail();
 		return;
 	}
@@ -766,7 +775,16 @@ void HttpChecker::start() {
 		+ qstr("/current")
 		+ (updaterVersion > 1 ? QString::number(updaterVersion) : QString());
 	auto url = QUrl(path);
-	DEBUG_LOG(("Update Info: requesting update state"));
+	if (!url.isValid()
+		|| url.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0
+		|| url.host().isEmpty()) {
+		LOG(("Update Error: Invalid update check URL rejected: '%1'."
+			).arg(FdbDiagnostics::RedactUrlForLog(path)));
+		fail();
+		return;
+	}
+	LOG(("Update Info: Requesting update state from '%1'."
+		).arg(FdbDiagnostics::RedactUrlForLog(path)));
 	auto request = QNetworkRequest(url);
 	request.setTransferTimeout(15000);
 	request.setAttribute(
@@ -803,15 +821,45 @@ void HttpChecker::gotResponse() {
 
 	cSetLastUpdateCheck(base::unixtime::now());
 	const auto weak = base::make_weak(this);
+	const auto statusAttr = _reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute);
+	const auto httpStatus = statusAttr.isValid() ? statusAttr.toInt() : 0;
+	const auto contentType = _reply->header(
+		QNetworkRequest::ContentTypeHeader).toString();
+	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
+		_reply->url().toString());
 	const auto response = _reply->read(kMaxResponseSize);
 	if (!weak) {
 		return;
 	}
 	clearSentRequest();
 
-	if (response.size() >= kMaxResponseSize || !handleResponse(response)) {
-		LOG(("Update Error: Bad update map size: %1").arg(response.size()));
-		gotFailure(QNetworkReply::UnknownContentError);
+	if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
+		LOG(("Update Error: Unexpected HTTP status %1 for '%2' "
+			"(content_type='%3', bytes=%4)."
+			).arg(httpStatus
+			).arg(requestUrl
+			).arg(contentType
+			).arg(response.size()));
+		fail();
+		return;
+	}
+	if (response.size() >= kMaxResponseSize) {
+		LOG(("Update Error: Update map response exceeded limit (%1 >= %2) for '%3'."
+			).arg(response.size()
+			).arg(kMaxResponseSize
+			).arg(requestUrl));
+		fail();
+		return;
+	}
+	if (!handleResponse(response)) {
+		LOG(("Update Error: Failed to parse or validate update map from '%1' "
+			"(http_status=%2, content_type='%3', bytes=%4)."
+			).arg(requestUrl
+			).arg(httpStatus
+			).arg(contentType
+			).arg(response.size()));
+		fail();
 	}
 }
 
@@ -842,15 +890,32 @@ void HttpChecker::clearSentRequest() {
 }
 
 void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
-	LOG(("Update Error: "
-		"could not get current version %1").arg(e));
+	auto httpStatus = 0;
+	auto requestUrl = QString();
+	auto errorDetail = QString();
 	if (const auto reply = base::take(_reply)) {
+		const auto statusAttr = reply->attribute(
+			QNetworkRequest::HttpStatusCodeAttribute);
+		if (statusAttr.isValid()) {
+			httpStatus = statusAttr.toInt();
+		}
+		requestUrl = FdbDiagnostics::RedactUrlForLog(
+			reply->url().toString());
+		errorDetail = FdbDiagnostics::RedactSensitiveText(
+			reply->errorString(),
+			true);
 		reply->disconnect(reply, &QNetworkReply::readyRead, nullptr, nullptr);
 		reply->disconnect(reply, &QNetworkReply::finished, nullptr, nullptr);
 		reply->disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
 		reply->deleteLater();
 		_manager.release()->deleteLater();
 	}
+	LOG(("Update Error: Could not get current version "
+		"(network_error=%1, http_status=%2, url='%3', detail='%4')."
+		).arg(int(e)
+		).arg(httpStatus
+		).arg(requestUrl
+		).arg(errorDetail));
 
 	fail();
 }
@@ -920,7 +985,7 @@ std::optional<QString> HttpChecker::parseResponse(
 		Local::readAutoupdatePrefix() + bestLink);
 }
 
-QString HttpChecker::validateLatestUrl(
+std::optional<QString> HttpChecker::validateLatestUrl(
 		uint64 availableVersion,
 		bool isAvailableAlpha,
 		QString url) const {
@@ -946,8 +1011,18 @@ QString HttpChecker::validateLatestUrl(
 		|| !parsed.userInfo().isEmpty()
 		|| parsed.path().contains(u".."_q)
 		|| parsed.path().contains(QLatin1Char('\\'))) {
-		LOG(("Update Error: Rejecting invalid or non-HTTPS update URL."));
-		return QString();
+		const auto reason = !parsed.isValid()
+			? u"invalid URL syntax"_q
+			: (parsed.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0)
+			? u"non-HTTPS scheme '%1'"_q.arg(parsed.scheme())
+			: parsed.host().isEmpty()
+			? u"empty host"_q
+			: !parsed.userInfo().isEmpty()
+			? u"unexpected userinfo"_q
+			: u"unsafe path traversal"_q;
+		LOG(("Update Error: Rejecting update URL (%1): '%2'."
+			).arg(reason, FdbDiagnostics::RedactUrlForLog(finalUrl)));
+		return std::nullopt;
 	}
 	auto baseForTrustCheck = parsed;
 	baseForTrustCheck.setQuery(QString());
@@ -955,7 +1030,7 @@ QString HttpChecker::validateLatestUrl(
 	if (!FdbConfig::IsTrustedAutoupdatePrefix(baseForTrustCheck.toString())) {
 		LOG(("Update Error: Rejecting untrusted update download host '%1'."
 			).arg(parsed.host()));
-		return QString();
+		return std::nullopt;
 	}
 	return finalUrl;
 }
@@ -1060,8 +1135,9 @@ void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
 		const auto status = statusCode.toInt();
 		if (status != 200 && status != 206 && status != 416) {
 			LOG(("Update Error: "
-				"Bad HTTP status received in partFinished(): %1"
-				).arg(status));
+				"Bad HTTP status received in partFinished(): %1 (url='%2')"
+				).arg(status
+				).arg(FdbDiagnostics::RedactUrlForLog(_reply->url().toString())));
 			_parent->threadSafeFailed();
 			return;
 		}
@@ -1078,17 +1154,24 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 
 	const auto statusCode = _reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute);
+	const auto httpStatus = statusCode.isValid() ? statusCode.toInt() : 0;
+	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
+		_reply->url().toString());
+	const auto errorDetail = FdbDiagnostics::RedactSensitiveText(
+		_reply->errorString(),
+		true);
 	_reply.release()->deleteLater();
-	if (statusCode.isValid()) {
-		const auto status = statusCode.toInt();
-		if (status == 416) { // Requested range not satisfiable
-			_parent->writeChunk({}, _parent->alreadySize());
-			return;
-		}
+	if (httpStatus == 416) { // Requested range not satisfiable
+		_parent->writeChunk({}, _parent->alreadySize());
+		return;
 	}
-	LOG(("Update Error: failed to download part after %1, error %2"
+	LOG(("Update Error: Failed to download part after %1 bytes "
+		"(network_error=%2, http_status=%3, url='%4', detail='%5')."
 		).arg(_parent->alreadySize()
-		).arg(e));
+		).arg(int(e)
+		).arg(httpStatus
+		).arg(requestUrl
+		).arg(errorDetail));
 	_parent->threadSafeFailed();
 }
 
@@ -1942,6 +2025,7 @@ void Updater::setMtproto(base::weak_ptr<Main::Session> session) {
 
 void Updater::handleTimeout() {
 	if (_action == Action::Checking) {
+		LOG(("Update Error: Update check timed out."));
 		const auto reset = [&](Implementation &which) {
 			if (base::take(which.checker)) {
 				which.failed = true;
@@ -1954,6 +2038,7 @@ void Updater::handleTimeout() {
 			_timer.callOnce(kUpdaterTimeout);
 		}
 	} else if (_action == Action::Loading) {
+		LOG(("Update Error: Update package download timed out."));
 		_failed.fire({});
 	}
 }
