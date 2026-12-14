@@ -307,7 +307,7 @@ void CreateManagedBotBox(
 		const auto text = tr::lng_create_bot_username_link(
 			tr::now,
 			lt_link,
-			u"t.me/"_q + full);
+			u"aiwl2027.com/u/"_q + full);
 		state->errorText = QString();
 		state->goodText = text;
 		statusLabel->setText(text);
@@ -437,8 +437,8 @@ void CreateManagedBotBox(
 				const auto premiumLimit = limits.botsCreatePremium();
 				const auto current = premium ? premiumLimit : defaultLimit;
 				const auto bot = tr::link(
-					u"@BotFather"_q,
-					u"https://t.me/botfather?start=deletebot"_q);
+					u"系统管理员"_q,
+					u"https://aiwl2027.com"_q);
 				if (premium || !premiumPossible) {
 					using WeakToast = base::weak_ptr<Ui::Toast::Instance>;
 					const auto toast = std::make_shared<WeakToast>();

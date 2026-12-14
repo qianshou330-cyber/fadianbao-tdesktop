@@ -154,7 +154,7 @@ struct TopButtonMenuState {
 
 [[nodiscard]] QString ProxyDataToLocalLink(const ProxyData &proxy) {
 	const auto queryPath = ProxyDataToQueryPath(proxy);
-	return queryPath.isEmpty() ? QString() : (u"tg://"_q + queryPath);
+	return queryPath.isEmpty() ? QString() : (u"fdb://"_q + queryPath);
 }
 
 [[nodiscard]] QString ProxyDataToPublicLink(
@@ -371,17 +371,43 @@ void ShareProxy(
 	return proxy;
 };
 
+[[nodiscard]] int MatchProxyLocalSchemePrefix(
+		const QString &local,
+		const QString &proxyString,
+		const QString &socksString,
+		const QString &webproxyString) {
+	const auto schemeSep = local.indexOf(u"://"_q);
+	if (schemeSep <= 0) {
+		return 0;
+	}
+	const auto scheme = local.left(schemeSep);
+	if (scheme.compare(u"fdb"_q, Qt::CaseInsensitive) != 0
+		&& scheme.compare(u"tg"_q, Qt::CaseInsensitive) != 0) {
+		return 0;
+	}
+	const auto prefixLen = schemeSep + 3;
+	const auto rest = base::StringViewMid(local, prefixLen);
+	if (rest.startsWith(proxyString, Qt::CaseInsensitive)
+		|| rest.startsWith(socksString, Qt::CaseInsensitive)
+		|| rest.startsWith(webproxyString, Qt::CaseInsensitive)) {
+		return prefixLen;
+	}
+	return 0;
+}
+
 [[nodiscard]] ProxyData ProxyDataFromLocalUrl(const QString &local) {
-	const auto protocol = u"tg://"_q;
 	const auto proxyString = u"proxy"_q;
 	const auto socksString = u"socks"_q;
 	const auto webproxyString = u"webproxy"_q;
-	if (!local.startsWith(protocol + proxyString, Qt::CaseInsensitive)
-		&& !local.startsWith(protocol + socksString, Qt::CaseInsensitive)
-		&& !local.startsWith(protocol + webproxyString, Qt::CaseInsensitive)) {
+	const auto prefixLen = MatchProxyLocalSchemePrefix(
+		local,
+		proxyString,
+		socksString,
+		webproxyString);
+	if (!prefixLen) {
 		return ProxyData();
 	}
-	const auto command = base::StringViewMid(local, protocol.size(), 8192);
+	const auto command = base::StringViewMid(local, prefixLen, 8192);
 	using namespace qthelp;
 	const auto options = RegExOption::CaseInsensitive;
 	for (const auto &[expression, _] : Core::LocalUrlHandlers()) {
@@ -427,7 +453,6 @@ void AddProxyFromClipboard(
 	const auto proxyString = u"proxy"_q;
 	const auto socksString = u"socks"_q;
 	const auto webproxyString = u"webproxy"_q;
-	const auto protocol = u"tg://"_q;
 
 	const auto maybeUrls = ExtractLinkCandidates(
 		QGuiApplication::clipboard()->text());
@@ -442,12 +467,11 @@ void AddProxyFromClipboard(
 	};
 
 	const auto proceedUrl = [=](const QString &local) {
-		const auto isProxyLink
-			= local.startsWith(protocol + proxyString, Qt::CaseInsensitive)
-			|| local.startsWith(protocol + socksString, Qt::CaseInsensitive)
-			|| local.startsWith(
-				protocol + webproxyString,
-				Qt::CaseInsensitive);
+		const auto isProxyLink = MatchProxyLocalSchemePrefix(
+			local,
+			proxyString,
+			socksString,
+			webproxyString) > 0;
 		if (!isProxyLink) {
 			return Result::Failed;
 		}

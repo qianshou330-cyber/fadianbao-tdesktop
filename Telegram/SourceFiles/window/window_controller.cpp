@@ -75,13 +75,34 @@ protected:
 	void leaveEventHook(QEvent *e) override;
 
 private:
-	static constexpr auto kShadowMargin = 4;
-	static constexpr auto kPillHeight = 44;
-	static constexpr auto kTotalHeight = kPillHeight + kShadowMargin * 2;
-	static constexpr auto kAvatarSize = 28;
-	static constexpr auto kCloseSize = 24;
-	static constexpr auto kMinWidth = 152;
-	static constexpr auto kMaxWidth = 248;
+	static constexpr auto kShadowMarginBase = 4;
+	static constexpr auto kPillHeightBase = 44;
+	static constexpr auto kAvatarSizeBase = 28;
+	static constexpr auto kCloseSizeBase = 24;
+	static constexpr auto kMinWidthBase = 152;
+	static constexpr auto kMaxWidthBase = 248;
+
+	[[nodiscard]] static int ShadowMargin() {
+		return style::ConvertScale(kShadowMarginBase);
+	}
+	[[nodiscard]] static int PillHeight() {
+		return style::ConvertScale(kPillHeightBase);
+	}
+	[[nodiscard]] static int TotalHeight() {
+		return PillHeight() + ShadowMargin() * 2;
+	}
+	[[nodiscard]] static int AvatarSize() {
+		return style::ConvertScale(kAvatarSizeBase);
+	}
+	[[nodiscard]] static int CloseSize() {
+		return style::ConvertScale(kCloseSizeBase);
+	}
+	[[nodiscard]] static int MinWidth() {
+		return style::ConvertScale(kMinWidthBase);
+	}
+	[[nodiscard]] static int MaxWidth() {
+		return style::ConvertScale(kMaxWidthBase);
+	}
 
 	[[nodiscard]] bool isBlockedByLock() const;
 	[[nodiscard]] QRect pillRect() const;
@@ -116,7 +137,7 @@ MiniAppFloatingBubble::MiniAppFloatingBubble(
 , _session(session) {
 	setMouseTracking(true);
 	setCursor(style::cur_pointer);
-	resize(kMinWidth, kTotalHeight);
+	resize(MinWidth(), TotalHeight());
 	hide();
 }
 
@@ -125,20 +146,19 @@ bool MiniAppFloatingBubble::isBlockedByLock() const {
 }
 
 QRect MiniAppFloatingBubble::pillRect() const {
-	return rect().adjusted(
-		kShadowMargin,
-		kShadowMargin,
-		-kShadowMargin,
-		-kShadowMargin);
+	const auto shadow = ShadowMargin();
+	return rect().adjusted(shadow, shadow, -shadow, -shadow);
 }
 
 QRect MiniAppFloatingBubble::closeRect() const {
 	const auto pill = pillRect();
+	const auto closeSize = CloseSize();
+	const auto rightPad = style::ConvertScale(8);
 	return QRect(
-		pill.x() + pill.width() - kCloseSize - 8,
-		pill.y() + (pill.height() - kCloseSize) / 2,
-		kCloseSize,
-		kCloseSize);
+		pill.x() + pill.width() - closeSize - rightPad,
+		pill.y() + (pill.height() - closeSize) / 2,
+		closeSize,
+		closeSize);
 }
 
 void MiniAppFloatingBubble::updateSizeForTitle() {
@@ -147,15 +167,23 @@ void MiniAppFloatingBubble::updateSizeForTitle() {
 		: _title;
 	const auto fm = QFontMetrics(st::semiboldFont->f);
 	const auto textW = fm.horizontalAdvance(display);
-	const auto wanted = kShadowMargin * 2
-		+ 10
-		+ kAvatarSize
-		+ 8
+	const auto shadow = ShadowMargin();
+	const auto outerPad = style::ConvertScale(10);
+	const auto gap = style::ConvertScale(8);
+	const auto wantedW = shadow * 2
+		+ outerPad
+		+ AvatarSize()
+		+ gap
 		+ textW
-		+ 8
-		+ kCloseSize
-		+ 10;
-	resize(std::clamp(wanted, kMinWidth, kMaxWidth), kTotalHeight);
+		+ gap
+		+ CloseSize()
+		+ outerPad;
+	const auto wantedPillH = std::max(
+		PillHeight(),
+		fm.height() + style::ConvertScale(14));
+	resize(
+		std::clamp(wantedW, MinWidth(), MaxWidth()),
+		wantedPillH + shadow * 2);
 }
 
 void MiniAppFloatingBubble::clampToParent() {
@@ -167,18 +195,22 @@ void MiniAppFloatingBubble::clampToParent() {
 	if (bounds.isEmpty()) {
 		return;
 	}
-	constexpr auto kEdgeMargin = 10;
-	const auto maxX = std::max(kEdgeMargin, bounds.width() - width() - kEdgeMargin);
-	const auto maxY = std::max(kEdgeMargin, bounds.height() - height() - kEdgeMargin);
+	const auto edgeMargin = style::ConvertScale(10);
+	const auto maxX = std::max(edgeMargin, bounds.width() - width() - edgeMargin);
+	const auto maxY = std::max(edgeMargin, bounds.height() - height() - edgeMargin);
 	if (!_customPos) {
-		const auto defaultX = std::max(kEdgeMargin, bounds.width() - width() - 18);
-		const auto defaultY = std::max(kEdgeMargin, bounds.height() - height() - 82);
+		const auto defaultX = std::max(
+			edgeMargin,
+			bounds.width() - width() - style::ConvertScale(18));
+		const auto defaultY = std::max(
+			edgeMargin,
+			bounds.height() - height() - style::ConvertScale(82));
 		move(defaultX, defaultY);
 		return;
 	}
 	move(
-		std::clamp(x(), kEdgeMargin, maxX),
-		std::clamp(y(), kEdgeMargin, maxY));
+		std::clamp(x(), edgeMargin, maxX),
+		std::clamp(y(), edgeMargin, maxY));
 }
 
 void MiniAppFloatingBubble::syncFromSession() {
@@ -209,7 +241,7 @@ void MiniAppFloatingBubble::syncFromSession() {
 	setToolTip(u"点击恢复「%1」（可拖动）"_q.arg(_title));
 	updateSizeForTitle();
 	clampToParent();
-	if (isBlockedByLock()) {
+	if (isBlockedByLock() || _window->isLayerShown()) {
 		_pressed = false;
 		_pressedClose = false;
 		_dragging = false;
@@ -219,7 +251,9 @@ void MiniAppFloatingBubble::syncFromSession() {
 		return;
 	}
 	show();
-	raise();
+	if (!_window->isLayerShown()) {
+		raise();
+	}
 	update();
 }
 
@@ -229,24 +263,34 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 
 	const auto pill = QRectF(pillRect());
 	const auto radius = pill.height() / 2.;
+	const auto s2 = style::ConvertScale(2.);
+	const auto s1 = style::ConvertScale(1.);
+	const auto s4 = style::ConvertScale(4.);
+	const auto sHalf = style::ConvertScale(0.5);
+	const auto s25 = style::ConvertScale(2.5);
 
 	// Soft elevation shadow.
 	p.setPen(Qt::NoPen);
 	p.setBrush(QColor(0, 0, 0, 26));
-	p.drawRoundedRect(pill.adjusted(-2., 1., 2., 4.), radius + 2., radius + 2.);
+	p.drawRoundedRect(pill.adjusted(-s2, s1, s2, s4), radius + s2, radius + s2);
 	p.setBrush(QColor(0, 0, 0, 44));
-	p.drawRoundedRect(pill.adjusted(-0.5, 1., 0.5, 2.5), radius + 0.5, radius + 0.5);
+	p.drawRoundedRect(
+		pill.adjusted(-sHalf, s1, sHalf, s25),
+		radius + sHalf,
+		radius + sHalf);
 
 	// Frosted dark pill surface.
 	p.setBrush(_hovered
 		? QColor(34, 38, 46, 240)
 		: QColor(24, 27, 33, 232));
-	p.setPen(QPen(QColor(255, 255, 255, _hovered ? 64 : 44), 1.));
+	p.setPen(QPen(QColor(255, 255, 255, _hovered ? 64 : 44), s1));
 	p.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 
 	// Bot avatar + live green indicator dot.
-	const auto avatarX = int(pill.x()) + 8;
-	const auto avatarY = int(pill.y()) + (int(pill.height()) - kAvatarSize) / 2;
+	const auto avatarSize = AvatarSize();
+	const auto avatarPad = style::ConvertScale(8);
+	const auto avatarX = int(pill.x()) + avatarPad;
+	const auto avatarY = int(pill.y()) + (int(pill.height()) - avatarSize) / 2;
 	if (_bot) {
 		_bot->paintUserpicLeft(
 			p,
@@ -254,24 +298,26 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 			avatarX,
 			avatarY,
 			width(),
-			kAvatarSize,
+			avatarSize,
 			true);
 	} else {
 		p.setPen(Qt::NoPen);
 		p.setBrush(QColor(64, 158, 255));
-		p.drawEllipse(avatarX, avatarY, kAvatarSize, kAvatarSize);
+		p.drawEllipse(avatarX, avatarY, avatarSize, avatarSize);
 	}
+	const auto dotOffset = style::ConvertScale(3.);
 	const auto dotCenter = QPointF(
-		avatarX + kAvatarSize - 3.,
-		avatarY + kAvatarSize - 3.);
-	p.setPen(QPen(QColor(24, 27, 33), 1.6));
+		avatarX + avatarSize - dotOffset,
+		avatarY + avatarSize - dotOffset);
+	const auto dotRadius = style::ConvertScale(4.);
+	p.setPen(QPen(QColor(24, 27, 33), style::ConvertScale(1.6)));
 	p.setBrush(QColor(46, 213, 115));
-	p.drawEllipse(dotCenter, 4.0, 4.0);
+	p.drawEllipse(dotCenter, dotRadius, dotRadius);
 
 	// Elided Mini App title.
 	const auto closeR = closeRect();
-	const auto textLeft = avatarX + kAvatarSize + 8;
-	const auto textRight = closeR.x() - 6;
+	const auto textLeft = avatarX + avatarSize + style::ConvertScale(8);
+	const auto textRight = closeR.x() - style::ConvertScale(6);
 	const auto textWidth = std::max(0, textRight - textLeft);
 	const auto display = (_count > 1)
 		? u"%1 (+%2)"_q.arg(_title).arg(_count - 1)
@@ -295,19 +341,19 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 	}
 	auto pen = QPen(
 		QColor(255, 255, 255, _hoveredClose ? 245 : 185),
-		1.7,
+		style::ConvertScale(1.7),
 		Qt::SolidLine,
 		Qt::RoundCap,
 		Qt::RoundJoin);
 	p.setPen(pen);
 	const auto c = QRectF(closeR).center();
-	constexpr auto kHalf = 4.2;
-	p.drawLine(QPointF(c.x() - kHalf, c.y() - kHalf), QPointF(c.x() + kHalf, c.y() + kHalf));
-	p.drawLine(QPointF(c.x() + kHalf, c.y() - kHalf), QPointF(c.x() - kHalf, c.y() + kHalf));
+	const auto half = style::ConvertScale(4.2);
+	p.drawLine(QPointF(c.x() - half, c.y() - half), QPointF(c.x() + half, c.y() + half));
+	p.drawLine(QPointF(c.x() + half, c.y() - half), QPointF(c.x() - half, c.y() + half));
 }
 
 void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
-	if (isBlockedByLock()) {
+	if (isBlockedByLock() || _window->isLayerShown()) {
 		_pressed = false;
 		_pressedClose = false;
 		_dragging = false;
@@ -322,7 +368,9 @@ void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
 	_pressedClose = closeRect().contains(e->pos());
 	_pressGlobalPos = e->globalPos();
 	_pressWidgetPos = pos();
-	raise();
+	if (!_window->isLayerShown()) {
+		raise();
+	}
 }
 
 void MiniAppFloatingBubble::mouseMoveEvent(QMouseEvent *e) {
@@ -779,11 +827,11 @@ void Controller::setupMain(
 				if (!bubble) {
 					return;
 				}
-				if (locked() || Core::App().passcodeLocked()) {
+				if (locked() || Core::App().passcodeLocked() || isLayerShown()) {
 					bubble->hide();
 					return;
 				}
-				if (!bubble->isHidden() && !isLayerShown()) {
+				if (!bubble->isHidden()) {
 					bubble->raise();
 				}
 			};
@@ -822,7 +870,13 @@ void Controller::setupMain(
 			}, bubble->lifetime());
 			layerShownValue(
 			) | rpl::on_next([=](bool shown) {
-				if (!shown) {
+				if (!bubble) {
+					return;
+				}
+				if (shown) {
+					bubble->hide();
+				} else {
+					bubble->syncFromSession();
 					refreshZOrder();
 				}
 			}, bubble->lifetime());
@@ -853,15 +907,21 @@ int Controller::verticalShadowTop() const {
 }
 
 void Controller::showToast(Ui::Toast::Config &&config) {
+	if (config.text.entities.empty() && !config.text.text.isEmpty()) {
+		config.text.text = MTP::LocalizeToastIfRpcError(config.text.text);
+	}
 	Show(this).showToast(std::move(config));
 }
 
 void Controller::showToast(TextWithEntities &&text, crl::time duration) {
+	if (text.entities.empty() && !text.text.isEmpty()) {
+		text.text = MTP::LocalizeToastIfRpcError(text.text);
+	}
 	Show(this).showToast(std::move(text), duration);
 }
 
 void Controller::showToast(const QString &text, crl::time duration) {
-	Show(this).showToast(text, duration);
+	Show(this).showToast(MTP::LocalizeToastIfRpcError(text), duration);
 }
 
 void Controller::showLayer(

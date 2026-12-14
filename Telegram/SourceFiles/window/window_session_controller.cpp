@@ -1058,7 +1058,7 @@ void SessionNavigation::resolveBoostState(
 		}
 	}).fail([=](const MTP::Error &error) {
 		_boostStateResolving = nullptr;
-		showToast(u"Error: "_q + error.type());
+		showToast(MTP::LocalizedErrorMessage(error.type()));
 	}).send();
 }
 
@@ -1312,8 +1312,7 @@ void SessionNavigation::applyBoost(
 				[=] { done({}); }));
 		}
 	}).fail([=](const MTP::Error &error) {
-		const auto type = error.type();
-		showToast(u"Error: "_q + type);
+		showToast(MTP::LocalizedErrorMessage(error.type()));
 		done({});
 	}).handleFloodErrors().send();
 }
@@ -1338,11 +1337,11 @@ void SessionNavigation::applyBoostsChecked(
 			channel->updateLevelHint(result.data().vlevel().v);
 			done(ParseBoostCounters(result));
 		}).fail([=](const MTP::Error &error) {
-			showToast(u"Error: "_q + error.type());
+			showToast(MTP::LocalizedErrorMessage(error.type()));
 			done({});
 		}).send();
 	}).fail([=](const MTP::Error &error) {
-		showToast(u"Error: "_q + error.type());
+		showToast(MTP::LocalizedErrorMessage(error.type()));
 		done({});
 	}).send();
 }
@@ -1700,18 +1699,24 @@ void SessionNavigation::searchMessages(
 
 auto SessionNavigation::showToast(Ui::Toast::Config &&config)
 -> base::weak_ptr<Ui::Toast::Instance> {
+	if (config.text.entities.empty() && !config.text.text.isEmpty()) {
+		config.text.text = MTP::LocalizeToastIfRpcError(config.text.text);
+	}
 	return uiShow()->showToast(std::move(config));
 }
 
 auto SessionNavigation::showToast(const QString &text, crl::time duration)
 -> base::weak_ptr<Ui::Toast::Instance> {
-	return uiShow()->showToast(text, duration);
+	return uiShow()->showToast(MTP::LocalizeToastIfRpcError(text), duration);
 }
 
 auto SessionNavigation::showToast(
 	TextWithEntities &&text,
 	crl::time duration)
 -> base::weak_ptr<Ui::Toast::Instance> {
+	if (text.entities.empty() && !text.text.isEmpty()) {
+		text.text = MTP::LocalizeToastIfRpcError(text.text);
+	}
 	return uiShow()->showToast(std::move(text), duration);
 }
 

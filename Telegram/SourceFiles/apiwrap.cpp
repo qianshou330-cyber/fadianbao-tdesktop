@@ -680,13 +680,15 @@ void ApiWrap::sendMessageFail(
 			}
 			return;
 		} else if (show) {
-			show->showToast(error);
+			show->showToast(MTP::LocalizedErrorMessage(error));
 		}
 	} else if (show) {
 		const auto failedItem = _session->data().message(itemId);
 		const auto failedMedia = failedItem ? failedItem->media() : nullptr;
 		const auto failedDoc = failedMedia ? failedMedia->document() : nullptr;
-		if (failedDoc && failedDoc->isVoiceMessage()) {
+		if (error == u"PEER_STRANGER_DM_DISABLED"_q) {
+			show->showToast(u"管理员已禁止向非联系人发起私聊"_q);
+		} else if (failedDoc && failedDoc->isVoiceMessage()) {
 			show->showToast(u"语音发送失败，请点击重发"_q);
 		} else if (error == u"USER_IS_BLOCKED"_q
 			|| error == u"YOU_BLOCKED_USER"_q) {
@@ -710,6 +712,10 @@ void ApiWrap::sendMessageFail(
 			|| error == u"MEDIA_EMPTY"_q
 			|| error == u"MEDIA_INVALID"_q) {
 			show->showToast(u"文件发送失败，请点击重发"_q);
+		} else if (error.startsWith(u"METHOD_NOT_IMPLEMENTED"_q)) {
+			show->showToast(u"当前版本暂不支持此功能"_q);
+		} else if (error == u"SUPPORT_UNAVAILABLE"_q) {
+			show->showToast(u"如需帮助请联系系统管理员"_q);
 		} else {
 			show->showToast(u"消息发送失败，请稍后重试"_q);
 		}

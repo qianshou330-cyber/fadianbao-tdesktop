@@ -1372,20 +1372,7 @@ void Filler::addManageChat() {
 }
 
 void Filler::addBoostChat() {
-	if (const auto channel = _peer->asChannel()) {
-		if (channel->isMonoforum()) {
-			return;
-		}
-		const auto text = channel->isMegagroup()
-			? tr::lng_boost_group_button(tr::now)
-			: tr::lng_boost_channel_button(tr::now);
-		const auto weak = base::make_weak(_controller);
-		_addAction(text, [=] {
-			if (const auto strong = weak.get()) {
-				strong->resolveBoostState(channel);
-			}
-		}, &st::menuIconBoosts);
-	}
+	// FaDianBao: Boosts are not supported; hide Boost entry.
 }
 
 void Filler::addViewStatistics() {
@@ -1408,15 +1395,6 @@ void Filler::addViewStatistics() {
 					controller->showSection(Statistics::Make(peer, {}, {}));
 				}
 			}, &st::menuIconStats);
-		}
-		if (canGetStats
-			|| channel->amCreator()
-			|| channel->canPostStories()) {
-			_addAction(tr::lng_boosts_title(tr::now), [=] {
-				if ([[maybe_unused]] const auto strong = weak.get()) {
-					controller->showSection(Info::Boosts::Make(peer));
-				}
-			}, &st::menuIconBoosts);
 		}
 		if (canViewEarn || canViewCreditsEarn) {
 			_addAction(tr::lng_channel_earn_title(tr::now), [=] {
@@ -1568,6 +1546,7 @@ void ShowDisableSharingBox(
 		not_null<SessionController*> controller,
 		not_null<PeerData*> peer,
 		Fn<void(bool)> toggleNoForwards) {
+	(void)peer;
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setStyle(st::showOrBox);
 		box->setWidth(st::boxWideWidth);
@@ -1621,26 +1600,12 @@ void ShowDisableSharingBox(
 				st::boxRowPadding);
 		}
 
-		const auto button = box->addButton(rpl::single(QString()), [=] {
-			if (peer->session().premium()) {
+		box->addButton(
+			tr::lng_disable_sharing_button(),
+			[=] {
 				toggleNoForwards(true);
 				box->closeBox();
-			} else {
-				ShowPremiumPreviewBox(controller, PremiumFeature::NoForwards);
-			}
-		});
-		button->setText(
-			Data::AmPremiumValue(&peer->session())
-			| rpl::map([](bool premium) {
-				if (premium) {
-					return TextWithEntities{
-						tr::lng_disable_sharing_button(tr::now) };
-				}
-				return Ui::Text::IconEmoji(
-					&st::disableSharingButtonLock
-				).append(
-					' ' + tr::lng_disable_sharing_unlock(tr::now));
-			}));
+			});
 
 		box->setShowFinishedCallback([animate = std::move(icon.animate)] {
 			animate(anim::repeat::once);
@@ -1715,11 +1680,7 @@ void Filler::addToggleNoForwards() {
 			settings.resetDisableSharingBoxShown();
 			peer->session().saveSettingsDelayed();
 #endif
-			if (peer->session().premium()) {
-				toggleNoForwards(true);
-			} else {
-				ShowPremiumPreviewBox(controller, PremiumFeature::NoForwards);
-			}
+			toggleNoForwards(true);
 			return;
 		}
 		settings.incrementDisableSharingBoxShown();
@@ -4355,7 +4316,7 @@ Fn<void()> DeleteAndLeaveHandler(
 			}).send();
 		};
 		return [=] {
-			if (!peer->isChannel()
+			if (peer->isUser()
 				&& !peer->session().appConfig().get<bool>(
 					u"fdb_allow_clear_history"_q,
 					true)) {
@@ -4369,7 +4330,7 @@ Fn<void()> DeleteAndLeaveHandler(
 		};
 	}
 	return [=] {
-		if (!peer->isChannel()
+		if (peer->isUser()
 			&& !peer->session().appConfig().get<bool>(
 				u"fdb_allow_clear_history"_q,
 				true)) {

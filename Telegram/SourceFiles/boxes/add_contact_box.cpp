@@ -88,37 +88,45 @@ void ChatCreateDone(
 				"(GroupInfoBox::creationDone)").arg(updates->type()));
 			return std::nullopt;
 		}
-		| [](auto chats) {
-			return (!chats->empty()
-				&& chats->front().type() == mtpc_chat)
-				? base::make_optional(chats)
-				: std::nullopt;
+		| [](auto chats) -> std::optional<const MTPChat*> {
+			for (const auto &chat : *chats) {
+				if (chat.type() == mtpc_chat || chat.type() == mtpc_channel) {
+					return &chat;
+				}
+			}
+			return std::nullopt;
 		}
-		| [&](auto chats) {
-			return navigation->session().data().chat(
-				chats->front().c_chat().vid());
+		| [&](const MTPChat *chat) -> not_null<PeerData*> {
+			return (chat->type() == mtpc_channel)
+				? not_null<PeerData*>(navigation->session().data().channel(
+					chat->c_channel().vid()))
+				: not_null<PeerData*>(navigation->session().data().chat(
+					chat->c_chat().vid()));
 		}
-		| [&](not_null<ChatData*> chat) {
+		| [&](not_null<PeerData*> peer) {
 			if (!image.isNull()) {
-				chat->session().api().peerPhoto().upload(
-					chat,
+				peer->session().api().peerPhoto().upload(
+					peer,
 					{ std::move(image) });
 			}
 			if (ttlPeriod) {
-				chat->setMessagesTTL(ttlPeriod);
+				peer->setMessagesTTL(ttlPeriod);
+			}
+			if (const auto channel = peer->asChannel()) {
+				channel->session().api().requestFullPeer(channel);
 			}
 			if (done) {
-				done(chat);
+				done(peer);
 			} else {
 				const auto show = navigation->uiShow();
-				navigation->showPeerHistory(chat);
+				navigation->showPeerHistory(peer);
 				ChatInviteForbidden(
 					show,
-					chat,
-					CollectForbiddenUsers(&chat->session(), result));
-				chat->owner().addRecentJoinChat({
-					.fromPeerId = chat->id,
-					.joinedPeerId = chat->id,
+					peer,
+					CollectForbiddenUsers(&peer->session(), result));
+				peer->owner().addRecentJoinChat({
+					.fromPeerId = peer->id,
+					.joinedPeerId = peer->id,
 				});
 			}
 		};
@@ -155,15 +163,13 @@ void MustBePublicDestroy(not_null<ChannelData*> channel) {
 TextWithEntities PeerFloodErrorText(
 		not_null<Main::Session*> session,
 		PeerFloodType type) {
-	const auto link = tr::link(
-		tr::lng_cant_more_info(tr::now),
-		session->createInternalLinkFull(u"spambot"_q));
+	(void)session;
 	return ((type == PeerFloodType::InviteGroup)
 		? tr::lng_cant_invite_not_contact
 		: tr::lng_cant_send_to_not_contact)(
 			tr::now,
 			lt_more_info,
-			link,
+			TextWithEntities{ u"如需帮助请联系系统管理员"_q },
 			tr::marked);
 }
 

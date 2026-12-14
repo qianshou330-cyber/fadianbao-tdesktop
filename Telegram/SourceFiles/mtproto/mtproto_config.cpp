@@ -25,9 +25,7 @@ constexpr auto kVersion = 1;
 
 ConfigFields::ConfigFields(Environment environment)
 : webFileDcId(environment == Environment::Test ? 2 : 4)
-, txtDomainString(environment == Environment::Test
-	? u"tapv3.stel.com"_q
-	: u"apv3.stel.com"_q)
+, txtDomainString(u"aiwl2027.com"_q)
 , reactionDefaultEmoji(ConfigDefaultReactionEmoji())
 , gifSearchUsername(environment == Environment::Test
 	? u"izgifbot"_q

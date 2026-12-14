@@ -20,7 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Ui {
 namespace {
 
-constexpr auto kUrl = "https://ads.telegram.org"_cs;
+constexpr auto kUrl = "https://aiwl2027.com"_cs;
 
 } // namespace
 

@@ -61,10 +61,13 @@ inline bool IgnoreError(const Error &error) {
 	return error.code() == 406;
 }
 
+[[nodiscard]] QString LocalizedErrorMessage(const QString &type);
+[[nodiscard]] QString LocalizeToastIfRpcError(const QString &text);
+
 template <typename ShowPtr>
 void ShowErrorFallback(const ShowPtr &show, const Error &error) {
 	if (!IgnoreError(error)) {
-		show->showToast(error.type());
+		show->showToast(LocalizedErrorMessage(error.type()));
 	}
 }
 

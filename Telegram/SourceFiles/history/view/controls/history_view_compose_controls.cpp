@@ -5770,35 +5770,9 @@ void ComposeControls::updateMessagesTTLShown() {
 }
 
 void ComposeControls::refreshSendGiftToggle() {
-	using Type = Api::DisallowedGiftType;
-	const auto user = _history ? _history->peer->asUser() : nullptr;
-	const auto disallowed = user ? user->disallowedGiftTypes() : Type();
-	const auto all = Type::Premium
-		| Type::Unlimited
-		| Type::Limited
-		| Type::Unique;
-	const auto has = _regularWindow
-		&& user
-		&& !_writeRestriction.current()
-		&& !user->isServiceUser()
-		&& !user->isSelf()
-		&& !user->isBot()
-		&& ((disallowed & Type::SendHide)
-			|| (session().user()->disallowedGiftTypes() & Type::SendHide)
-			|| Data::IsBirthdayToday(user->birthday()))
-		&& ((disallowed & all) != all);
-	if (!_giftToUser && has) {
-		_giftToUser = base::make_unique_q<Ui::IconButton>(
-			_wrap.get(),
-			st::historyGiftToUser);
-		_giftToUser->setAccessibleName(tr::lng_gift_send_title(tr::now));
-		_giftToUser->setClickedCallback([=] {
-			Ui::ShowStarGiftBox(_regularWindow, user);
-		});
-		orderControls();
-		updateControlsVisibility();
-		updateControlsGeometry(_wrap->size());
-	} else if (_giftToUser && !has) {
+	// FaDianBao: StarGift / birthday gift feature is disabled.
+	constexpr auto has = false;
+	if (_giftToUser && !has) {
 		_giftToUser = nullptr;
 		updateControlsVisibility();
 		updateControlsGeometry(_wrap->size());

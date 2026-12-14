@@ -340,7 +340,7 @@ void SaveStarsPerMessage(
 	}).fail([=](const MTP::Error &error) {
 		api->clearModifyRequest(key);
 		if (error.type() != u"CHAT_NOT_MODIFIED"_q) {
-			show->showToast(error.type());
+			MTP::ShowErrorFallback(show, error);
 			done(false);
 		} else {
 			if (!broadcast) {

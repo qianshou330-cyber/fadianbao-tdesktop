@@ -84,7 +84,7 @@ void RemoveAdmin(
 		}
 	}).fail([=](const MTP::Error &error) {
 		if (show) {
-			show->showToast(error.type());
+			MTP::ShowErrorFallback(show, error);
 		}
 		if (onFail) {
 			onFail();
@@ -154,7 +154,7 @@ void SaveChatAdmin(
 			}, onFail);
 		} else {
 			if (show) {
-				show->showToast(error.type());
+				MTP::ShowErrorFallback(show, error);
 			}
 			if (onFail) {
 				onFail();
@@ -266,7 +266,7 @@ void SaveGuardBot(
 		}
 	}).fail([=](const MTP::Error &error) {
 		if (show) {
-			show->showToast(error.type());
+			MTP::ShowErrorFallback(show, error);
 		}
 		if (onFail) {
 			onFail();
@@ -291,7 +291,7 @@ void SaveChatParticipantKick(
 		}
 	}).fail([=](const MTP::Error &error) {
 		if (show) {
-			show->showToast(error.type());
+			MTP::ShowErrorFallback(show, error);
 		}
 		if (onFail) {
 			onFail();
@@ -343,7 +343,7 @@ void SaveMemberRank(
 		}
 	}).fail([=](const MTP::Error &error) {
 		if (show) {
-			show->showToast(error.type());
+			MTP::ShowErrorFallback(show, error);
 		}
 		if (onFail) {
 			onFail();

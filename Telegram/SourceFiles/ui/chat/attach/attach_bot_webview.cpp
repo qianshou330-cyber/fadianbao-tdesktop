@@ -1614,7 +1614,17 @@ Panel::Panel(Args &&args)
 		_widget->events(
 		) | rpl::on_next([=](not_null<QEvent*> e) {
 			const auto type = e->type();
-			if (type == QEvent::WindowStateChange
+			if (type == QEvent::WindowDeactivate) {
+				if (_capsule
+					&& (!_capsuleMenu || !_capsuleMenu->isVisible())
+					&& !_capsule->isActiveWindow()
+					&& !_capsule->underMouse()) {
+					_capsule->hide();
+				}
+				crl::on_main(_widget.get(), [=] {
+					updateCapsuleVisibility();
+				});
+			} else if (type == QEvent::WindowStateChange
 				|| type == QEvent::WindowActivate
 				|| type == QEvent::Show
 				|| type == QEvent::Hide) {
@@ -4472,17 +4482,25 @@ void Panel::updateCapsuleVisibility() {
 	if (_externalShell || !_widget) {
 		return;
 	}
+	const auto activeOrCapsule = _widget->isActiveWindow()
+		|| (_capsule && _capsule->isActiveWindow())
+		|| (_capsuleMenu && _capsuleMenu->isVisible());
 	const auto shouldShow = _fullscreen.current()
 		&& !_minimized
 		&& !_hiddenForPayment
 		&& !_layerShown
 		&& !_closeRequested
-		&& _widget->isVisible();
+		&& _widget->isVisible()
+		&& !_widget->isMinimized()
+		&& activeOrCapsule;
 	if (!shouldShow) {
 		if (_capsule) {
 			_capsule->hide();
 		}
-		if (_minimized || _hiddenForPayment || _closeRequested) {
+		if (_minimized
+			|| _hiddenForPayment
+			|| _closeRequested
+			|| _widget->isMinimized()) {
 			hideAllNativeFullScreenButtons();
 		}
 		return;

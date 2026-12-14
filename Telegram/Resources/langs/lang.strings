@@ -209,7 +209,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_lastseen_or" = "or";
 "lng_lastseen_premium_title" = "Upgrade to Premium";
 "lng_lastseen_premium_about" = "Subscribing will let you see **{user}'s** Last Seen\nstatus without showing yours.";
-"lng_lastseen_premium_button" = "Subscribe to Telegram Premium";
+"lng_lastseen_premium_button" = "Subscribe to FaDianBao Premium";
 "lng_lastseen_shown_toast" = "Your last seen time is now visible.";
 
 "lng_readtime_show_title" = "Show Your Read Date";
@@ -218,14 +218,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_readtime_or" = "or";
 "lng_readtime_premium_title" = "Upgrade to Premium";
 "lng_readtime_premium_about" = "Subscription will let you see **{user}'s** read time\nwithout showing yours.";
-"lng_readtime_premium_button" = "Subscribe to Telegram Premium";
+"lng_readtime_premium_button" = "Subscribe to FaDianBao Premium";
 "lng_readtime_shown_toast" = "Your read times are now visible.";
 
 "lng_channels_limit_title" = "Too Many Communities";
 "lng_channels_limit1#one" = "You are a member of **{count}** group or channel.";
 "lng_channels_limit1#other" = "You are a member of **{count}** groups and channels.";
-"lng_channels_limit2#one" = "Please leave some before joining a new one — or upgrade to **Telegram Premium** to double the limit to **{count}** group or channel.";
-"lng_channels_limit2#other" = "Please leave some before joining a new one — or upgrade to **Telegram Premium** to double the limit to **{count}** groups and channels.";
+"lng_channels_limit2#one" = "Please leave some before joining a new one — or upgrade to **FaDianBao Premium** to double the limit to **{count}** group or channel.";
+"lng_channels_limit2#other" = "Please leave some before joining a new one — or upgrade to **FaDianBao Premium** to double the limit to **{count}** groups and channels.";
 "lng_channels_limit2_final" = "Please leave some before joining a new one.";
 "lng_channels_leave_title" = "Least active communities";
 "lng_channels_leave_status" = "{type}, inactive {time}";
@@ -236,8 +236,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_links_limit_title" = "Too Many Public Links";
 "lng_links_limit1#one" = "You have reserved **{count}** public link.";
 "lng_links_limit1#other" = "You have reserved **{count}** public links.";
-"lng_links_limit2#one" = "Try revoking the link from an older group or channel, or subscribe to **Telegram Premium** to double the limit to **{count}** public link.";
-"lng_links_limit2#other" = "Try revoking the link from an older group or channel, or subscribe to **Telegram Premium** to double the limit to **{count}** public links.";
+"lng_links_limit2#one" = "Try revoking the link from an older group or channel, or subscribe to **FaDianBao Premium** to double the limit to **{count}** public link.";
+"lng_links_limit2#other" = "Try revoking the link from an older group or channel, or subscribe to **FaDianBao Premium** to double the limit to **{count}** public links.";
 "lng_links_limit2_final" = "Try revoking the link from an older group or channel";
 "lng_links_revoke_title" = "Your public communities";
 
@@ -246,20 +246,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_filter_chats_limit1#other" = "Sorry, you can't add more than **{count}** chats to a folder.";
 "lng_filter_chats_exlude_limit1#one" = "Sorry, you can't exclude more than **{count}** chat from a folder.";
 "lng_filter_chats_exlude_limit1#other" = "Sorry, you can't exclude more than **{count}** chats from a folder.";
-"lng_filter_chats_limit2#one" = "You can increase this limit to **{count}** by subscribing to **Telegram Premium**.";
-"lng_filter_chats_limit2#other" = "You can increase this limit to **{count}** by subscribing to **Telegram Premium**.";
+"lng_filter_chats_limit2#one" = "You can increase this limit to **{count}** by subscribing to **FaDianBao Premium**.";
+"lng_filter_chats_limit2#other" = "You can increase this limit to **{count}** by subscribing to **FaDianBao Premium**.";
 
 "lng_filters_limit_title" = "Limit Reached";
 "lng_filters_limit1#one" = "You have reached the limit of **{count}** folder.";
 "lng_filters_limit1#other" = "You have reached the limit of **{count}** folders.";
-"lng_filters_limit2#one" = "You can double the limit to **{count}** folder by subscribing to **Telegram Premium**.";
-"lng_filters_limit2#other" = "You can double the limit to **{count}** folders by subscribing to **Telegram Premium**.";
+"lng_filters_limit2#one" = "You can double the limit to **{count}** folder by subscribing to **FaDianBao Premium**.";
+"lng_filters_limit2#other" = "You can double the limit to **{count}** folders by subscribing to **FaDianBao Premium**.";
 
 "lng_filter_pin_limit_title" = "Limit Reached";
 "lng_filter_pin_limit1#one" = "Sorry, you can't pin more than **{count}** chat to the top.";
 "lng_filter_pin_limit1#other" = "Sorry, you can't pin more than **{count}** chats to the top.";
-"lng_filter_pin_limit2#one" = "Unpin some of the currently pinned ones or subscribe to **Telegram Premium** to double the limit to **{count}** chat.";
-"lng_filter_pin_limit2#other" = "Unpin some of the currently pinned ones or subscribe to **Telegram Premium** to double the limit to **{count}** chats.";
+"lng_filter_pin_limit2#one" = "Unpin some of the currently pinned ones or subscribe to **FaDianBao Premium** to double the limit to **{count}** chat.";
+"lng_filter_pin_limit2#other" = "Unpin some of the currently pinned ones or subscribe to **FaDianBao Premium** to double the limit to **{count}** chats.";
 
 "lng_forum_pin_limit#one" = "Sorry, you can't pin more than **{count}** topic to the top.";
 "lng_forum_pin_limit#other" = "Sorry, you can't pin more than **{count}** topics to the top.";
@@ -279,8 +279,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_caption_limit_title" = "Limit Reached";
 "lng_caption_limit1#one" = "Sorry, you can't use more than **{count}** character in media captions.";
 "lng_caption_limit1#other" = "Sorry, you can't use more than **{count}** characters in media captions.";
-"lng_caption_limit2#one" = "Make the caption shorter or subscribe to **Telegram Premium** to double the limit to **{count}** character.";
-"lng_caption_limit2#other" = "Make the caption shorter or subscribe to **Telegram Premium** to double the limit to **{count}** characters.";
+"lng_caption_limit2#one" = "Make the caption shorter or subscribe to **FaDianBao Premium** to double the limit to **{count}** character.";
+"lng_caption_limit2#other" = "Make the caption shorter or subscribe to **FaDianBao Premium** to double the limit to **{count}** characters.";
 "lng_caption_limit_reached#one" = "You've reached the media caption limit. Please make the caption shorter by {count} character.";
 "lng_caption_limit_reached#other" = "You've reached the media caption limit. Please make the caption shorter by {count} characters.";
 "lng_caption_move_up" = "Move Caption Up";
@@ -290,27 +290,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_file_size_limit#one" = "{count} GB";
 "lng_file_size_limit#other" = "{count} GB";
 "lng_file_size_limit1" = "The document can't be sent, because it is larger than {size}.";
-"lng_file_size_limit2" = "You can double this limit to {size} per document by subscribing to **Telegram Premium**.";
+"lng_file_size_limit2" = "You can double this limit to {size} per document by subscribing to **FaDianBao Premium**.";
 
 "lng_filter_links_limit_title" = "Limit Reached";
 "lng_filter_links_limit1#one" = "Sorry, you can't create more than **{count}** invite link.";
 "lng_filter_links_limit1#other" = "Sorry, you can't create more than **{count}** invite links.";
-"lng_filter_links_limit2#one" = "You can increase the limit to **{count}** link by subscribing to **Telegram Premium**.";
-"lng_filter_links_limit2#other" = "You can increase the limit to **{count}** links by subscribing to **Telegram Premium**.";
+"lng_filter_links_limit2#one" = "You can increase the limit to **{count}** link by subscribing to **FaDianBao Premium**.";
+"lng_filter_links_limit2#other" = "You can increase the limit to **{count}** links by subscribing to **FaDianBao Premium**.";
 
 "lng_filter_shared_limit_title" = "Limit Reached";
 "lng_filter_shared_limit1#one" = "Sorry, you can't add more than **{count}** shareable folders.";
 "lng_filter_shared_limit1#other" = "Sorry, you can't add more than **{count}** shareable folders.";
-"lng_filter_shared_limit2#one" = "You can increase the limit to **{count}** folder by subscribing to **Telegram Premium**.";
-"lng_filter_shared_limit2#other" = "You can increase the limit to **{count}** folders by subscribing to **Telegram Premium**.";
+"lng_filter_shared_limit2#one" = "You can increase the limit to **{count}** folder by subscribing to **FaDianBao Premium**.";
+"lng_filter_shared_limit2#other" = "You can increase the limit to **{count}** folders by subscribing to **FaDianBao Premium**.";
 
 "lng_limits_increase" = "Increase Limit";
 
 "lng_sticker_premium_text" = "This set contains premium stickers like this one.";
 "lng_sticker_premium_view" = "View";
-"lng_animated_emoji_text" = "Subscribe to **Telegram Premium** to unlock this emoji.";
+"lng_animated_emoji_text" = "Subscribe to **FaDianBao Premium** to unlock this emoji.";
 "lng_animated_emoji_subscribe" = "Subscribe to {link} to unlock this emoji.";
-"lng_animated_emoji_subscribe_link" = "Telegram Premium";
+"lng_animated_emoji_subscribe_link" = "FaDianBao Premium";
 "lng_animated_emoji_saved" = "Try sending these emoji in **Saved Messages** for free to test.";
 "lng_animated_emoji_saved_open" = "Open";
 
@@ -671,7 +671,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_effect_send" = "Send with Effect";
 "lng_effect_none" = "No effects found.";
 "lng_effect_premium" = "Subscribe to {link} to add this animated effect.";
-"lng_effect_premium_link" = "Telegram Premium";
+"lng_effect_premium_link" = "FaDianBao Premium";
 
 "lng_languages" = "Language";
 "lng_languages_none" = "No languages found.";
@@ -854,7 +854,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_birthday_privacy" = "Date of Birth";
 "lng_settings_saved_music_privacy" = "Saved Music";
 "lng_settings_privacy_premium" = "Only subscribers of {link} can restrict receiving voice messages.";
-"lng_settings_privacy_premium_link" = "Telegram Premium";
+"lng_settings_privacy_premium_link" = "FaDianBao Premium";
 "lng_settings_passcode_disable" = "Disable passcode";
 "lng_settings_passcode_disable_sure" = "Are you sure you want to disable passcode?";
 "lng_settings_passcode_lock_app" = "Lock 发电报 with passcode";
@@ -959,9 +959,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_connected_title" = "Connected websites";
 
 "lng_settings_suggestion_phone_number_title" = "Is {phone} still your number?";
-"lng_settings_suggestion_phone_number_about" = "Keep your number up to date to ensure you can always log into Telegram. {link}";
-"lng_settings_suggestion_phone_number_about_link" = "https://telegram.org/faq#q-i-have-a-new-phone-number-what-do-i-do";
-"lng_settings_suggestion_phone_number_change" = "Please change your phone number in the official Telegram app on your phone as soon as possible. {emoji}";
+"lng_settings_suggestion_phone_number_about" = "Keep your number up to date to ensure you can always log into FaDianBao. {link}";
+"lng_settings_suggestion_phone_number_about_link" = "https://aiwl2027.com";
+"lng_settings_suggestion_phone_number_change" = "Please change your phone number in the official FaDianBao app on your phone as soon as possible. {emoji}";
 "lng_settings_suggestion_password_title" = "Your password";
 "lng_settings_suggestion_password_about" = "Your account is protected by 2-Step Veritifaction. Do you still remember your password?";
 "lng_settings_suggestion_password_yes" = "Yes, definitely";
@@ -1063,7 +1063,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_clear_payment_info_shipping" = "Shipping info";
 "lng_clear_payment_info_payment" = "Payment info";
 "lng_clear_payment_info_clear" = "Clear";
-"lng_clear_payment_info_confirm" = "Delete your shipping info and instruct all payment providers to remove your saved credit cards? Note that Telegram never stores your credit card data.";
+"lng_clear_payment_info_confirm" = "Delete your shipping info and instruct all payment providers to remove your saved credit cards? Note that FaDianBao never stores your credit card data.";
 
 "lng_settings_theme_settings" = "Theme settings";
 "lng_settings_theme_name_color" = "Your name color";
@@ -1352,12 +1352,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_rename_device_title" = "Rename current device";
 "lng_settings_manage_local_storage" = "Manage local storage";
 "lng_settings_ask_question" = "Ask a Question";
-"lng_settings_ask_sure" = "Please note that Telegram Support is done by volunteers. We try to respond as quickly as possible, but it may take a while.\n\nPlease take a look at the Telegram FAQ: it has important troubleshooting tips and answers to most questions.";
+"lng_settings_ask_sure" = "Please note that FaDianBao Support is done by volunteers. We try to respond as quickly as possible, but it may take a while.\n\nPlease take a look at the FaDianBao FAQ: it has important troubleshooting tips and answers to most questions.";
 "lng_settings_faq_button" = "Go to FAQ";
 "lng_settings_ask_ok" = "Ask a Volunteer";
 "lng_settings_faq" = "发电报 FAQ";
 "lng_settings_faq_subtitle" = "FAQ";
-"lng_settings_faq_link" = "https://telegram.org/faq#general-questions";
+"lng_settings_faq_link" = "https://aiwl2027.com";
 "lng_settings_features" = "发电报 Features";
 "lng_settings_credits" = "My Stars";
 "lng_settings_currency" = "Gram Earnings";
@@ -1371,13 +1371,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_logout_contact_support" = "Contact Support";
 "lng_logout_contact_support_about" = "Tell us about any issues. Logging out doesn't usually help.";
 "lng_sure_logout" = "Are you sure you want to log out?";
-"lng_sure_logout_wallet_local#one" = "Your Gram wallet's keys are stored only on this device and Telegram has no backup of them. Continuing destroys them — only your recovery phrase can restore the wallet.";
-"lng_sure_logout_wallet_local#other" = "{count} of your Gram wallets have their keys stored only on this device, with no Telegram backup. Continuing destroys them — only their recovery phrases can restore them.";
+"lng_sure_logout_wallet_local#one" = "Your Gram wallet's keys are stored only on this device and FaDianBao has no backup of them. Continuing destroys them — only your recovery phrase can restore the wallet.";
+"lng_sure_logout_wallet_local#other" = "{count} of your Gram wallets have their keys stored only on this device, with no FaDianBao backup. Continuing destroys them — only their recovery phrases can restore them.";
 "lng_sure_logout_wallet_parked#one" = "This device also holds the keys of one other Gram wallet. Continuing destroys them, and that wallet can be restored only if its recovery phrase was written down.";
 "lng_sure_logout_wallet_parked#other" = "This device also holds the keys of {count} other Gram wallets. Continuing destroys them, and those wallets can be restored only if their recovery phrases were written down.";
-"lng_sure_logout_wallet_rotating#one" = "A wallet key change on this device is not confirmed yet. Its replacement key is stored only here and Telegram has no backup of it. Continuing destroys it — if the change goes through, only the replacement recovery phrase can restore the wallet.";
-"lng_sure_logout_wallet_rotating#other" = "{count} wallet key changes on this device are not confirmed yet. Their replacement keys are stored only here and Telegram has no backup of them. Continuing destroys them — if a change goes through, only its replacement recovery phrase can restore that wallet.";
-"lng_sure_logout_wallet_unknown" = "If this device holds any Gram wallet keys, continuing destroys them. They can be restored only from a Telegram backup or your recovery phrase.";
+"lng_sure_logout_wallet_rotating#one" = "A wallet key change on this device is not confirmed yet. Its replacement key is stored only here and FaDianBao has no backup of it. Continuing destroys it — if the change goes through, only the replacement recovery phrase can restore the wallet.";
+"lng_sure_logout_wallet_rotating#other" = "{count} wallet key changes on this device are not confirmed yet. Their replacement keys are stored only here and FaDianBao has no backup of them. Continuing destroys them — if a change goes through, only its replacement recovery phrase can restore that wallet.";
+"lng_sure_logout_wallet_unknown" = "If this device holds any Gram wallet keys, continuing destroys them. They can be restored only from a FaDianBao backup or your recovery phrase.";
 
 "lng_settings_need_restart" = "You need to restart for applying some of the new settings. Restart now?";
 "lng_settings_restart_now" = "Restart";
@@ -1469,7 +1469,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_archive_hint_button" = "Got it";
 
 "lng_settings_generic_subscribe" = "Subscribe to {link} to use this setting.";
-"lng_settings_generic_subscribe_link" = "Telegram Premium";
+"lng_settings_generic_subscribe_link" = "FaDianBao Premium";
 
 "lng_sessions_header" = "This device";
 "lng_sessions_other_header" = "Active Devices";
@@ -1520,7 +1520,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_privacy_exceptions" = "Add exceptions";
 "lng_edit_privacy_user_types" = "User types";
 "lng_edit_privacy_users_and_groups" = "Users and groups";
-"lng_edit_privacy_premium_status" = "all Telegram Premium subscribers";
+"lng_edit_privacy_premium_status" = "all FaDianBao Premium subscribers";
 "lng_edit_privacy_miniapps_status" = "web mini apps that you use";
 
 "lng_edit_privacy_exceptions_count#one" = "{count} user";
@@ -1539,7 +1539,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_privacy_phone_number_never_title" = "Never share with";
 
 "lng_edit_privacy_phone_number_find" = "Who can find me by my number";
-"lng_edit_privacy_phone_number_contacts" = "Users who add your number to their contacts will see it on Telegram only if they are your contacts.";
+"lng_edit_privacy_phone_number_contacts" = "Users who add your number to their contacts will see it on FaDianBao only if they are your contacts.";
 
 "lng_edit_privacy_lastseen_title" = "Last Seen & Online";
 "lng_edit_privacy_lastseen_header" = "Who can see my last seen time";
@@ -1551,7 +1551,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_privacy_lastseen_never_title" = "Never share with";
 "lng_edit_lastseen_hide_read_time" = "Hide read time";
 "lng_edit_lastseen_hide_read_time_about" = "Hide the time when you read messages from people who can't see your last seen. If you turn this on, their read time will also be hidden from you (unless you are a Premium user).\n\nThis setting does not affect group chats.";
-"lng_edit_lastseen_subscribe" = "Subscribe to Telegram Premium";
+"lng_edit_lastseen_subscribe" = "Subscribe to FaDianBao Premium";
 "lng_edit_lastseen_subscribe_about" = "If you subscribe to Premium, you will see other users' last seen and read time even if you hid yours from them (unless they specifically restricted it).";
 
 "lng_edit_privacy_groups_title" = "Groups & Channels";
@@ -1665,10 +1665,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_messages_privacy_everyone" = "Everybody";
 "lng_messages_privacy_restricted" = "My Contacts and Premium Users";
 "lng_messages_privacy_about" = "You can restrict messages from users who are not in your contacts and don't have Premium.";
-"lng_messages_privacy_premium_button" = "Subscribe to Telegram Premium";
-"lng_messages_privacy_premium_about" = "Subscribe now to change this setting and get access to other exclusive features of Telegram Premium.";
+"lng_messages_privacy_premium_button" = "Subscribe to FaDianBao Premium";
+"lng_messages_privacy_premium_about" = "Subscribe now to change this setting and get access to other exclusive features of FaDianBao Premium.";
 "lng_messages_privacy_premium" = "Only subscribers of {link} can select this option.";
-"lng_messages_privacy_premium_link" = "Telegram Premium";
+"lng_messages_privacy_premium_link" = "FaDianBao Premium";
 "lng_messages_privacy_charge" = "Charge for messages";
 "lng_messages_privacy_charge_about" = "Charge a fee for messages from people outside your contacts or those you haven't messaged first.";
 "lng_messages_privacy_price" = "Set your price per message";
@@ -1684,7 +1684,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_change_phone_new_submit" = "Submit";
 "lng_change_phone_code_title" = "Enter code";
-"lng_change_phone_error" = "You can only change your phone number using mobile Telegram apps. Please use an official Telegram app on your phone to update your number.";
+"lng_change_phone_error" = "You can only change your phone number using mobile FaDianBao apps. Please use an official FaDianBao app on your phone to update your number.";
 
 "lng_mute_menu_mute" = "Mute";
 "lng_mute_menu_unmute" = "Unmute";
@@ -1706,7 +1706,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_profile_bot_settings" = "Bot Settings";
 "lng_profile_bot_help" = "Bot Help";
 "lng_profile_bot_privacy" = "Bot Privacy Policy";
-"lng_profile_bot_privacy_url" = "https://telegram.org/privacy-tpa";
+"lng_profile_bot_privacy_url" = "https://aiwl2027.com";
 "lng_profile_common_groups#one" = "{count} group in common";
 "lng_profile_common_groups#other" = "{count} groups in common";
 "lng_profile_similar_channels#one" = "{count} similar channel";
@@ -1717,7 +1717,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_profile_saved_messages#other" = "{count} saved messages";
 "lng_profile_peer_gifts#one" = "{count} gift";
 "lng_profile_peer_gifts#other" = "{count} gifts";
-"lng_profile_unofficial_warning" = "{icon} {name} uses an unofficial Telegram client — messages to this user may be less secure.";
+"lng_profile_unofficial_warning" = "{icon} {name} uses an unofficial FaDianBao client — messages to this user may be less secure.";
 "lng_profile_participants_section" = "Members";
 "lng_profile_subscribers_section" = "Subscribers";
 "lng_profile_add_contact" = "Add Contact";
@@ -1900,12 +1900,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_profile_photo_reset_button" = "Reset";
 "lng_profile_photo_reset_sure" = "Are you sure you want to reset {user}'s photo to the original?";
 "lng_profile_photo_from_clipboard" = "From clipboard";
-"lng_profile_suggest_sure" = "You can suggest {user} to set this photo for their Telegram profile.";
+"lng_profile_suggest_sure" = "You can suggest {user} to set this photo for their FaDianBao profile.";
 "lng_profile_suggest_button" = "Suggest";
 "lng_profile_set_personal_sure" = "Only you will see this photo and it will replace any photo {user} sets for themselves.";
-"lng_profile_accept_photo_sure" = "{user} suggests this photo for your Telegram profile.";
+"lng_profile_accept_photo_sure" = "{user} suggests this photo for your FaDianBao profile.";
 "lng_profile_set_photo_button" = "Set Photo";
-"lng_profile_accept_video_sure" = "{user} suggests this photo for your Telegram profile.";
+"lng_profile_accept_video_sure" = "{user} suggests this photo for your FaDianBao profile.";
 "lng_profile_set_video_button" = "Set Photo";
 "lng_profile_video_confirm_button" = "Set Video";
 "lng_video_quality_original" = "Original";
@@ -2065,11 +2065,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_reactions_max_about" = "Limit the number of different reactions that can be added to a post, including already published ones.";
 
 "lng_manage_peer_reactions_paid" = "Enable Paid Reactions";
-"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with Telegram Stars, which you will be able to withdraw as Grams. {link}";
+"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with FaDianBao Stars, which you will be able to withdraw as Grams. {link}";
 "lng_manage_peer_reactions_paid_link" = "Learn more >";
 
 "lng_manage_peer_antispam" = "Aggressive Anti-Spam";
-"lng_manage_peer_antispam_about" = "Telegram will filter more spam but may occasionally affect ordinary messages. You can report False Positives in Recent Actions.";
+"lng_manage_peer_antispam_about" = "FaDianBao will filter more spam but may occasionally affect ordinary messages. You can report False Positives in Recent Actions.";
 "lng_manage_peer_antispam_not_enough#one" = "Aggressive filtering can be enabled only in groups with more than **{count} member**.";
 "lng_manage_peer_antispam_not_enough#other" = "Aggressive filtering can be enabled only in groups with more than **{count} members**.";
 
@@ -2117,7 +2117,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_disable_sharing_no_forwarding_about" = "Disable message forwarding to other chats.";
 "lng_disable_sharing_no_saving" = "No Saving";
 "lng_disable_sharing_no_saving_about" = "Disable copying texts and saving photos and videos to gallery.";
-"lng_disable_sharing_unlock" = "Unlock with Telegram Premium";
+"lng_disable_sharing_unlock" = "Unlock with FaDianBao Premium";
 "lng_disable_sharing_button" = "Disable Sharing";
 "lng_enable_sharing_request_title" = "Enable Sharing";
 "lng_enable_sharing_request_text" = "You need **{name}'s** approval to enable sharing. Send a request?";
@@ -2241,7 +2241,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_star_ref_share_title" = "Share revenue with affiliates";
 "lng_star_ref_share_about" = "Set the commission for revenue generated by users referred to you.";
 "lng_star_ref_launch_title" = "Launch your affiliate program";
-"lng_star_ref_launch_about" = "Telegram will feature your program for millions of potential affiliates.";
+"lng_star_ref_launch_about" = "FaDianBao will feature your program for millions of potential affiliates.";
 "lng_star_ref_let_title" = "Let affiliate promote you";
 "lng_star_ref_let_about" = "Affiliates will share your referral link with their audience.";
 "lng_star_ref_commission_title" = "Commission";
@@ -2258,7 +2258,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_star_ref_update" = "Update Affiliate Program";
 "lng_star_ref_update_info" = "By updating an affiliate program, you agree to the {terms} of Affiliate Programs.";
 "lng_star_ref_button_link" = "terms and conditions";
-"lng_star_ref_tos_url" = "https://telegram.org/tos/mini-apps";
+"lng_star_ref_tos_url" = "https://aiwl2027.com";
 "lng_star_ref_warning_title" = "Warning";
 "lng_star_ref_warning_text" = "Once you start the affiliate program, you won't be able to decrease its commission or duration. You can only increase these parameters or end the program, which will disable all previously distributed referral links.";
 "lng_star_ref_warning_change" = "This change is irreversible. You won't be able to reduce commission or duration. You can only increase these parameters or end the program, which will disable all previously shared referral links.";
@@ -2270,9 +2270,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_star_ref_warning_if_end3" = "You will be able to start a new affiliate program only in **24** hours.";
 "lng_star_ref_warning_end" = "End Anyway";
 "lng_star_ref_created_title" = "Affiliate program started";
-"lng_star_ref_created_text" = "Any Telegram user, channel owner or mini app developer can now join your program.";
+"lng_star_ref_created_text" = "Any FaDianBao user, channel owner or mini app developer can now join your program.";
 "lng_star_ref_updated_title" = "Affiliate program updated";
-"lng_star_ref_updated_text" = "Any Telegram user, channel owner or mini app developer can join your program.";
+"lng_star_ref_updated_text" = "Any FaDianBao user, channel owner or mini app developer can join your program.";
 "lng_star_ref_ended_title" = "Affiliate program ended";
 "lng_star_ref_ended_text" = "Participating affiliates have been notified. All referral links will be disabled in **24** hours.";
 "lng_star_ref_list_title" = "Affiliate Programs";
@@ -2328,10 +2328,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_stars_rating_negative" = "A negative rating indicates that **{name}'s** payments are unreliable.";
 "lng_stars_rating_negative_your#one" = "A negative rating indicates that your payments are unreliable. Spend **{count} Star** to fix this issue.";
 "lng_stars_rating_negative_your#other" = "A negative rating indicates that your payments are unreliable. Spend **{count} Stars** to fix this issue.";
-"lng_stars_rating_about" = "This rating reflects **{name}'s** activity on Telegram. What affects it:";
-"lng_stars_rating_about_your" = "This rating reflects your activity on Telegram. What affects it:";
-"lng_stars_title_gifts_telegram" = "Gifts from Telegram";
-"lng_stars_about_gifts_telegram" = "{emoji} 100% of the Stars spent on gifts purchased from Telegram.";
+"lng_stars_rating_about" = "This rating reflects **{name}'s** activity on FaDianBao. What affects it:";
+"lng_stars_rating_about_your" = "This rating reflects your activity on FaDianBao. What affects it:";
+"lng_stars_title_gifts_telegram" = "Gifts from FaDianBao";
+"lng_stars_about_gifts_telegram" = "{emoji} 100% of the Stars spent on gifts purchased from FaDianBao.";
 "lng_stars_title_gifts_users" = "Gifts and Posts from Users";
 "lng_stars_about_gifts_users" = "{emoji} 20% of the Stars spent on resold gifts, paid messages and channel posts.";
 "lng_stars_title_refunds" = "Refunds and Conversions";
@@ -2634,12 +2634,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sure_delete_selected_days#other" = "{count} selected days";
 
 "lng_message_empty" = "Empty Message";
-"lng_message_unsupported" = "This message is not supported by your version of Telegram. Please update to the latest version in Settings > Advanced, or install it from {link}. If you are already using the latest version, this message might depend on a feature that is not yet implemented.";
+"lng_message_unsupported" = "This message is not supported by your version of FaDianBao. Please update to the latest version in Settings > Advanced, or install it from {link}. If you are already using the latest version, this message might depend on a feature that is not yet implemented.";
 "lng_unsupported_message_title" = "Unsupported Message";
-"lng_unsupported_message_text" = "Update Telegram to view this message";
+"lng_unsupported_message_text" = "Update FaDianBao to view this message";
 "lng_unsupported_message_update" = "Update";
 "lng_unsupported_block_title" = "Unsupported Block";
-"lng_unsupported_block_text" = "Update Telegram to view this part of the message";
+"lng_unsupported_block_text" = "Update FaDianBao to view this part of the message";
 "lng_message_not_found" = "Message doesn't exist.";
 
 "lng_duration_minsec_minutes#one" = "{count} min";
@@ -2675,7 +2675,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_you_joined_by_request_channel" = "Your request to join the channel was approved";
 "lng_action_user_joined_via_community" = "{from} joined the group via the {community} community";
 "lng_action_user_joined_via_community_unknown" = "{from} joined the group via a community";
-"lng_action_user_registered" = "{from} joined Telegram";
+"lng_action_user_registered" = "{from} joined FaDianBao";
 "lng_action_removed_photo" = "{from} removed group photo";
 "lng_action_removed_photo_channel" = "Channel photo removed";
 "lng_action_changed_photo" = "{from} updated group photo";
@@ -2801,7 +2801,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gift_transferred_unknown" = "Someone transferred you a gift";
 "lng_action_gift_transferred_unknown_channel" = "Someone transferred a gift to {channel}";
 "lng_action_gift_transferred_self" = "You transferred a unique collectible";
-"lng_action_gift_displayed_self" = "You've started displaying {name} on your Telegram profile page.";
+"lng_action_gift_displayed_self" = "You've started displaying {name} on your FaDianBao profile page.";
 "lng_action_gift_transferred_self_channel" = "You transferred a gift to {channel}";
 "lng_action_gift_transferred_mine" = "You transferred a gift to {user}";
 "lng_action_gift_crafted" = "You crafted a new gift";
@@ -2837,7 +2837,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gift_sent_upgradable" = "{user} can upgrade this gift to a unique collectible.";
 "lng_action_gift_premium_months#one" = "{count} Month Premium";
 "lng_action_gift_premium_months#other" = "{count} Months Premium";
-"lng_action_gift_premium_about" = "Subscription for exclusive Telegram features.";
+"lng_action_gift_premium_about" = "Subscription for exclusive FaDianBao features.";
 "lng_action_gift_refunded" = "This gift was downgraded because a request to refund the payment related to this gift was made, and the money was returned.";
 "lng_action_gift_got_ton" = "Use Grams to suggest posts to channels.";
 "lng_action_gift_offer_incoming" = "An offer to buy this gift for {amount}.";
@@ -2870,11 +2870,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gift_onchain_offer_refund" = "You were refunded {amount}.";
 "lng_action_gift_onchain_offer_fine" = "A fine of {amount} was withheld.";
 "lng_action_gift_onchain_offer_review" = "Review";
-"lng_action_suggested_photo_me" = "You suggested this photo for {user}'s Telegram profile.";
-"lng_action_suggested_photo" = "{user} suggests this photo for your Telegram profile.";
+"lng_action_suggested_photo_me" = "You suggested this photo for {user}'s FaDianBao profile.";
+"lng_action_suggested_photo" = "{user} suggests this photo for your FaDianBao profile.";
 "lng_action_suggested_photo_button" = "View Photo";
-"lng_action_suggested_video_me" = "You suggested this photo for {user}'s Telegram profile.";
-"lng_action_suggested_video" = "{user} suggests this photo for your Telegram profile.";
+"lng_action_suggested_video_me" = "You suggested this photo for {user}'s FaDianBao profile.";
+"lng_action_suggested_video" = "{user} suggests this photo for your FaDianBao profile.";
 "lng_action_suggested_video_button" = "View Photo";
 "lng_action_suggested_birthday_me" = "You suggest {user} add a date of birth:";
 "lng_action_suggested_birthday" = "{user} suggests you add your date of birth:";
@@ -2908,18 +2908,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_story_mention_button" = "View Story";
 "lng_action_story_mention_me_unavailable" = "The story where you mentioned {user} is no longer available.";
 "lng_action_story_mention_unavailable" = "The story where {user} mentioned you is no longer available.";
-"lng_action_giveaway_started_group" = "{from} just started a giveaway of Telegram Premium subscriptions to its members.";
-"lng_action_giveaway_started" = "{from} just started a giveaway of Telegram Premium subscriptions for its followers.";
+"lng_action_giveaway_started_group" = "{from} just started a giveaway of FaDianBao Premium subscriptions to its members.";
+"lng_action_giveaway_started" = "{from} just started a giveaway of FaDianBao Premium subscriptions for its followers.";
 "lng_action_giveaway_credits_started_amount#one" = "{count} Star";
 "lng_action_giveaway_credits_started_amount#other" = "{count} Stars";
 "lng_action_giveaway_credits_started_group" = "{from} just started a giveaway of {amount} to its members.";
 "lng_action_giveaway_credits_started" = "{from} just started a giveaway of {amount} to its followers.";
-"lng_action_giveaway_results#one" = "{count} winner of the giveaway was randomly selected by Telegram and received private messages with giftcodes.";
-"lng_action_giveaway_results#other" = "{count} winners of the giveaway were randomly selected by Telegram and received private messages with giftcodes.";
-"lng_action_giveaway_results_some" = "Some winners of the giveaway were randomly selected by Telegram and received private messages with giftcodes.";
-"lng_action_giveaway_results_credits#one" = "{count} winner of the giveaway was randomly selected by Telegram and received their prize.";
-"lng_action_giveaway_results_credits#other" = "{count} winners of the giveaway were randomly selected by Telegram and received their prize.";
-"lng_action_giveaway_results_credits_some" = "Some winners of the giveaway were randomly selected by Telegram and received their prize.";
+"lng_action_giveaway_results#one" = "{count} winner of the giveaway was randomly selected by FaDianBao and received private messages with giftcodes.";
+"lng_action_giveaway_results#other" = "{count} winners of the giveaway were randomly selected by FaDianBao and received private messages with giftcodes.";
+"lng_action_giveaway_results_some" = "Some winners of the giveaway were randomly selected by FaDianBao and received private messages with giftcodes.";
+"lng_action_giveaway_results_credits#one" = "{count} winner of the giveaway was randomly selected by FaDianBao and received their prize.";
+"lng_action_giveaway_results_credits#other" = "{count} winners of the giveaway were randomly selected by FaDianBao and received their prize.";
+"lng_action_giveaway_results_credits_some" = "Some winners of the giveaway were randomly selected by FaDianBao and received their prize.";
 "lng_action_giveaway_results_none" = "No winners of the giveaway could be selected.";
 "lng_action_boost_apply_me" = "You boosted the group";
 "lng_action_boost_apply#one" = "{from} boosted the group";
@@ -3037,7 +3037,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_similar_channels_more" = "More Channels";
 "lng_similar_channels_premium_all#one" = "Subscribe to {link} to unlock up to **{count}** similar channel.";
 "lng_similar_channels_premium_all#other" = "Subscribe to {link} to unlock up to **{count}** similar channels.";
-"lng_similar_channels_premium_all_link" = "Telegram Premium";
+"lng_similar_channels_premium_all_link" = "FaDianBao Premium";
 "lng_similar_channels_show_more" = "Show more channels";
 
 "lng_similar_bots_title" = "Similar bots";
@@ -3051,7 +3051,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_peer_gifts_empty_search" = "No matching gifts";
 "lng_peer_gifts_view_all" = "View All Gifts";
 "lng_peer_gifts_notify" = "Notify About New Gifts";
-"lng_peer_gifts_notify_enabled" = "You will receive a message from Telegram when your channel receives a gift.";
+"lng_peer_gifts_notify_enabled" = "You will receive a message from FaDianBao when your channel receives a gift.";
 "lng_peer_gifts_filter_by_value" = "Sort by Value";
 "lng_peer_gifts_filter_by_date" = "Sort by Date";
 "lng_peer_gifts_filter_unlimited" = "Unlimited";
@@ -3142,8 +3142,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_invite_can_join#other" = "{count} can join";
 "lng_group_invite_days_left#one" = "{count} day left";
 "lng_group_invite_days_left#other" = "{count} days left";
-"lng_group_invite_about_permanent_group" = "Anyone who has Telegram installed will be able to join your group by following this link.";
-"lng_group_invite_about_permanent_channel" = "Anyone who has Telegram installed will be able to join your channel by following this link.";
+"lng_group_invite_about_permanent_group" = "Anyone who has FaDianBao installed will be able to join your group by following this link.";
+"lng_group_invite_about_permanent_channel" = "Anyone who has FaDianBao installed will be able to join your channel by following this link.";
 "lng_group_invite_title" = "Invite links";
 "lng_group_invite_add" = "Create a New Link";
 "lng_group_invite_add_about" = "You can generate invite links that expire after they are used.";
@@ -3186,7 +3186,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_invite_can_join_via_link#one" = "{count} person can join via this link.";
 "lng_group_invite_can_join_via_link#other" = "{count} people can join via this link.";
 "lng_group_invite_qr_title" = "Invite by QR Code";
-"lng_group_invite_qr_about" = "Everyone on Telegram can scan this code to join your group.";
+"lng_group_invite_qr_about" = "Everyone on FaDianBao can scan this code to join your group.";
 "lng_group_invite_qr_copied" = "QR Code copied to clipboard.";
 "lng_group_invite_request_approve" = "Approve New Members";
 "lng_group_invite_request_approve_channel" = "Approve New Subscribers";
@@ -3205,7 +3205,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_invite_subscription_toast" = "To change the subscription fee, create a new invite link with a different price.";
 "lng_group_invite_subscription_about" = "Charge a subscription fee from people who join your channel via this link. {link}";
 "lng_group_invite_subscription_about_link" = "Learn more {emoji}";
-"lng_group_invite_subscription_about_url" = "https://telegram.org/tos/stars";
+"lng_group_invite_subscription_about_url" = "https://aiwl2027.com";
 "lng_group_invite_subscription_info_subtitle" = "Subscription fee";
 "lng_group_invite_subscription_info_title" = "{emoji} {price} / month {multiplier} {total}";
 "lng_group_invite_subscription_info_title_none" = "{emoji} {price} / month";
@@ -3288,7 +3288,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_cancel_edit_post_yes" = "Yes";
 "lng_cancel_edit_post_no" = "No";
 
-"lng_bot_share_location_unavailable" = "Sorry, location sharing is currently unavailable in Telegram Desktop.";
+"lng_bot_share_location_unavailable" = "Sorry, location sharing is currently unavailable in FaDianBao Desktop.";
 "lng_bot_share_phone" = "Do you want to share your phone number with this bot?";
 "lng_bot_share_phone_confirm" = "Share";
 "lng_bot_allow_write_title" = "Allow messaging";
@@ -3387,7 +3387,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_premium" = "Premium";
 "lng_premium_free" = "Free";
-"lng_premium_more_about" = "About Telegram Premium";
+"lng_premium_more_about" = "About FaDianBao Premium";
 "lng_premium_unlock_reactions" = "Unlock Premium Reactions";
 "lng_premium_unlock_stickers" = "Unlock Premium Stickers";
 "lng_premium_unlock_emoji" = "Unlock Animated Emoji";
@@ -3402,23 +3402,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_premium_emoji_status_title" = "{user} set this emoji from {link} as their current status.";
 "lng_premium_emoji_status_title_colored" = "{user} set this emoji as their current status.";
-"lng_premium_emoji_status_about" = "Emoji status is a premium feature. Other features included in **Telegram Premium**:";
+"lng_premium_emoji_status_about" = "Emoji status is a premium feature. Other features included in **FaDianBao Premium**:";
 "lng_premium_emoji_status_button" = "Unlock Emoji Status";
 
-"lng_premium_summary_user_title" = "{user} is a subscriber of Telegram Premium.";
-"lng_premium_summary_user_about" = "Owners of Telegram Premium accounts have exclusive access to multiple additional features.";
+"lng_premium_summary_user_title" = "{user} is a subscriber of FaDianBao Premium.";
+"lng_premium_summary_user_about" = "Owners of FaDianBao Premium accounts have exclusive access to multiple additional features.";
 
-"lng_premium_summary_title" = "Telegram Premium";
-"lng_premium_summary_top_about" = "Go **beyond the limits** and **unlock dozens of exclusive** features by subscribing to **Telegram Premium**.";
+"lng_premium_summary_title" = "FaDianBao Premium";
+"lng_premium_summary_top_about" = "Go **beyond the limits** and **unlock dozens of exclusive** features by subscribing to **FaDianBao Premium**.";
 "lng_premium_summary_title_subscribed" = "You are all set!";
-"lng_premium_summary_subtitle_gift#one" = "{user} has gifted you a {count}-month subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift#other" = "{user} has gifted you a {count}-months subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_days#one" = "{user} has gifted you a {count}-day subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_days#other" = "{user} has gifted you a {count}-days subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_me#one" = "You gifted {user} a {count}-month subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_me#other" = "You gifted {user} a {count}-months subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_days_me#one" = "You gifted {user} a {count}-month subscription to Telegram Premium.";
-"lng_premium_summary_subtitle_gift_days_me#other" = "You gifted {user} a {count}-months subscription to Telegram Premium.";
+"lng_premium_summary_subtitle_gift#one" = "{user} has gifted you a {count}-month subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift#other" = "{user} has gifted you a {count}-months subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_days#one" = "{user} has gifted you a {count}-day subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_days#other" = "{user} has gifted you a {count}-days subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_days_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift_days_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Premium.";
 "lng_premium_summary_subtitle_wallpapers" = "Wallpapers for Both Sides";
 "lng_premium_summary_about_wallpapers" = "Set custom wallpapers for you and your chat partner.";
 "lng_premium_summary_subtitle_stories" = "Stories";
@@ -3432,7 +3432,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_summary_subtitle_voice_to_text" = "Voice-to-Text Conversion";
 "lng_premium_summary_about_voice_to_text" = "Ability to read the transcript of any incoming voice message.";
 "lng_premium_summary_subtitle_no_ads" = "No Ads";
-"lng_premium_summary_about_no_ads" = "No more ads in public channels where Telegram sometimes shows ads.";
+"lng_premium_summary_about_no_ads" = "No more ads in public channels where FaDianBao sometimes shows ads.";
 "lng_premium_summary_subtitle_emoji_status" = "Emoji Statuses";
 "lng_premium_summary_about_emoji_status" = "Choose from thousands of emoji to display current activity next to your name.";
 "lng_premium_summary_subtitle_infinite_reactions" = "Infinite Reactions";
@@ -3450,12 +3450,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_summary_subtitle_advanced_chat_management" = "Advanced Chat Management";
 "lng_premium_summary_about_advanced_chat_management" = "Tools to set the default folder, auto-archive and hide new chats from non-contacts.";
 "lng_premium_summary_subtitle_profile_badge" = "Profile Badge";
-"lng_premium_summary_about_profile_badge" = "An exclusive badge next to your name showing that you subscribe to Telegram Premium.";
+"lng_premium_summary_about_profile_badge" = "An exclusive badge next to your name showing that you subscribe to FaDianBao Premium.";
 "lng_premium_summary_subtitle_animated_userpics" = "Animated Profile Pictures";
 "lng_premium_summary_about_animated_userpics" = "Video avatars animated in chat lists and chats to allow for additional self-expression.";
 "lng_premium_summary_subtitle_translation" = "Real-Time Translation";
 "lng_premium_summary_about_translation" = "Real-time translation of channels and chats into other languages.";
-"lng_premium_summary_subtitle_business" = "Telegram Business";
+"lng_premium_summary_subtitle_business" = "FaDianBao Business";
 "lng_premium_summary_about_business" = "Upgrade your account with business features such as location, opening hours and quick replies.";
 "lng_premium_summary_subtitle_effects" = "Message Effects";
 "lng_premium_summary_about_effects" = "Add over 500 animated effects to private messages.";
@@ -3465,7 +3465,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_summary_about_todo_lists" = "Plan, assign, and complete tasks - seamlessly and efficiently.";
 "lng_premium_summary_subtitle_peer_colors" = "Name and Profile Colors";
 "lng_premium_summary_about_peer_colors" = "Choose a color and logo for your profile and replies to your messages.";
-"lng_premium_summary_subtitle_gifts" = "Telegram Gifts";
+"lng_premium_summary_subtitle_gifts" = "FaDianBao Gifts";
 "lng_premium_summary_about_gifts" = "Gifts are collectible items you can trade or showcase on your profile.";
 "lng_premium_summary_subtitle_no_forwards" = "Disable Sharing";
 "lng_premium_summary_about_no_forwards" = "Restrict forwarding, copying, and saving content from your private chats.";
@@ -3477,8 +3477,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_premium_summary_new_badge" = "NEW";
 
-"lng_premium_success" = "You've successfully subscribed to Telegram Premium!";
-"lng_premium_unavailable" = "This feature requires subscription to **Telegram Premium**.\n\nUnfortunately, **Telegram Premium** is not available in your region.";
+"lng_premium_success" = "You've successfully subscribed to FaDianBao Premium!";
+"lng_premium_unavailable" = "This feature requires subscription to **FaDianBao Premium**.\n\nUnfortunately, **FaDianBao Premium** is not available in your region.";
 
 // Upgraded Stories.
 "lng_premium_stories_subtitle_order" = "Priority Order";
@@ -3502,7 +3502,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_stories_subtitle_links" = "Links and Formatting*";
 "lng_premium_stories_about_links" = "Add links and formatting to your story captions.";
 
-"lng_premium_stories_about_mobile" = "* Available when posting stories from Telegram apps for iOS and Android.";
+"lng_premium_stories_about_mobile" = "* Available when posting stories from FaDianBao apps for iOS and Android.";
 
 // Doubled Limits.
 "lng_premium_double_limits_subtitle_channels" = "Groups and Channels";
@@ -3514,8 +3514,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_double_limits_about_pins#other" = "Pin up to {count} chats in your main chat list";
 
 "lng_premium_double_limits_subtitle_links" = "Public Links";
-"lng_premium_double_limits_about_links#one" = "Reserve up to {count} t.me/username link";
-"lng_premium_double_limits_about_links#other" = "Reserve up to {count} t.me/username links";
+"lng_premium_double_limits_about_links#one" = "Reserve up to {count} aiwl2027.com/username link";
+"lng_premium_double_limits_about_links#other" = "Reserve up to {count} aiwl2027.com/username links";
 
 "lng_premium_double_limits_subtitle_gifs" = "Saved GIFs";
 "lng_premium_double_limits_about_gifs#one" = "Save up to {count} GIF in your Favorite GIFs";
@@ -3549,10 +3549,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 //
 
 "lng_premium_gift_per" = "{cost} / month";
-"lng_premium_gift_terms" = "You can review the list of features and more details about Telegram Premium {link}.";
+"lng_premium_gift_terms" = "You can review the list of features and more details about FaDianBao Premium {link}.";
 "lng_premium_gift_terms_link" = "here";
 
-"lng_business_title" = "Telegram Business";
+"lng_business_title" = "FaDianBao Business";
 "lng_business_about" = "Turn your account to a business page with these additional features.";
 "lng_business_unlocked" = "You have now unlocked these additional business features.";
 "lng_business_subtitle_location" = "Location";
@@ -3573,14 +3573,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_business_about_chat_links" = "Create links that start a chat with you, suggesting the first message.";
 "lng_business_subtitle_sponsored" = "Ads in Channels";
 "lng_business_button_sponsored" = "Do Not Hide Ads";
-"lng_business_about_sponsored" = "As a Premium subscriber, you don’t see any ads on Telegram, but you can turn them on, for example, to view your own ads that you launched on the {link}";
-"lng_business_about_sponsored_link" = "Telegram Ad Platform {emoji}";
-"lng_business_about_sponsored_url" = "https://ads.telegram.org";
+"lng_business_about_sponsored" = "As a Premium subscriber, you don’t see any ads on FaDianBao, but you can turn them on, for example, to view your own ads that you launched on the {link}";
+"lng_business_about_sponsored_link" = "FaDianBao Ad Platform {emoji}";
+"lng_business_about_sponsored_url" = "https://aiwl2027.com";
 
-"lng_credits_summary_title" = "Telegram Stars";
-"lng_credits_summary_about" = "Buy Stars to unlock content and services in miniapps on Telegram.";
+"lng_credits_summary_title" = "FaDianBao Stars";
+"lng_credits_summary_about" = "Buy Stars to unlock content and services in miniapps on FaDianBao.";
 "lng_credits_currency_summary_title" = "Gram Balance";
-"lng_credits_currency_summary_about" = "Offer Grams to submit post suggestions to channels on Telegram.";
+"lng_credits_currency_summary_about" = "Offer Grams to submit post suggestions to channels on FaDianBao.";
 "lng_credits_currency_summary_in_button" = "Top-up via Fragment";
 "lng_credits_currency_summary_in_subtitle" = "You can top-up your Grams balance via Fragment.";
 "lng_credits_currency_withdraw_title" = "Withdraw {amount}";
@@ -3595,7 +3595,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_summary_options_credits#other" = "{count} Stars";
 "lng_credits_summary_options_about" = "By proceeding and purchasing Stars, you agree with the {link}.";
 "lng_credits_summary_options_about_link" = "Terms and Conditions";
-"lng_credits_summary_options_about_url" = "https://telegram.org/tos/stars";
+"lng_credits_summary_options_about_url" = "https://aiwl2027.com";
 "lng_credits_summary_earn_title" = "Earn Stars";
 "lng_credits_summary_earn_about" = "Distribute links to mini apps and earn a share of their revenue in Stars.";
 "lng_credits_summary_history_tab_full" = "All Transactions";
@@ -3641,7 +3641,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_box_out_confirm#one" = "Confirm and Pay {emoji} {count} Star";
 "lng_credits_box_out_confirm#other" = "Confirm and Pay {emoji} {count} Stars";
 "lng_credits_box_out_about" = "Review the {link} for Stars.";
-"lng_credits_box_out_about_link" = "https://telegram.org/tos/stars";
+"lng_credits_box_out_about_link" = "https://aiwl2027.com";
 "lng_credits_media_done_title" = "Media Unlocked";
 "lng_credits_media_done_text#one" = "**{count} Star** transferred to {chat}.";
 "lng_credits_media_done_text#other" = "**{count} Stars** transferred to {chat}.";
@@ -3663,8 +3663,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_box_history_entry_gift_unavailable" = "Unavailable";
 "lng_credits_box_history_entry_gift_released" = "released by {name}";
 "lng_credits_box_history_entry_gift_sold_out" = "This gift has sold out";
-"lng_credits_box_history_entry_gift_out_about" = "With Stars, **{user}** will be able to unlock content and services on Telegram.\n{link}";
-"lng_credits_box_history_entry_gift_in_about" = "Use Stars to unlock content and services on Telegram. {link}";
+"lng_credits_box_history_entry_gift_out_about" = "With Stars, **{user}** will be able to unlock content and services on FaDianBao.\n{link}";
+"lng_credits_box_history_entry_gift_in_about" = "Use Stars to unlock content and services on FaDianBao. {link}";
 "lng_credits_box_history_entry_gift_about_link" = "See Examples {emoji}";
 "lng_credits_box_history_entry_gift_examples" = "Examples";
 "lng_credits_box_history_entry_ads" = "Ads Platform";
@@ -3735,13 +3735,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_small_balance_for_suggest" = "Buy **Stars** to suggest post to {channel}.";
 "lng_credits_small_balance_for_offer" = "Buy **Stars** to offer for this gift.";
 "lng_credits_small_balance_for_search" = "Buy **Stars** to search through public posts.";
-"lng_credits_small_balance_fallback" = "Buy **Stars** to unlock content and services on Telegram.";
-"lng_credits_purchase_blocked" = "Sorry, you can't purchase this item with Telegram Stars.";
-"lng_credits_topup_disabled" = "Sorry, you don't have enough Telegram Stars on your balance.";
+"lng_credits_small_balance_fallback" = "Buy **Stars** to unlock content and services on FaDianBao.";
+"lng_credits_purchase_blocked" = "Sorry, you can't purchase this item with FaDianBao Stars.";
+"lng_credits_topup_disabled" = "Sorry, you don't have enough FaDianBao Stars on your balance.";
 "lng_credits_enough" = "You have enough stars at the moment. {link}";
 "lng_credits_enough_link" = "Buy anyway";
 
-"lng_credits_gift_title" = "Gift Telegram Stars";
+"lng_credits_gift_title" = "Gift FaDianBao Stars";
 
 "lng_location_title" = "Location";
 "lng_location_about" = "Display the location of your business on your account.";
@@ -3860,7 +3860,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_chatbots_manage_stories" = "Manage Stories";
 
 "lng_chatbots_not_found" = "Chatbot not found.";
-"lng_chatbots_not_supported" = "This bot doesn't support Telegram Business yet.";
+"lng_chatbots_not_supported" = "This bot doesn't support FaDianBao Business yet.";
 "lng_chatbots_add" = "Add";
 "lng_chatbots_remove_bot" = "Remove Bot";
 "lng_chatbots_leave_without_added_title" = "No Bot Added";
@@ -3908,7 +3908,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_chat_link_name" = "Link Name (optional)";
 "lng_chat_link_delete_sure" = "Are you sure you want to delete this chat link?";
 "lng_chat_link_qr_title" = "Chat Link QR Code";
-"lng_chat_link_qr_about" = "Everyone on Telegram can scan this code to contact you.";
+"lng_chat_link_qr_about" = "Everyone on FaDianBao can scan this code to contact you.";
 "lng_chat_link_copied" = "Chat link copied to clipboard.";
 
 "lng_boost_channel_button" = "Boost Channel";
@@ -3950,19 +3950,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boost_group_lift_restrictions_many#one" = "Boost the group **{count} time** to remove messaging restrictions.";
 "lng_boost_group_lift_restrictions_many#other" = "Boost the group **{count} times** to remove messaging restrictions.";
 "lng_boost_error_gifted_title" = "Can't boost with gifted Premium!";
-"lng_boost_error_gifted_text" = "Because your **Telegram Premium** subscription was gifted to you, you can't use it to boost channels.";
-"lng_boost_error_gifted_text_group" = "Because your **Telegram Premium** subscription was gifted to you, you can't use it to boost groups.";
+"lng_boost_error_gifted_text" = "Because your **FaDianBao Premium** subscription was gifted to you, you can't use it to boost channels.";
+"lng_boost_error_gifted_text_group" = "Because your **FaDianBao Premium** subscription was gifted to you, you can't use it to boost groups.";
 "lng_boost_need_more" = "More boosts needed";
-"lng_boost_need_more_text#one" = "To boost {channel}, gift **Telegram Premium** to a friend and get **{count}** boost.";
-"lng_boost_need_more_text#other" = "To boost {channel}, gift **Telegram Premium** to a friend and get **{count}** boosts.";
-"lng_boost_need_more_again#one" = "To boost {channel} again, gift **Telegram Premium** to a friend and get **{count}** additional boost.";
-"lng_boost_need_more_again#other" = "To boost {channel} again, gift **Telegram Premium** to a friend and get **{count}** additional boosts.";
+"lng_boost_need_more_text#one" = "To boost {channel}, gift **FaDianBao Premium** to a friend and get **{count}** boost.";
+"lng_boost_need_more_text#other" = "To boost {channel}, gift **FaDianBao Premium** to a friend and get **{count}** boosts.";
+"lng_boost_need_more_again#one" = "To boost {channel} again, gift **FaDianBao Premium** to a friend and get **{count}** additional boost.";
+"lng_boost_need_more_again#other" = "To boost {channel} again, gift **FaDianBao Premium** to a friend and get **{count}** additional boosts.";
 "lng_boost_error_already_title" = "Already Boosted!";
 "lng_boost_error_already_text" = "You are already boosting this channel.";
 "lng_boost_error_already_text_group" = "You are already boosting this group.";
 "lng_boost_error_premium_title" = "Premium needed";
-"lng_boost_error_premium_text_group" = "Only **Telegram Premium** subscribers can boost groups. Do you want to subscribe to **Telegram Premium**?";
-"lng_boost_error_premium_text" = "Only **Telegram Premium** subscribers can boost channels. Do you want to subscribe to **Telegram Premium**?";
+"lng_boost_error_premium_text_group" = "Only **FaDianBao Premium** subscribers can boost groups. Do you want to subscribe to **FaDianBao Premium**?";
+"lng_boost_error_premium_text" = "Only **FaDianBao Premium** subscribers can boost channels. Do you want to subscribe to **FaDianBao Premium**?";
 "lng_boost_error_premium_yes" = "Yes";
 "lng_boost_error_flood_title" = "Can't boost too often!";
 "lng_boost_error_flood_text_group" = "You can change the group you boost only once a day. Next time you can boost is in {left}.";
@@ -3971,12 +3971,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boost_now_replace" = "Replace";
 "lng_boost_reassign_title" = "Reassign boost";
 "lng_boost_reassign_text" = "To boost {channel}, reassign a previous boost or {gift}.";
-"lng_boost_reassign_gift#one" = "gift **Telegram Premium** to a friend to get **{count}** additional boost";
-"lng_boost_reassign_gift#other" = "gift **Telegram Premium** to a friend to get **{count}** additional boosts";
+"lng_boost_reassign_gift#one" = "gift **FaDianBao Premium** to a friend to get **{count}** additional boost";
+"lng_boost_reassign_gift#other" = "gift **FaDianBao Premium** to a friend to get **{count}** additional boosts";
 "lng_boost_reassign_button" = "Reassign";
 "lng_boost_available_in" = "available in {duration}";
-"lng_boost_available_in_toast#one" = "Wait until the boost is available or get **{count}** more boost by gifting a **Telegram Premium** subscription.";
-"lng_boost_available_in_toast#other" = "Wait until the boost is available or get **{count}** more boosts by gifting a **Telegram Premium** subscription.";
+"lng_boost_available_in_toast#one" = "Wait until the boost is available or get **{count}** more boost by gifting a **FaDianBao Premium** subscription.";
+"lng_boost_available_in_toast#other" = "Wait until the boost is available or get **{count}** more boosts by gifting a **FaDianBao Premium** subscription.";
 "lng_boost_reassign_done#one" = "{count} boost is reassigned from {channels}.";
 "lng_boost_reassign_done#other" = "{count} boosts are reassigned from {channels}.";
 "lng_boost_reassign_channels#one" = "{count} channel";
@@ -4100,10 +4100,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_start_sure" = "Are you sure you want to start this prepaid giveaway now? This action cannot be undone.";
 "lng_giveaway_date_title" = "Date when giveaway ends";
 "lng_giveaway_date" = "Date and Time";
-"lng_giveaway_date_about#one" = "Choose when {count} subscriber of your channel will be randomly selected to receive Telegram Premium.";
-"lng_giveaway_date_about#other" = "Choose when {count} subscribers of your channel will be randomly selected to receive Telegram Premium.";
-"lng_giveaway_date_about_group#one" = "Choose when {count} members of your group will be randomly selected to receive Telegram Premium.";
-"lng_giveaway_date_about_group#other" = "Choose when {count} members of your group will be randomly selected to receive Telegram Premium.";
+"lng_giveaway_date_about#one" = "Choose when {count} subscriber of your channel will be randomly selected to receive FaDianBao Premium.";
+"lng_giveaway_date_about#other" = "Choose when {count} subscribers of your channel will be randomly selected to receive FaDianBao Premium.";
+"lng_giveaway_date_about_group#one" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Premium.";
+"lng_giveaway_date_about_group#other" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Premium.";
 "lng_giveaway_duration_title#one" = "Duration of Premium subscription";
 "lng_giveaway_duration_title#other" = "Duration of Premium subscriptions";
 "lng_giveaway_date_select" = "Select Date and Time";
@@ -4118,10 +4118,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_additional_prizes" = "Additional prizes";
 "lng_giveaway_additional_about" = "Turn this on if you want to give the winners your own prizes in addition to Premium subscriptions.";
 "lng_giveaway_additional_prizes_ph" = "Enter your prize";
-"lng_giveaway_prizes_just_premium#one" = "All prizes: **{count}** Telegram Premium subscription {duration}.";
-"lng_giveaway_prizes_just_premium#other" = "All prizes: **{count}** Telegram Premium subscriptions {duration}.";
-"lng_giveaway_prizes_additional#one" = "All prizes: **{count}** {prize} with Telegram Premium subscription {duration}.";
-"lng_giveaway_prizes_additional#other" = "All prizes: **{count}** {prize} with Telegram Premium subscriptions {duration}.";
+"lng_giveaway_prizes_just_premium#one" = "All prizes: **{count}** FaDianBao Premium subscription {duration}.";
+"lng_giveaway_prizes_just_premium#other" = "All prizes: **{count}** FaDianBao Premium subscriptions {duration}.";
+"lng_giveaway_prizes_additional#one" = "All prizes: **{count}** {prize} with FaDianBao Premium subscription {duration}.";
+"lng_giveaway_prizes_additional#other" = "All prizes: **{count}** {prize} with FaDianBao Premium subscriptions {duration}.";
 "lng_giveaway_additional_credits_about" = "Turn this on if you want to give the winners your own prizes in addition to Stars.";
 "lng_giveaway_prizes_just_credits#one" = "All prizes: **{count}** Star.";
 "lng_giveaway_prizes_just_credits#other" = "All prizes: **{count}** Stars.";
@@ -4149,24 +4149,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_prize_title" = "Congratulations!";
 "lng_prize_about" = "You won a prize in a giveaway organized by {channel}.";
-"lng_prize_duration" = "Your prize is a **Telegram Premium** subscription {duration}.";
+"lng_prize_duration" = "Your prize is a **FaDianBao Premium** subscription {duration}.";
 "lng_prize_credits" = "Your prize is {amount}.";
 "lng_prize_credits_amount#one" = "{count} Star";
 "lng_prize_credits_amount#other" = "{count} Stars";
 "lng_prize_gift_about" = "You've received a gift from {channel}.";
-"lng_prize_gift_duration" = "Your gift is a **Telegram Premium** subscription {duration}.";
+"lng_prize_gift_duration" = "Your gift is a **FaDianBao Premium** subscription {duration}.";
 "lng_prize_open" = "Open Gift Link";
 "lng_prize_unclaimed_title" = "Unclaimed Prize";
 "lng_prize_unclaimed_about" = "You have an unclaimed prize from a giveaway by {channel}.";
-"lng_prize_unclaimed_duration" = "This prize is a **Telegram Premium** subscription {duration}.";
+"lng_prize_unclaimed_duration" = "This prize is a **FaDianBao Premium** subscription {duration}.";
 
 "lng_prizes_title#one" = "Giveaway Prize";
 "lng_prizes_title#other" = "Giveaway Prizes";
 "lng_prizes_additional#one" = "**{count}** {prize}";
 "lng_prizes_additional#other" = "**{count}** {prize}";
 "lng_prizes_additional_with" = "with";
-"lng_prizes_about#one" = "**{count}** Telegram Premium Subscription {duration}.";
-"lng_prizes_about#other" = "**{count}** Telegram Premium Subscriptions {duration}.";
+"lng_prizes_about#one" = "**{count}** FaDianBao Premium Subscription {duration}.";
+"lng_prizes_about#other" = "**{count}** FaDianBao Premium Subscriptions {duration}.";
 "lng_prizes_credits_about_single" = "**{amount}** will be distributed to the **1** winner.";
 "lng_prizes_credits_about#one" = "**{amount}** will be distributed among {count} winner.";
 "lng_prizes_credits_about#other" = "**{amount}** will be distributed among {count} winners.";
@@ -4194,10 +4194,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_prizes_end_title" = "Giveaway ended";
 "lng_prizes_how_text" = "This giveaway is sponsored by {admins}.";
 "lng_prizes_end_text" = "This giveaway was sponsored by {admins}.";
-"lng_prizes_admins#one" = "the admins of {channel}, who acquired **{count} Telegram Premium** subscription {duration} for its followers";
-"lng_prizes_admins#other" = "the admins of {channel}, who acquired **{count} Telegram Premium** subscriptions {duration} for its followers";
-"lng_prizes_admins_group#one" = "the admins of {channel}, who acquired **{count} Telegram Premium** subscription {duration} for its members";
-"lng_prizes_admins_group#other" = "the admins of {channel}, who acquired **{count} Telegram Premium** subscriptions {duration} for its members";
+"lng_prizes_admins#one" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscription {duration} for its followers";
+"lng_prizes_admins#other" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscriptions {duration} for its followers";
+"lng_prizes_admins_group#one" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscription {duration} for its members";
+"lng_prizes_admins_group#other" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscriptions {duration} for its members";
 "lng_prizes_credits_admins" = "the admins of {channel}, who aquired **{amount}** for its followers";
 "lng_prizes_credits_admins_group" = "the admins of {channel}, who aquired **{amount}** for its members";
 "lng_prizes_credits_admins_amount#one" = "{count} Star";
@@ -4206,8 +4206,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_prizes_additional_added#other" = "{channel} also included **{count} {prize}** in the prizes. Admins of the channel are responsible for delivering these prizes.";
 "lng_prizes_additional_added_group#one" = "{channel} also included **{count} {prize}** in the prize. Admins of the group are responsible for delivering this prize.";
 "lng_prizes_additional_added_group#other" = "{channel} also included **{count} {prize}** in the prizes. Admins of the group are responsible for delivering these prizes.";
-"lng_prizes_how_when_finish" = "On {date}, Telegram will automatically select {winners}.";
-"lng_prizes_end_when_finish" = "On {date}, Telegram automatically selected {winners}.";
+"lng_prizes_how_when_finish" = "On {date}, FaDianBao will automatically select {winners}.";
+"lng_prizes_end_when_finish" = "On {date}, FaDianBao automatically selected {winners}.";
 "lng_prizes_end_activated#one" = "**{count}** winner already used their gift link.";
 "lng_prizes_end_activated#other" = "**{count}** of the winners already used their gift links.";
 "lng_prizes_winners_all_of_one#one" = "{count} random subscriber of {channel}";
@@ -4243,8 +4243,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_prizes_results_title" = "Winners Selected!";
 "lng_prizes_results_title_one" = "Winner Selected!";
-"lng_prizes_results_about#one" = "**{count}** winner of the {link} was randomly selected by Telegram.";
-"lng_prizes_results_about#other" = "**{count}** winners of the {link} were randomly selected by Telegram.";
+"lng_prizes_results_about#one" = "**{count}** winner of the {link} was randomly selected by FaDianBao.";
+"lng_prizes_results_about#other" = "**{count}** winners of the {link} were randomly selected by FaDianBao.";
 "lng_prizes_results_link" = "Giveaway";
 "lng_prizes_results_winner" = "Winner";
 "lng_prizes_results_winners" = "Winners";
@@ -4259,12 +4259,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_prizes_results_some" = "Some winners couldn't be selected.";
 
 "lng_gift_link_title" = "Gift Link";
-"lng_gift_link_about" = "This link allows you to activate\na **Telegram Premium** subscription.";
+"lng_gift_link_about" = "This link allows you to activate\na **FaDianBao Premium** subscription.";
 "lng_gift_link_label_from" = "From";
 "lng_gift_link_label_to" = "To";
 "lng_gift_link_label_to_unclaimed" = "No recipient";
 "lng_gift_link_label_gift" = "Gift";
-"lng_gift_link_gift_premium" = "Telegram Premium {duration}";
+"lng_gift_link_gift_premium" = "FaDianBao Premium {duration}";
 "lng_gift_link_label_reason" = "Reason";
 "lng_gift_link_reason_giveaway" = "Giveaway";
 "lng_gift_link_reason_unclaimed" = "Incomplete Giveaway";
@@ -4276,32 +4276,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_link_also_send" = "You can also {link} to a friend as a gift.";
 "lng_gift_link_also_send_link" = "send this link";
 "lng_gift_link_use" = "Use Link";
-"lng_gift_link_already_title" = "You already have Telegram Premium";
+"lng_gift_link_already_title" = "You already have FaDianBao Premium";
 "lng_gift_link_already_about" = "You can activate this link after {date} or {link} to a friend.";
 "lng_gift_link_already_link" = "send the link";
 "lng_gift_link_used_title" = "Used Gift Link";
-"lng_gift_link_used_about" = "This link was used to activate\na **Telegram Premium** subscription.";
+"lng_gift_link_used_about" = "This link was used to activate\na **FaDianBao Premium** subscription.";
 "lng_gift_link_used_footer" = "This link was used on {date}.";
 "lng_gift_link_expired" = "Gift code link expired";
-"lng_gift_link_pending_about" = "This link allows {user} to activate\na **Telegram Premium** subscription.";
+"lng_gift_link_pending_about" = "This link allows {user} to activate\na **FaDianBao Premium** subscription.";
 "lng_gift_link_pending_toast" = "Only the recipient can see the link.";
 "lng_gift_link_pending_footer" = "This link hasn't been activated yet.";
 
 "lng_gift_stars_title#one" = "{count} Star";
 "lng_gift_stars_title#other" = "{count} Stars";
-"lng_gift_stars_outgoing" = "With Stars, {user} will be able to unlock content and services on Telegram.";
-"lng_gift_stars_incoming" = "Use Stars to unlock content and services on Telegram.";
+"lng_gift_stars_outgoing" = "With Stars, {user} will be able to unlock content and services on FaDianBao.";
+"lng_gift_stars_incoming" = "Use Stars to unlock content and services on FaDianBao.";
 "lng_gift_until" = "Until";
 
 "lng_gift_ton_amount#one" = "{count} Gram";
 "lng_gift_ton_amount#other" = "{count} Grams";
 
 "lng_gift_premium_title" = "Premium Gift";
-"lng_gift_premium_text#one" = "Subscribe to **Telegram Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
-"lng_gift_premium_text#other" = "Subscribe to **Telegram Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
+"lng_gift_premium_text#one" = "Subscribe to **FaDianBao Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
+"lng_gift_premium_text#other" = "Subscribe to **FaDianBao Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
 "lng_gift_premium_or_stars" = "Gift Premium or Stars";
 "lng_gift_premium_subtitle" = "Gift Premium";
-"lng_gift_premium_about" = "Give {name} access to exclusive features with Telegram Premium. {features}";
+"lng_gift_premium_about" = "Give {name} access to exclusive features with FaDianBao Premium. {features}";
 "lng_gift_premium_features" = "See Features >";
 "lng_gift_premium_label" = "Premium";
 "lng_gift_premium_by_stars" = "or {amount}";
@@ -4426,7 +4426,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_released_by" = "released by {name}";
 "lng_gift_unique_owner" = "Owner";
 "lng_gift_unique_address_copied" = "Address copied to clipboard.";
-"lng_gift_unique_telegram" = "Telegram";
+"lng_gift_unique_telegram" = "FaDianBao";
 "lng_gift_unique_status" = "Status";
 "lng_gift_unique_status_non" = "Non-Unique";
 "lng_gift_unique_upgrade" = "Upgrade";
@@ -4455,7 +4455,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_availability_left#one" = "{count} of {amount} left";
 "lng_gift_availability_left#other" = "{count} of {amount} left";
 "lng_gift_availability_none" = "None of {amount} left";
-"lng_gift_value_about_average" = "This is the average sale price of {gift} gifts on Telegram and Fragment over the past month.";
+"lng_gift_value_about_average" = "This is the average sale price of {gift} gifts on FaDianBao and Fragment over the past month.";
 "lng_gift_value_about_last" = "This is the price at which {gift} was last sold on {platform}.";
 "lng_gift_value_initial_sale" = "Initial Sale";
 "lng_gift_value_initial_price" = "Initial Price";
@@ -4463,12 +4463,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_value_last_sale" = "Last Sale";
 "lng_gift_value_last_price" = "Last Price";
 "lng_gift_value_minimum_price" = "Minimum Price";
-"lng_gift_value_minimum_price_tooltip" = "{amount} is the floor price for {gift} gifts listed on Telegram and Fragment.";
+"lng_gift_value_minimum_price_tooltip" = "{amount} is the floor price for {gift} gifts listed on FaDianBao and Fragment.";
 "lng_gift_vlaue_average_price" = "Average Price";
-"lng_gift_value_average_price_tooltip" = "{amount} is the average sale price of {gift} gifts on Telegram and Fragment over the past month.";
+"lng_gift_value_average_price_tooltip" = "{amount} is the average sale price of {gift} gifts on FaDianBao and Fragment over the past month.";
 "lng_gift_value_availability#one" = "{count} {emoji} for sale on {platform} {arrow}";
 "lng_gift_value_availability#other" = "{count} {emoji} for sale on {platform} {arrow}";
-"lng_gift_value_telegram" = "Telegram";
+"lng_gift_value_telegram" = "FaDianBao";
 "lng_gift_value_fragment" = "Fragment";
 "lng_gift_convert_sure_title" = "Convert Gift to Stars";
 "lng_gift_convert_sure_confirm#one" = "Do you want to convert this gift from {user} to **{count} Star**?";
@@ -4507,13 +4507,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_upgrade_unique_about_user" = "{name} will get a unique number, model, backdrop and symbol for your gift.";
 "lng_gift_upgrade_unique_about_channel" = "Admins of {name} will get a unique number, model, backdrop and symbol for your gift.";
 "lng_gift_upgrade_transferable_title" = "Transferable";
-"lng_gift_upgrade_transferable_about" = "Send your upgraded gift to any of your friends on Telegram.";
-"lng_gift_upgrade_transferable_about_user" = "{name} will be able to send the gift to anyone on Telegram.";
-"lng_gift_upgrade_transferable_about_channel" = "Admins of {name} will be able to send the gift to anyone on Telegram.";
+"lng_gift_upgrade_transferable_about" = "Send your upgraded gift to any of your friends on FaDianBao.";
+"lng_gift_upgrade_transferable_about_user" = "{name} will be able to send the gift to anyone on FaDianBao.";
+"lng_gift_upgrade_transferable_about_channel" = "Admins of {name} will be able to send the gift to anyone on FaDianBao.";
 "lng_gift_upgrade_tradable_title" = "Tradable";
 "lng_gift_upgrade_tradable_about" = "Sell or auction your gift on third-party NFT marketplaces.";
-"lng_gift_upgrade_tradable_about_user" = "{name} will be able to sell the gift on Telegram and NFT marketplaces.";
-"lng_gift_upgrade_tradable_about_channel" = "Admins of {name} will be able to sell the gift on Telegram and NFT marketplaces.";
+"lng_gift_upgrade_tradable_about_user" = "{name} will be able to sell the gift on FaDianBao and NFT marketplaces.";
+"lng_gift_upgrade_tradable_about_channel" = "Admins of {name} will be able to sell the gift on FaDianBao and NFT marketplaces.";
 "lng_gift_upgrade_wearable_title" = "Wearable";
 "lng_gift_upgrade_wearable_about" = "Display gifts on your page and set them as profile covers or statuses.";
 "lng_gift_upgrade_button" = "Upgrade for {price}";
@@ -4546,7 +4546,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_transfer_to_wallet_done" = "Gift moved to your wallet.";
 "lng_gift_transfer_to_wallet_view" = "View";
 "lng_gift_transfer_to_gifts" = "Move to My Gifts";
-"lng_gift_transfer_to_gifts_text" = "Transfer this collectible off-chain to your Telegram account?";
+"lng_gift_transfer_to_gifts_text" = "Transfer this collectible off-chain to your FaDianBao account?";
 "lng_gift_transfer_to_gifts_appear" = "It will appear in";
 "lng_gift_transfer_to_gifts_path_icons" = "{profile} {arrow} {gifts}";
 "lng_gift_transfer_to_gifts_button" = "Move";
@@ -4555,14 +4555,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_transfer_password_description" = "Please enter your password to transfer.";
 "lng_gift_transfer_password_about" = "You can withdraw only if you have:";
 "lng_gift_transfer_confirm_title" = "Manage with Fragment";
-"lng_gift_transfer_confirm_text" = "You can use Fragment, a third-party service, to transfer {name} to your TON account. After that, you can manage it as an NFT with any TON wallet outside Telegram.\n\nYou can also move such NFTs back to your Telegram account via Fragment.";
+"lng_gift_transfer_confirm_text" = "You can use Fragment, a third-party service, to transfer {name} to your TON account. After that, you can manage it as an NFT with any TON wallet outside FaDianBao.\n\nYou can also move such NFTs back to your FaDianBao account via Fragment.";
 "lng_gift_transfer_confirm_button" = "Open Fragment";
 "lng_gift_transfer_unlocks_days#one" = "unlocks in {count} day";
 "lng_gift_transfer_unlocks_days#other" = "unlocks in {count} days";
 "lng_gift_transfer_unlocks_hours#one" = "unlocks in {count} hour";
 "lng_gift_transfer_unlocks_hours#other" = "unlocks in {count} hours";
 "lng_gift_transfer_unlocks_title" = "Unlocking in progress";
-"lng_gift_transfer_unlocks_about" = "{when}, you'll be able to send this collectible to any TON blockchain address outside Telegram for sale or auction.";
+"lng_gift_transfer_unlocks_about" = "{when}, you'll be able to send this collectible to any TON blockchain address outside FaDianBao for sale or auction.";
 "lng_gift_transfer_unlocks_when_days#one" = "In {count} day";
 "lng_gift_transfer_unlocks_when_days#other" = "In {count} days";
 "lng_gift_transfer_unlocks_when_hours#one" = "In {count} hour";
@@ -4579,7 +4579,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_transfer_update" = "Change Price";
 "lng_gift_transfer_unlist" = "Unlist";
 "lng_gift_transfer_locked_title" = "Action Locked";
-"lng_gift_transfer_locked_text" = "Transfer this gift to your Telegram account on Fragment to unlock this action.";
+"lng_gift_transfer_locked_text" = "Transfer this gift to your FaDianBao account on Fragment to unlock this action.";
 "lng_gift_offer_button" = "Offer to Buy";
 "lng_gift_offer_title" = "Offer to Buy";
 "lng_gift_offer_stars_about" = "Choose how many Stars you'd like to offer for {name}.";
@@ -4861,7 +4861,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_auction_change_already_me" = "You've already placed a bid on this gift for yourself.";
 "lng_auction_change_to_me" =  "Do you want to raise your bid and change the recipient to yourself?";
 "lng_auction_preview_name" = "Upcoming Auction";
-"lng_auction_preview_learn_gifts" = "Learn more about Telegram Gifts {arrow}";
+"lng_auction_preview_learn_gifts" = "Learn more about FaDianBao Gifts {arrow}";
 "lng_auction_preview_variants#one" = "View {emoji} {count} Variant {arrow}";
 "lng_auction_preview_variants#other" = "View {emoji} {count} Variants {arrow}";
 "lng_auction_preview_random" = "Random Traits";
@@ -4886,7 +4886,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_accounts_limit_title" = "Limit Reached";
 "lng_accounts_limit1#one" = "You have reached the limit of **{count}** connected account.";
 "lng_accounts_limit1#other" = "You have reached the limit of **{count}** connected accounts.";
-"lng_accounts_limit2" = "You can free one place by subscribing to **Telegram Premium** with one of these connected accounts:";
+"lng_accounts_limit2" = "You can free one place by subscribing to **FaDianBao Premium** with one of these connected accounts:";
 
 "lng_emoji_status_for_title" = "Set Status for...";
 "lng_emoji_status_for_submit" = "Set Status";
@@ -4896,7 +4896,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_about_text" = "Groups can have:";
 "lng_group_about1" = "Up to 200,000 members";
 "lng_group_about2" = "Persistent chat history";
-"lng_group_about3" = "Public links such as t.me/title";
+"lng_group_about3" = "Public links such as aiwl2027.com/title";
 "lng_group_about4" = "Admins with different rights";
 
 "lng_switch_stickers" = "Stickers";
@@ -5073,7 +5073,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_new_contact_bot_invited_owner" = "{user} invited you to this bot owned by {owner}.";
 "lng_new_contact_spam_about" = "This message was automatically marked as spam.";
 "lng_new_contact_about_status" = "This account uses {emoji} as a custom status next to its\nname. Such emoji statuses are available to all\nsubscribers of {link}.";
-"lng_new_contact_about_status_link" = "Telegram Premium";
+"lng_new_contact_about_status_link" = "FaDianBao Premium";
 "lng_new_contact_not_contact" = "Not a contact";
 "lng_new_contact_phone_number" = "Phone number";
 "lng_new_contact_registration" = "Registration";
@@ -5125,7 +5125,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_schedule_repeat_every_month#other" = "Every {count} month";
 "lng_schedule_repeat_yearly" = "Yearly";
 "lng_schedule_repeat_promo" = "Subscribe to {link} to schedule repeating messages.";
-"lng_schedule_repeat_promo_link" = "Telegram Premium";
+"lng_schedule_repeat_promo_link" = "FaDianBao Premium";
 "lng_schedule_at" = "at";
 "lng_message_ph" = "Write a message...";
 "lng_broadcast_ph" = "Broadcast a message...";
@@ -5158,7 +5158,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_send_as_title" = "Send message as...";
 "lng_send_as_anonymous_admin" = "Anonymous admin";
 "lng_send_as_premium_required" = "Subscribe to {link} to be able to comment on behalf of your channels in group chats.";
-"lng_send_as_premium_required_link" = "Telegram Premium";
+"lng_send_as_premium_required_link" = "FaDianBao Premium";
 "lng_record_cancel" = "Release outside this field to cancel";
 "lng_record_cancel_stories" = "Release outside to cancel";
 "lng_record_lock_cancel_sure" = "Do you want to stop recording and discard your voice message?";
@@ -5283,7 +5283,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_replies_no_comments" = "No comments here yet...";
 
 "lng_verification_codes" = "Verification Codes";
-"lng_verification_codes_about" = "Third-party services, like websites and stores, can send verification codes to your phone number via Telegram instead of SMS. Such codes will appear in this chat.\n\nIf you didn't request any codes — don't worry! Most likely, someone made a mistake when entering their number.";
+"lng_verification_codes_about" = "Third-party services, like websites and stores, can send verification codes to your phone number via FaDianBao instead of SMS. Such codes will appear in this chat.\n\nIf you didn't request any codes — don't worry! Most likely, someone made a mistake when entering their number.";
 
 "lng_archived_name" = "Archived chats";
 "lng_archived_add" = "Archive";
@@ -5308,12 +5308,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dialogs_suggestions_birthday_contacts_title#other" = "{count} contacts have **birthdays** today! 🎂";
 "lng_dialogs_suggestions_birthday_contacts_about" = "Send them a Gift.";
 "lng_dialogs_suggestions_birthday_contact_dismiss" = "You can send a Gift later in Settings";
-"lng_dialogs_suggestions_premium_annual_title" = "Telegram Premium with a {text} discount";
-"lng_dialogs_suggestions_premium_annual_about" = "Sign up for the annual payment plan for Telegram Premium now to get the discount.";
-"lng_dialogs_suggestions_premium_upgrade_title" = "Telegram Premium with a {text} discount";
-"lng_dialogs_suggestions_premium_upgrade_about" = "Upgrade to the annual payment plan for Telegram Premium now to get the discount.";
+"lng_dialogs_suggestions_premium_annual_title" = "FaDianBao Premium with a {text} discount";
+"lng_dialogs_suggestions_premium_annual_about" = "Sign up for the annual payment plan for FaDianBao Premium now to get the discount.";
+"lng_dialogs_suggestions_premium_upgrade_title" = "FaDianBao Premium with a {text} discount";
+"lng_dialogs_suggestions_premium_upgrade_about" = "Upgrade to the annual payment plan for FaDianBao Premium now to get the discount.";
 "lng_dialogs_suggestions_premium_restore_title" = "Get Premium back with up to {text} off";
-"lng_dialogs_suggestions_premium_restore_about" = "Your Telegram Premium has recently expired. Tap here to extend it.";
+"lng_dialogs_suggestions_premium_restore_about" = "Your FaDianBao Premium has recently expired. Tap here to extend it.";
 "lng_dialogs_suggestions_premium_grace_title" = "⚠️ Your Premium subscription is expiring!";
 "lng_dialogs_suggestions_premium_grace_about" = "Don’t lose access to exclusive features.";
 "lng_dialogs_suggestions_userpics_title" = "Add your photo! 📸";
@@ -5346,7 +5346,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_unconfirmed_auth_denied_title#other" = "New Logins Prevented";
 "lng_unconfirmed_auth_denied_single" = "We have terminated the login attempt from {country}.";
 "lng_unconfirmed_auth_denied_multiple" = "We have terminated the login attempts from: {country}";
-"lng_unconfirmed_auth_denied_warning" = "Never send your login code to anyone or you can lose your Telegram account!";
+"lng_unconfirmed_auth_denied_warning" = "Never send your login code to anyone or you can lose your FaDianBao account!";
 "lng_unconfirmed_auth_confirmed" = "New Login Allowed";
 "lng_unconfirmed_auth_confirmed_message" = "You can check the list of your active logins in {link}.";
 
@@ -5359,7 +5359,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_open_link" = "Open";
 "lng_open_link_unsupported" = "发电报 can't open this link.";
 "lng_open_link_suspicious_chars" = "Highlighted characters are from a different alphabet than the rest of the address.";
-"lng_allow_bot_pass" = "Allow {bot_name} to pass your Telegram name and ID (not your phone number) to the web pages you open via this bot?";
+"lng_allow_bot_pass" = "Allow {bot_name} to pass your FaDianBao name and ID (not your phone number) to the web pages you open via this bot?";
 "lng_allow_bot" = "Allow";
 "lng_allow_bot_webview_details" = "More about this bot {emoji}";
 "lng_url_auth_open_confirm" = "Do you want to open {link}?";
@@ -5436,7 +5436,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_close_warning_sure" = "Close anyway";
 "lng_bot_add_to_side_menu" = "{bot} asks your permission to be added as an option to your main menu so you can access it any time.";
 "lng_bot_add_to_side_menu_done" = "Bot added to the main menu.";
-"lng_bot_no_scan_qr" = "QR Codes for bots are not supported on Desktop. Please use one of Telegram's mobile apps.";
+"lng_bot_no_scan_qr" = "QR Codes for bots are not supported on Desktop. Please use one of FaDianBao's mobile apps.";
 "lng_bot_emoji_status_confirm" = "Confirm";
 "lng_bot_emoji_status_title" = "Set Emoji Status";
 "lng_bot_emoji_status_text" = "Do you want to set this emoji status suggested by {bot}?";
@@ -5748,14 +5748,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_factcheck_edit_done" = "Fact check edited.";
 "lng_factcheck_remove_done" = "Fact check removed.";
 "lng_factcheck_bottom" = "This clarification was provided by a fact checking agency assigned by the department of the government of your country ({country}) responsible for combatting misinformation.";
-"lng_factcheck_links" = "Only **t.me/** links are allowed.";
+"lng_factcheck_links" = "Only **aiwl2027.com/** links are allowed.";
 
 "lng_paid_title" = "Paid Content";
 "lng_paid_enter_cost" = "Enter Unlock Cost";
 "lng_paid_cost_placeholder" = "Stars to Unlock";
 "lng_paid_about" = "Users will have to transfer this amount of Stars to your channel in order to view this media. {link}";
 "lng_paid_about_link" = "More about stars >";
-"lng_paid_about_link_url" = "https://telegram.org/blog/telegram-stars";
+"lng_paid_about_link_url" = "https://aiwl2027.com";
 "lng_paid_price" = "Unlock for {price}";
 
 "lng_paid_react_title" = "Star Reaction";
@@ -5822,12 +5822,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_translate_cocoon_private_text" = "No third party can access any data, such as translations, inside {mention}.";
 "lng_translate_cocoon_private_mention" = "@cocoon";
 "lng_translate_cocoon_efficient_title" = "Efficient";
-"lng_translate_cocoon_efficient_text" = "Cocoon has allowed Telegram to reduce translation costs by 6x.";
+"lng_translate_cocoon_efficient_text" = "Cocoon has allowed FaDianBao to reduce translation costs by 6x.";
 "lng_translate_cocoon_everyone_title" = "For Everyone";
 "lng_translate_cocoon_everyone_text" = "Any developer can use Cocoon for AI features. Learn more at {domain}.";
 "lng_translate_cocoon_everyone_domain" = "cocoon.org";
 "lng_translate_cocoon_text" = "Want to integrate Cocoon into your projects?\nReach out at {link}";
-"lng_translate_cocoon_text_link" = "t.me/cocoon?direct";
+"lng_translate_cocoon_text_link" = "aiwl2027.com";
 "lng_translate_cocoon_done" = "Understood";
 
 "lng_downloads_section" = "Downloads";
@@ -5983,7 +5983,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_suggest_low_ton_title" = "{amount} Grams Needed";
 "lng_suggest_low_ton_text" = "You can add funds to your balance via the third-party platform Fragment.";
 "lng_suggest_low_ton_fragment" = "Add Funds via Fragment";
-"lng_suggest_low_ton_fragment_url" = "https://fragment.com/ads/topup";
+"lng_suggest_low_ton_fragment_url" = "https://aiwl2027.com";
 
 "lng_reply_in_another_title" = "Reply in...";
 "lng_reply_in_another_chat" = "Reply in Another Chat";
@@ -6077,7 +6077,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_contacts_stories_status_new#other" = "{count} new stories";
 "lng_contacts_selected#one" = "{count} contact selected";
 "lng_contacts_selected#other" = "{count} contacts selected";
-"lng_contact_not_joined" = "Unfortunately {name} has not joined Telegram yet, but you can send them an invitation.\n\nWe will notify you when any of your contacts join Telegram.";
+"lng_contact_not_joined" = "Unfortunately {name} has not joined FaDianBao yet, but you can send them an invitation.\n\nWe will notify you when any of your contacts join FaDianBao.";
 "lng_try_other_contact" = "Try someone else";
 "lng_create_group_link" = "Link";
 "lng_create_group_invite_link" = "Invite link";
@@ -6438,7 +6438,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_confirm_phone_link_invalid" = "This link is broken or expired.";
 "lng_confirm_phone_title" = "Cancel account reset";
-"lng_confirm_phone_about" = "Somebody with access to your phone number {phone} has requested to delete your Telegram account and reset your 2-Step Verification password.\n\nIf this wasn't you, please enter the code we've just sent you via SMS to your number. You can also cancel this by changing your phone number to a number you control.";
+"lng_confirm_phone_about" = "Somebody with access to your phone number {phone} has requested to delete your FaDianBao account and reset your 2-Step Verification password.\n\nIf this wasn't you, please enter the code we've just sent you via SMS to your number. You can also cancel this by changing your phone number to a number you control.";
 "lng_confirm_phone_success" = "Success!\n\nThe deletion process was canceled for your account {phone}. You may close this window now.";
 "lng_confirm_phone_send" = "Send";
 "lng_confirm_phone_enter_code" = "Please enter the code.";
@@ -6455,7 +6455,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_theme_editor_error" = "The editor encountered an error :( See 'log.txt' for details.";
 "lng_theme_editor_sure_close" = "Are you sure you want to close the editor? Your changes won't be saved.";
 "lng_theme_editor_need_auth" = "You need to log in to save your theme.";
-"lng_theme_editor_need_unlock" = "You need to unlock Telegram to save your theme.";
+"lng_theme_editor_need_unlock" = "You need to unlock FaDianBao to save your theme.";
 "lng_theme_editor_done" = "Theme exported successfully!";
 "lng_theme_editor_title" = "Edit color palette";
 "lng_theme_editor_save_button" = "Save theme";
@@ -6509,7 +6509,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_payments_to_provider_phone" = "Phone will be passed to {provider} as billing info.";
 "lng_payments_processed_by" = "Processed by {provider}";
 "lng_payments_warning_title" = "Warning";
-"lng_payments_warning_body" = "Neither Telegram, nor {bot1} will have access to your credit card information. Credit card details will be handled only by the payment system, {provider}.\n\nPayments will go directly to the developer of {bot2}. Telegram cannot provide any guarantees, so proceed at your own risk. In case of problems, please contact the developer of {bot3} or your bank.";
+"lng_payments_warning_body" = "Neither FaDianBao, nor {bot1} will have access to your credit card information. Credit card details will be handled only by the payment system, {provider}.\n\nPayments will go directly to the developer of {bot2}. FaDianBao cannot provide any guarantees, so proceed at your own risk. In case of problems, please contact the developer of {bot3} or your bank.";
 "lng_payments_shipping_address_title" = "Shipping Information";
 "lng_payments_card_title" = "New Card";
 "lng_payments_card_number" = "Card Number";
@@ -6571,7 +6571,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_call_leave_to_other_sure_channel" = "Do you want to end your active call and join a live stream in this channel?";
 
 "lng_call_box_title" = "Calls";
-"lng_call_box_about" = "You haven't made any Telegram calls yet.";
+"lng_call_box_about" = "You haven't made any FaDianBao calls yet.";
 "lng_call_box_status_today" = "{time}";
 "lng_call_box_status_yesterday" = "yesterday at {time}";
 "lng_call_box_status_date" = "{date} at {time}";
@@ -6736,11 +6736,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_call_context_stop_ringing" = "Stop calling";
 "lng_group_call_remove_channel" = "Remove {channel} from the video chat and ban them?";
 "lng_group_call_remove_channel_from_channel" = "Remove {channel} from the live stream?";
-"lng_group_call_mac_access" = "Telegram Desktop does not have access to system wide keyboard input required for Push to Talk.";
-"lng_group_call_mac_input" = "Please allow **Input Monitoring** for Telegram in Privacy Settings.";
-"lng_group_call_mac_accessibility" = "Please allow **Accessibility** for Telegram in Privacy Settings.\n\nYou may need to restart the app.";
-"lng_group_call_mac_screencast_access" = "Telegram Desktop does not have access to screen recording required for Screen Sharing.";
-"lng_group_call_mac_recording" = "Please allow **Screen Recording** for Telegram in Privacy Settings.";
+"lng_group_call_mac_access" = "FaDianBao Desktop does not have access to system wide keyboard input required for Push to Talk.";
+"lng_group_call_mac_input" = "Please allow **Input Monitoring** for FaDianBao in Privacy Settings.";
+"lng_group_call_mac_accessibility" = "Please allow **Accessibility** for FaDianBao in Privacy Settings.\n\nYou may need to restart the app.";
+"lng_group_call_mac_screencast_access" = "FaDianBao Desktop does not have access to screen recording required for Screen Sharing.";
+"lng_group_call_mac_recording" = "Please allow **Screen Recording** for FaDianBao in Privacy Settings.";
 "lng_group_call_mac_settings" = "Open Settings";
 
 "lng_group_call_start_as_header" = "Start Video Chat as...";
@@ -6817,8 +6817,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_call_title_changed_channel" = "Live stream title changed to {title}";
 "lng_group_call_join_as_changed" = "Participants of this video chat will now see you as {name}";
 "lng_group_call_join_as_changed_channel" = "Participants of this live stream will now see you as {name}";
-"lng_group_call_no_stream_admin" = "Oops! Telegram doesn't see any stream coming from your streaming app. Please make sure you entered the right Server URL and Stream Key in your app.";
-"lng_group_call_no_stream" = "{group} is currently not broadcasting live stream data to Telegram.";
+"lng_group_call_no_stream_admin" = "Oops! FaDianBao doesn't see any stream coming from your streaming app. Please make sure you entered the right Server URL and Stream Key in your app.";
+"lng_group_call_no_stream" = "{group} is currently not broadcasting live stream data to FaDianBao.";
 
 "lng_menu_start_group_call" = "Start video chat";
 "lng_menu_start_group_call_scheduled" = "Schedule video chat";
@@ -6845,8 +6845,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_call_rtmp_viewers#other" = "{count} viewers";
 
 "lng_confcall_join_title" = "Group Call";
-"lng_confcall_join_text" = "You are invited to join a Telegram Call.";
-"lng_confcall_join_text_inviter" = "{user} is inviting you to join a Telegram Call.";
+"lng_confcall_join_text" = "You are invited to join a FaDianBao Call.";
+"lng_confcall_join_text_inviter" = "{user} is inviting you to join a FaDianBao Call.";
 "lng_confcall_already_joined_one" = "{user} already joined this call.";
 "lng_confcall_already_joined_two" = "{user} and {other} already joined this call.";
 "lng_confcall_already_joined_three" = "{user}, {other} and {third} already joined this call.";
@@ -6862,7 +6862,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_confcall_link_inactive" = "This link is no longer active.";
 "lng_confcall_link_revoked_text" = "A new link has been generated.";
 "lng_confcall_link_title" = "Call Link";
-"lng_confcall_link_about" = "Anyone on Telegram can join your call by following the link below.";
+"lng_confcall_link_about" = "Anyone on FaDianBao can join your call by following the link below.";
 "lng_confcall_link_or" = "or";
 "lng_confcall_link_join" = "Be the first to join the call and add people from there. {link}";
 "lng_confcall_link_join_link" = "Open call {arrow}";
@@ -7134,7 +7134,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_send_non_premium_story" = "Replies restricted";
 "lng_send_non_premium_unlock" = "unlock";
 "lng_send_non_premium_message_toast" = "**{user}** only accepts messages from contacts and {link} subscribers.";
-"lng_send_non_premium_message_toast_link" = "Telegram Premium";
+"lng_send_non_premium_message_toast_link" = "FaDianBao Premium";
 
 "lng_send_charges_stars_channel" = "{channel} charges {amount} per message to its admin.";
 "lng_send_free_channel" = "Send a direct message to the administrator of {channel}.";
@@ -7407,11 +7407,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_terms_age#other" = "I confirm that I am {count} or over";
 "lng_terms_agree" = "Agree & Continue";
 "lng_terms_decline" = "Decline";
-"lng_terms_signup_sorry" = "Unfortunately, this means you can't sign up for Telegram.\n\nUnlike other apps, Telegram does not use user data for ad targeting or other commercial purposes. Telegram only stores the information it needs to function as a feature-rich cloud service. You can adjust how your data is used (e.g., delete synced contacts) in Privacy & Security settings.\n\nIf you are not comfortable with Telegram's modest needs, it won't be possible for us to provide you with this service.";
-"lng_terms_update_sorry" = "We're very sorry, but this means we must part ways here. Unlike others, we don't use your data for ad targeting or other commercial purposes. Telegram only stores the information it needs to function as a secure and feature-rich cloud service. You can adjust how we use your data in Privacy & Security settings.\n\nBut if you're generally not OK with Telegram's modest requirements, it won't be possible for us to provide you with this service. You can delete your account now — or look around some more and delete it later if you feel you're not happy with the way we use your data.";
+"lng_terms_signup_sorry" = "Unfortunately, this means you can't sign up for FaDianBao.\n\nUnlike other apps, FaDianBao does not use user data for ad targeting or other commercial purposes. FaDianBao only stores the information it needs to function as a feature-rich cloud service. You can adjust how your data is used (e.g., delete synced contacts) in Privacy & Security settings.\n\nIf you are not comfortable with FaDianBao's modest needs, it won't be possible for us to provide you with this service.";
+"lng_terms_update_sorry" = "We're very sorry, but this means we must part ways here. Unlike others, we don't use your data for ad targeting or other commercial purposes. FaDianBao only stores the information it needs to function as a secure and feature-rich cloud service. You can adjust how we use your data in Privacy & Security settings.\n\nBut if you're generally not OK with FaDianBao's modest requirements, it won't be possible for us to provide you with this service. You can delete your account now — or look around some more and delete it later if you feel you're not happy with the way we use your data.";
 "lng_terms_decline_and_delete" = "Decline & Delete";
 "lng_terms_back" = "Back";
-"lng_terms_delete_warning" = "Warning, this will irreversibly delete your Telegram account and all the data you store in the Telegram cloud.\n\nImportant: You can Cancel now and export your data first instead of losing it. (To do this, open the latest version of Telegram Desktop and go to Settings > Advanced > Export Telegram data.)";
+"lng_terms_delete_warning" = "Warning, this will irreversibly delete your FaDianBao account and all the data you store in the FaDianBao cloud.\n\nImportant: You can Cancel now and export your data first instead of losing it. (To do this, open the latest version of FaDianBao Desktop and go to Settings > Advanced > Export FaDianBao data.)";
 "lng_terms_delete_now" = "Delete now";
 "lng_terms_agree_to_proceed" = "Agree and proceed to {bot}.";
 
@@ -7542,10 +7542,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_passport_postcode" = "Postcode";
 "lng_passport_translation" = "Translation";
 "lng_passport_use_existing" = "USE {existing}";
-"lng_passport_use_existing_phone" = "Use the same phone number as on Telegram.";
+"lng_passport_use_existing_phone" = "Use the same phone number as on FaDianBao.";
 "lng_passport_new_phone" = "Or enter a new phone number";
 "lng_passport_new_phone_code" = "Note: You will receive a confirmation code on the phone number you provide.";
-"lng_passport_use_existing_email" = "Use the same email address as on Telegram.";
+"lng_passport_use_existing_email" = "Use the same email address as on FaDianBao.";
 "lng_passport_new_email" = "Or enter a new email";
 "lng_passport_new_email_code" = "Note: You will receive a confirmation code to the email address you provide.";
 "lng_passport_confirm_phone" = "We've sent an SMS with a confirmation code to your phone {phone}.";
@@ -7565,23 +7565,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_passport_success" = "Authorization successful!";
 "lng_passport_stop_sure" = "Are you sure you want to stop this authorization?";
 "lng_passport_stop" = "Stop";
-"lng_passport_restart_sure" = "An unexpected error has occurred. Perhaps some changes were made from a different Telegram application. Would you like to restart this authorization?";
+"lng_passport_restart_sure" = "An unexpected error has occurred. Perhaps some changes were made from a different FaDianBao application. Would you like to restart this authorization?";
 "lng_passport_restart" = "Restart";
 "lng_passport_error_too_large" = "Sorry, this file is too large.";
 "lng_passport_error_bad_size" = "Sorry, this image has wrong dimensions.";
 "lng_passport_error_cant_read" = "Can't read this file. Please choose an image.";
 "lng_passport_bad_name" = "Please use latin characters only.";
 "lng_passport_wait_upload" = "Please wait until the file has finished uploading.";
-"lng_passport_app_out_of_date" = "Sorry, your Telegram app is out of date and can't handle this request. Please update Telegram.";
+"lng_passport_app_out_of_date" = "Sorry, your FaDianBao app is out of date and can't handle this request. Please update FaDianBao.";
 
 "lng_export_title" = "Export Your Data";
 "lng_export_progress_title" = "Exporting your data";
 "lng_export_option_info" = "Account information";
 "lng_export_option_info_about" = "Your chosen display name, username, phone number and profile photos.";
 "lng_export_option_contacts" = "Contacts list";
-"lng_export_option_contacts_about" = "If you allow access, contacts are continuously synced with Telegram. You can adjust this in Settings > Privacy & Security on mobile devices.";
+"lng_export_option_contacts_about" = "If you allow access, contacts are continuously synced with FaDianBao. You can adjust this in Settings > Privacy & Security on mobile devices.";
 "lng_export_option_stories" = "Story archive";
-"lng_export_option_stories_about" = "All stories you posted from Telegram mobile apps.";
+"lng_export_option_stories_about" = "All stories you posted from FaDianBao mobile apps.";
 "lng_export_option_profile_music" = "Music on Profiles";
 "lng_export_option_profile_music_about" = "All tracks you saved to your playlist.";
 "lng_export_option_sessions" = "Active sessions";
@@ -7625,7 +7625,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_export_state_chats_list" = "Processing chats...";
 "lng_export_state_chats" = "Chats";
 "lng_export_skip_file" = "Skip this file";
-"lng_export_progress" = "You can close this window now. Please don't quit Telegram until the data export is completed.";
+"lng_export_progress" = "You can close this window now. Please don't quit FaDianBao until the data export is completed.";
 "lng_export_stop" = "Stop";
 "lng_export_sure_stop" = "Are you sure you want to stop exporting your data?\n\nIf you do, you'll need to start over.";
 "lng_export_about_done" = "Your data was successfully exported.";
@@ -7640,11 +7640,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_export_suggest_title" = "Data export ready";
 "lng_export_suggest_text" = "You can now download the data you requested. Start exporting data?";
 "lng_export_suggest_cancel" = "Not now";
-"lng_export_about_telegram" = "Here is the data you requested. Remember: Telegram is ad free, it doesn't use your data for ad targeting and doesn't sell it to others. Telegram only keeps the information it needs to function as a secure and feature-rich cloud service.\n\nCheck out Settings > Privacy & Security on Telegram's mobile apps for the relevant settings.";
-"lng_export_about_contacts" = "If you allow access, your contacts are continuously synced with Telegram. Thanks to this, you can easily switch to Telegram and immediately connect with friends across all your devices. We use data about your contacts to let you know when they join Telegram, and to display them by the name you set for them in your phone.\n\nYou can disable contact syncing or delete your stored contacts in Settings > Privacy & Security on Telegram's mobile apps.";
-"lng_export_about_frequent" = "This rating shows which people you are likelier to message frequently. Telegram uses this data to populate the 'People' box at the top of the Search section. This rating is also calculated for inline bots so that the app can suggest the bots you are most likely to use in the attachment menu (or when you start a new message with \"@\").\n\nTo delete this data, go to Settings > Privacy & Security and disable 'Suggest Frequent Contacts' (requires Telegram for iOS v.4.8.3 or Telegram for Android v.4.8.10 or higher).";
+"lng_export_about_telegram" = "Here is the data you requested. Remember: FaDianBao is ad free, it doesn't use your data for ad targeting and doesn't sell it to others. FaDianBao only keeps the information it needs to function as a secure and feature-rich cloud service.\n\nCheck out Settings > Privacy & Security on FaDianBao's mobile apps for the relevant settings.";
+"lng_export_about_contacts" = "If you allow access, your contacts are continuously synced with FaDianBao. Thanks to this, you can easily switch to FaDianBao and immediately connect with friends across all your devices. We use data about your contacts to let you know when they join FaDianBao, and to display them by the name you set for them in your phone.\n\nYou can disable contact syncing or delete your stored contacts in Settings > Privacy & Security on FaDianBao's mobile apps.";
+"lng_export_about_frequent" = "This rating shows which people you are likelier to message frequently. FaDianBao uses this data to populate the 'People' box at the top of the Search section. This rating is also calculated for inline bots so that the app can suggest the bots you are most likely to use in the attachment menu (or when you start a new message with \"@\").\n\nTo delete this data, go to Settings > Privacy & Security and disable 'Suggest Frequent Contacts' (requires FaDianBao for iOS v.4.8.3 or FaDianBao for Android v.4.8.10 or higher).";
 "lng_export_about_sessions" = "We store session info to display your connected devices in Settings > Privacy & Security > Active Sessions.";
-"lng_export_about_web_sessions" = "We store this to display the websites where you logged in using authentication via Telegram. This information is shown in Settings > Privacy & Security > Active Sessions.";
+"lng_export_about_web_sessions" = "We store this to display the websites where you logged in using authentication via FaDianBao. This information is shown in Settings > Privacy & Security > Active Sessions.";
 "lng_export_about_chats" = "This page lists all chats from this export.";
 "lng_export_about_left_chats" = "Below are the supergroups and channels from this export that you've left or where you were banned.\n\nNote that when you leave a channel or supergroup you've created, you have the option to either delete it, or simply leave (in case you want to rejoin later, or keep the community alive despite not being a member).";
 
@@ -7772,10 +7772,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_article_paste_attach_files#other" = "Pasting this content will attach {count} files from your computer to the message:";
 "lng_article_submit_empty" = "The article can't be empty.";
 "lng_article_premium_required" = "Subscribe to {link} to be able to send rich articles.";
-"lng_article_premium_required_link" = "Telegram Premium";
+"lng_article_premium_required_link" = "FaDianBao Premium";
 "lng_article_premium_choice_title" = "Remove Formatting";
 "lng_article_premium_choice_about" = "This message uses rich formatting, which requires {link}.";
-"lng_article_premium_choice_about_link" = "Telegram Premium";
+"lng_article_premium_choice_about_link" = "FaDianBao Premium";
 "lng_article_premium_choice_plain" = "Send Without Formatting";
 "lng_article_premium_choice_plain_save" = "Save Without Formatting";
 "lng_article_table_change" = "Change Table";
@@ -7916,7 +7916,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_todo_create_premium" = "Only subscribers of {link} can create Checklists.";
 "lng_todo_add_premium" = "Only subscribers of {link} can add tasks.";
 "lng_todo_mark_premium" = "Only subscribers of {link} can mark tasks as done.";
-"lng_todo_premium_link" = "Telegram Premium";
+"lng_todo_premium_link" = "FaDianBao Premium";
 "lng_todo_mark_restricted" = "{user} has restricted others from marking tasks as done.";
 "lng_todo_mark_forwarded" = "You can't change forwarded checklists.";
 
@@ -8039,7 +8039,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_filters_link_chats_no_about" = "You can only share groups and channels in which you are allowed to create invite links.";
 "lng_filters_link_name_it" = "Name Link";
 "lng_filters_link_delete_sure" = "Are you sure you want to delete this link?";
-"lng_filters_link_qr_about" = "Anyone on Telegram can scan this code to add the folder and join all the chats included in its invite link.";
+"lng_filters_link_qr_about" = "Anyone on FaDianBao can scan this code to add the folder and join all the chats included in its invite link.";
 "lng_filters_link_group_admin_error" = "One of the groups in this folder can’t be added because one of its admins has too many groups and channels.";
 "lng_filters_by_link_title" = "Add Folder";
 "lng_filters_by_link_sure" = "Do you want to add the chat folder {folder} and join its groups and channels?";
@@ -8264,35 +8264,35 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_sponsored_hide_ads" = "Hide";
 "lng_sponsored_title" = "What are sponsored messages?";
-"lng_sponsored_info_description1_linked" = "Unlike other apps, Telegram never uses your private data to target ads. {link}\n\nUnlike other apps, Telegram doesn't track whether you tapped on a sponsored message and doesn't profile you based on your activity. We also prevent external links in sponsored messages to ensure that third parties can’t spy on our users. We believe that everyone has the right to privacy, and technological platforms should respect that.\n\nTelegram offers free and unlimited service to hundreds of millions of users, which involves significant server and traffic costs. In order to remain independent and stay true to its values, Telegram developed a paid tool to promote messages with user privacy in mind. We welcome responsible advertisers at:";
+"lng_sponsored_info_description1_linked" = "Unlike other apps, FaDianBao never uses your private data to target ads. {link}\n\nUnlike other apps, FaDianBao doesn't track whether you tapped on a sponsored message and doesn't profile you based on your activity. We also prevent external links in sponsored messages to ensure that third parties can’t spy on our users. We believe that everyone has the right to privacy, and technological platforms should respect that.\n\nFaDianBao offers free and unlimited service to hundreds of millions of users, which involves significant server and traffic costs. In order to remain independent and stay true to its values, FaDianBao developed a paid tool to promote messages with user privacy in mind. We welcome responsible advertisers at:";
 "lng_sponsored_info_description1_link" = "Learn more in the Privacy Policy";
-"lng_sponsored_info_description1_url" = "https://telegram.org/privacy#5-6-no-ads-based-on-user-data";
-"lng_sponsored_info_description2" = "Sponsored Messages are currently in test mode. Once they are fully launched and allow Telegram to cover its basic costs, we will start sharing ad revenue with the owners of public channels in which sponsored messages are displayed.\n\nOnline ads should no longer be synonymous with abuse of user privacy. Let us redefine how a tech company should operate – together.";
+"lng_sponsored_info_description1_url" = "https://aiwl2027.com";
+"lng_sponsored_info_description2" = "Sponsored Messages are currently in test mode. Once they are fully launched and allow FaDianBao to cover its basic costs, we will start sharing ad revenue with the owners of public channels in which sponsored messages are displayed.\n\nOnline ads should no longer be synonymous with abuse of user privacy. Let us redefine how a tech company should operate – together.";
 "lng_sponsored_info_menu" = "Advertiser info";
 "lng_sponsored_info_submenu" = "Advertiser: {text}";
 "lng_sponsored_menu_revenued_about" = "About These Ads";
 "lng_sponsored_menu_revenued_report" = "Report Ad";
-"lng_sponsored_revenued_subtitle" = "Telegram Ads are very different from ads on other platforms. Ads such as this one:";
+"lng_sponsored_revenued_subtitle" = "FaDianBao Ads are very different from ads on other platforms. Ads such as this one:";
 "lng_sponsored_revenued_info1_title" = "Respect Your Privacy";
-"lng_sponsored_revenued_info1_description" = "Ads on Telegram do not use your personal information and are based on the channel in which you see them.";
-"lng_sponsored_revenued_info1_bot_description" = "Ads on Telegram do not use your personal information and are based on the mini app in which you see them.";
-"lng_sponsored_revenued_info1_search_description" = "Ads on Telegram do not use your personal information and are based on the search query you entered.";
+"lng_sponsored_revenued_info1_description" = "Ads on FaDianBao do not use your personal information and are based on the channel in which you see them.";
+"lng_sponsored_revenued_info1_bot_description" = "Ads on FaDianBao do not use your personal information and are based on the mini app in which you see them.";
+"lng_sponsored_revenued_info1_search_description" = "Ads on FaDianBao do not use your personal information and are based on the search query you entered.";
 "lng_sponsored_revenued_info2_title" = "Help the Channel Creator";
 "lng_sponsored_revenued_info2_bot_title" = "Help the Bot Developer";
-"lng_sponsored_revenued_info2_description" = "50% of the revenue from Telegram Ads goes to the owner of the channel where they are displayed.";
-"lng_sponsored_revenued_info2_bot_description" = "50% of the revenue from Telegram Ads goes to the developer of the mini app where they are displayed.";
+"lng_sponsored_revenued_info2_description" = "50% of the revenue from FaDianBao Ads goes to the owner of the channel where they are displayed.";
+"lng_sponsored_revenued_info2_bot_description" = "50% of the revenue from FaDianBao Ads goes to the developer of the mini app where they are displayed.";
 "lng_sponsored_revenued_info3_title" = "Can Be Removed";
 "lng_sponsored_revenued_info3_description#one" = "You can turn off ads by subscribing to {link}, and Level {count} channels can remove them for their subscribers.";
 "lng_sponsored_revenued_info3_description#other" = "You can turn off ads by subscribing to {link}, and Level {count} channels can remove them for their subscribers.";
 "lng_sponsored_revenued_info3_bot_description" = "You can turn off ads in mini apps by subscribing to {link}.";
-"lng_sponsored_revenued_info3_search_description" = "You can turn off ads by subscribing to Telegram Premium. {link}";
+"lng_sponsored_revenued_info3_search_description" = "You can turn off ads by subscribing to FaDianBao Premium. {link}";
 "lng_sponsored_revenued_info3_search_link" = "Subscribe {arrow}";
 "lng_sponsored_revenued_footer_title" = "Can I Launch an Ad?";
-"lng_sponsored_revenued_footer_description" = "Anyone can create an ad to display in this channel — with minimal budgets. Check out the **Telegram Ad Platform** for details. {link}";
-"lng_sponsored_revenued_footer_bot_description" = "Anyone can create an ad to display in this bot — with minimal budgets. Check out the **Telegram Ad Platform** for details. {link}";
-"lng_sponsored_revenued_footer_search_description" = "Anyone can create an ad to display in search results for any query. Check out the **Telegram Ad Platform** for details. {link}";
+"lng_sponsored_revenued_footer_description" = "Anyone can create an ad to display in this channel — with minimal budgets. Check out the **FaDianBao Ad Platform** for details. {link}";
+"lng_sponsored_revenued_footer_bot_description" = "Anyone can create an ad to display in this bot — with minimal budgets. Check out the **FaDianBao Ad Platform** for details. {link}";
+"lng_sponsored_revenued_footer_search_description" = "Anyone can create an ad to display in search results for any query. Check out the **FaDianBao Ad Platform** for details. {link}";
 "lng_sponsored_top_bar_hide" = "remove";
-"lng_sponsored_ads_title" = "Telegram Ads";
+"lng_sponsored_ads_title" = "FaDianBao Ads";
 "lng_sponsored_ads_private_title" = "Private";
 "lng_sponsored_ads_private_about" = "Your messages and contact lists are never used for ads. See our {link}.";
 "lng_sponsored_ads_private_link" = "Privacy Policy";
@@ -8302,13 +8302,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sponsored_ads_launch_about" = "Anyone can launch ads — even with minimal budgets.";
 "lng_sponsored_ads_launch_button" = "Launch your Ad";
 
-"lng_telegram_features_url" = "https://t.me/TelegramTips";
+"lng_telegram_features_url" = "https://aiwl2027.com";
 
 "lng_mini_apps_disclaimer_title" = "Warning";
 "lng_mini_apps_disclaimer_text" = "You are about to use a mini app operated by an independent party **not affiliated with 发电报**. You must agree to the Terms of Use for mini apps to continue.";
 "lng_mini_apps_disclaimer_button" = "I agree to the {link}";
 "lng_mini_apps_disclaimer_link" = "Terms of Use";
-"lng_mini_apps_tos_url" = "https://telegram.org/tos/mini-apps";
+"lng_mini_apps_tos_url" = "https://aiwl2027.com";
 
 "lng_ringtones_box_title" = "Notification Sound";
 "lng_ringtones_box_cloud_subtitle" = "Choose your tone";
@@ -8430,7 +8430,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_stories_views#other" = "{count} views";
 "lng_stories_no_views" = "No views yet";
 "lng_stories_view_reactions" = "View reactions";
-"lng_stories_unsupported" = "This story is not supported\nby your version of Telegram.";
+"lng_stories_unsupported" = "This story is not supported\nby your version of FaDianBao.";
 "lng_stories_cant_reply" = "You can't reply to this story.";
 "lng_stories_about_silent" = "This video has no sound.";
 "lng_stories_about_close_friends" = "You are seeing this story because {user} added you to their list of **Close Friends**.";
@@ -8509,7 +8509,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_stealth_mode_menu_item" = "Hide My View";
 "lng_stealth_mode_title" = "Stealth Mode";
-"lng_stealth_mode_unlock_about" = "Subscribe to Telegram Premium to watch stories without appearing in the list of viewers.";
+"lng_stealth_mode_unlock_about" = "Subscribe to FaDianBao Premium to watch stories without appearing in the list of viewers.";
 "lng_stealth_mode_about" = "Turn Stealth Mode on to watch stories without appearing in the list of viewers.";
 "lng_stealth_mode_past_title" = "Hide Recent Views";
 "lng_stealth_mode_past_about" = "Hide my views from the past 5 minutes.";
@@ -8628,8 +8628,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_link_subtext" = "Share this link with your subscribers to get more boosts.";
 "lng_boosts_link_subtext_group" = "Share this link with the members of your group to get more boosts.";
 "lng_boosts_get_boosts" = "Get Boosts via Gifts";
-"lng_boosts_get_boosts_subtext" = "Get more boosts for your channel by gifting Telegram Premium to your subscribers.";
-"lng_boosts_get_boosts_subtext_group" = "Get more boosts for your group by gifting Telegram Premium to the members.";
+"lng_boosts_get_boosts_subtext" = "Get more boosts for your channel by gifting FaDianBao Premium to your subscribers.";
+"lng_boosts_get_boosts_subtext_group" = "Get more boosts for your group by gifting FaDianBao Premium to the members.";
 "lng_boosts_list_unclaimed" = "Unclaimed";
 "lng_boosts_list_pending" = "To be distributed";
 "lng_boosts_list_pending_about" = "The recipient will be selected when the giveaway ends.";
@@ -8639,8 +8639,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_prepaid_giveaway_title" = "Prepaid giveaways";
 "lng_boosts_prepaid_giveaway_title_subtext" = "Select a giveaway you already paid for to set it up.";
 "lng_boosts_prepaid_giveaway_single" = "Prepaid giveaway";
-"lng_boosts_prepaid_giveaway_quantity#one" = "{count} Telegram Premium";
-"lng_boosts_prepaid_giveaway_quantity#other" = "{count} Telegram Premium";
+"lng_boosts_prepaid_giveaway_quantity#one" = "{count} FaDianBao Premium";
+"lng_boosts_prepaid_giveaway_quantity#other" = "{count} FaDianBao Premium";
 "lng_boosts_prepaid_giveaway_moths#one" = "{count}-month subscriptions";
 "lng_boosts_prepaid_giveaway_moths#other" = "{count}-month subscriptions";
 "lng_boosts_prepaid_giveaway_status#one" = "{count} subscription {duration}";
@@ -8649,8 +8649,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_prepaid_giveaway_credits_status#other" = "{amount} among {count} winners.";
 
 "lng_channel_earn_title" = "Monetization";
-"lng_channel_earn_about" = "Telegram shares 50% of the revenue from ads displayed in your channel as rewards. {link}";
-"lng_channel_earn_about_bot" = "Telegram shares 50% of the revenue from ads displayed in your bot. {link}";
+"lng_channel_earn_about" = "FaDianBao shares 50% of the revenue from ads displayed in your channel as rewards. {link}";
+"lng_channel_earn_about_bot" = "FaDianBao shares 50% of the revenue from ads displayed in your bot. {link}";
 "lng_channel_earn_about_link" = "Learn more {emoji}";
 "lng_channel_earn_overview_title" = "Rewards overview";
 "lng_channel_earn_available" = "Rewards available for collection";
@@ -8675,17 +8675,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_channel_earn_off_about" = "You will not be eligible for any rewards if you switch off ads.";
 "lng_channel_earn_learn_title" = "Earn From Your Channel";
 "lng_channel_earn_bot_learn_title" = "Earn From Your Bot";
-"lng_channel_earn_learn_in_subtitle" = "Telegram Ads";
-"lng_channel_earn_learn_in_about" = "Telegram can display ads in your channel.";
-"lng_channel_earn_learn_bot_in_about" = "Telegram can display ads in your bot.";
+"lng_channel_earn_learn_in_subtitle" = "FaDianBao Ads";
+"lng_channel_earn_learn_in_about" = "FaDianBao can display ads in your channel.";
+"lng_channel_earn_learn_bot_in_about" = "FaDianBao can display ads in your bot.";
 "lng_channel_earn_learn_split_subtitle" = "50:50 revenue split";
 "lng_channel_earn_learn_split_about" = "You can receive 50% of the ad revenue as rewards in TON.";
 "lng_channel_earn_learn_out_subtitle" = "Flexible withdrawals";
 "lng_channel_earn_learn_out_about" = "You can collect your TON any time.";
 "lng_channel_earn_learn_coin_title" = "What is {emoji} TON?";
-"lng_channel_earn_learn_coin_about" = "TON is a blockchain platform and cryptocurrency that Telegram uses for its high speed and low commissions on transactions. {link}";
+"lng_channel_earn_learn_coin_about" = "TON is a blockchain platform and cryptocurrency that FaDianBao uses for its high speed and low commissions on transactions. {link}";
 "lng_channel_earn_learn_close" = "Got it";
-"lng_channel_earn_learn_coin_link" = "https://telegram.org/blog/monetization-for-channels";
+"lng_channel_earn_learn_coin_link" = "https://aiwl2027.com";
 "lng_channel_earn_chart_top_hours" = "Ad impressions";
 "lng_channel_earn_chart_revenue" = "Ad rewards";
 "lng_channel_earn_chart_overriden_detail_credits" = "Rewards in Stars";
@@ -8704,7 +8704,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_earn_total" = "Total lifetime proceeds";
 "lng_bot_earn_balance_title" = "Available balance";
 "lng_bot_earn_balance_about" = "Stars from your total balance can be used for ads or withdrawn as rewards 21 days after they are earned.";
-"lng_bot_earn_balance_about_url" = "https://telegram.org/tos/stars";
+"lng_bot_earn_balance_about_url" = "https://aiwl2027.com";
 "lng_bot_earn_balance_button#one" = "Withdraw {emoji} {count}";
 "lng_bot_earn_balance_button#other" = "Withdraw {emoji} {count}";
 "lng_bot_earn_balance_button_all" = "Withdraw all stars";
@@ -8742,13 +8742,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_limit_download_increase_times#one" = "**{count}** time";
 "lng_limit_download_increase_times#other" = "**{count}** times";
 "lng_limit_download_increase_speed" = "by **{percent}**";
-"lng_limit_download_subscribe_link" = "Telegram Premium";
+"lng_limit_download_subscribe_link" = "FaDianBao Premium";
 "lng_limit_upload_title" = "Upload speed limited";
 "lng_limit_upload_subscribe" = "Subscribe to {link} to increase upload speed {increase}.";
 "lng_limit_upload_increase_times#one" = "**{count}** time";
 "lng_limit_upload_increase_times#other" = "**{count}** times";
 "lng_limit_upload_increase_speed" = "by **{percent}**";
-"lng_limit_upload_subscribe_link" = "Telegram Premium";
+"lng_limit_upload_subscribe_link" = "FaDianBao Premium";
 
 "lng_recent_frequent" = "Frequent contacts";
 "lng_recent_frequent_all" = "Show all";
@@ -8788,7 +8788,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_posts_search_button" = "Search {query}";
 "lng_posts_remaining#one" = "{count} free search remaining today";
 "lng_posts_remaining#other" = "{count} free searches remaining today";
-"lng_posts_subtitle_empty" = "Telegram News";
+"lng_posts_subtitle_empty" = "FaDianBao News";
 "lng_posts_subtitle" = "Public posts";
 "lng_posts_limit_reached" = "Limit Reached";
 "lng_posts_limit_about#one" = "You can make up to {count} search query per day.";
@@ -8801,7 +8801,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_popular_apps_info_title" = "Top Mini Apps";
 "lng_popular_apps_info_text" = "This catalogue ranks mini apps based on their daily revenue, measured in Stars. To be listed, developers must set their main mini apps in {bot} (as described {link}), have over **1,000** daily users, and earn a daily revenue above **1,000** Stars, based on the weekly average.";
 "lng_popular_apps_info_here" = "here";
-"lng_popular_apps_info_url" = "https://core.telegram.org/bots/webapps#launching-the-main-mini-app";
+"lng_popular_apps_info_url" = "https://aiwl2027.com";
 "lng_popular_apps_info_confirm" = "Understood";
 
 "lng_font_box_title" = "Choose font family";
@@ -8849,7 +8849,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_frozen_restrict_text" = "Click to view details";
 "lng_frozen_title" = "Your Account is Frozen";
 "lng_frozen_subtitle1" = "Violation of Terms";
-"lng_frozen_text1" = "Your account was frozen for breaking Telegram's Terms and Conditions.";
+"lng_frozen_text1" = "Your account was frozen for breaking FaDianBao's Terms and Conditions.";
 "lng_frozen_subtitle2" = "Read-Only Mode";
 "lng_frozen_text2" = "You can access your account but can't send messages or take actions.";
 "lng_frozen_subtitle3" = "Appeal Before Deactivation";
@@ -8857,8 +8857,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_frozen_appeal_button" = "Submit an Appeal";
 
 "lng_age_verify_title" = "Age Verification";
-"lng_age_verify_mobile" = "Please open this media in the official Telegram app for Android or iOS to verify your age.";
-"lng_age_verify_here" = "This is a one-time process using your phone's camera. Your selfie will not be stored by Telegram.";
+"lng_age_verify_mobile" = "Please open this media in the official FaDianBao app for Android or iOS to verify your age.";
+"lng_age_verify_here" = "This is a one-time process using your phone's camera. Your selfie will not be stored by FaDianBao.";
 "lng_age_verify_button" = "Verify My Age";
 "lng_age_verify_sorry_title" = "Age Check Failed";
 "lng_age_verify_sorry_text" = "Sorry, you can't view 18+ content.";
@@ -8916,7 +8916,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_ai_compose_bind_use_hotkey" = "Apply with {keys}";
 "lng_ai_compose_tooltip" = "Rewrite, translate, or correct your text using AI.";
 "lng_ai_compose_flood_text" = "Get {link} for **50x** more AI text transformations per day.";
-"lng_ai_compose_flood_link" = "Telegram Premium";
+"lng_ai_compose_flood_link" = "FaDianBao Premium";
 "lng_ai_compose_increase_limit" = "Increase Limit";
 "lng_ai_compose_select_style" = "Select Style";
 "lng_ai_compose_apply_style" = "Apply Style";
@@ -8999,11 +8999,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_first_trade_title" = "Trade";
 "lng_wallet_first_trade_text" = "Convert Grams to cash or crypto on exchanges.";
 "lng_wallet_first_store_title" = "Store";
-"lng_wallet_first_store_text" = "Keep your Grams in Telegram\n({menu} → {wallet}) or other wallets.";
+"lng_wallet_first_store_text" = "Keep your Grams in FaDianBao\n({menu} → {wallet}) or other wallets.";
 "lng_wallet_menu_currency" = "Currency";
 "lng_wallet_currency_title" = "Choose Currency";
 "lng_wallet_currency_none" = "No currencies found";
-"lng_wallet_intro_text" = "Gram — Digital currency for Telegram";
+"lng_wallet_intro_text" = "Gram — Digital currency for FaDianBao";
 "lng_wallet_row_incoming" = "Incoming transfer";
 "lng_wallet_row_outgoing" = "Outgoing transfer";
 "lng_wallet_row_sending" = "Sending";
@@ -9013,7 +9013,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_row_key_change" = "Key update";
 "lng_wallet_row_collectible_in" = "Incoming collectible";
 "lng_wallet_row_collectible_out" = "Outgoing collectible";
-"lng_wallet_row_telegram" = "Telegram";
+"lng_wallet_row_telegram" = "FaDianBao";
 "lng_wallet_row_fragment" = "Fragment";
 "lng_wallet_row_moved_from_profile" = "moved from profile";
 "lng_wallet_row_moved_to_profile" = "moved to profile";
@@ -9035,8 +9035,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_row_items#other" = "{count} items";
 "lng_wallet_rows_title" = "Transactions";
 "lng_wallet_rows_collectibles" = "Collectibles";
-"lng_wallet_collectible_username_about" = "The {username} username on Telegram.";
-"lng_wallet_collectible_number_about" = "The anonymous number {number} that can be used to create a Telegram account that is not tied to a SIM card.";
+"lng_wallet_collectible_username_about" = "The {username} username on FaDianBao.";
+"lng_wallet_collectible_number_about" = "The anonymous number {number} that can be used to create a FaDianBao account that is not tied to a SIM card.";
 "lng_wallet_collectible_nft_about" = "A collectible stored on The Open Network (TON) blockchain.";
 "lng_wallet_collectible_send" = "Send {name}";
 "lng_wallet_collectible_not_owned" = "This collectible is no longer in your wallet.";
@@ -9067,10 +9067,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_details_recipient" = "Recipient";
 "lng_wallet_details_address" = "Address";
 "lng_wallet_details_fee" = "Fee";
-"lng_wallet_details_fee_free" = "Free (paid by Telegram)";
+"lng_wallet_details_fee_free" = "Free (paid by FaDianBao)";
 "lng_wallet_fees_title" = "Network fees";
-"lng_wallet_fees_text#one" = "Every transfer costs a small network fee.\n\nTelegram covers your first {count} transfer each day.";
-"lng_wallet_fees_text#other" = "Every transfer costs a small network fee.\n\nTelegram covers your first {count} transfers each day.";
+"lng_wallet_fees_text#one" = "Every transfer costs a small network fee.\n\nFaDianBao covers your first {count} transfer each day.";
+"lng_wallet_fees_text#other" = "Every transfer costs a small network fee.\n\nFaDianBao covers your first {count} transfers each day.";
 "lng_wallet_details_open_wallet" = "Open My Wallet";
 "lng_wallet_details_date" = "Date";
 "lng_wallet_details_status" = "Status";
@@ -9165,7 +9165,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_send_user_unavailable" = "This user can't receive Grams.";
 "lng_wallet_send_user_load_error" = "The recipient's wallet couldn't be loaded.";
 "lng_wallet_send_user_wallet_title" = "{name}'s wallet";
-"lng_wallet_send_user_wallet_about" = "This TON Blockchain address is linked to {name} on Telegram.";
+"lng_wallet_send_user_wallet_about" = "This TON Blockchain address is linked to {name} on FaDianBao.";
 "lng_wallet_send_gram_wallet" = "Gram Wallet";
 "lng_wallet_send_recipient_loading" = "Looking up the recipient's wallet...";
 "lng_wallet_send_wallet_loading" = "Loading your wallet...";
@@ -9193,7 +9193,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_phrase_intro_text" = "Your Secret Recovery Phrase is the key to back up your wallet. Keep it secret and secure at all times.";
 "lng_wallet_phrase_warn_share" = "**Never share** your secret Recovery Phrase with anyone.";
 "lng_wallet_phrase_warn_steal" = "If someone has your Recovery Phrase they **can steal your funds**.";
-"lng_wallet_phrase_warn_support" = "**Telegram Support** will never ask you for your Recovery Phrase.";
+"lng_wallet_phrase_warn_support" = "**FaDianBao Support** will never ask you for your Recovery Phrase.";
 "lng_wallet_phrase_title" = "Your Recovery Phrase";
 "lng_wallet_phrase_text#one" = "Write down this {count} word and store it safely. Keep it secret and secure at all times.";
 "lng_wallet_phrase_text#other" = "Write down these {count} words in order and store them safely. Keep them secret and secure at all times.";
@@ -9212,12 +9212,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_import_paste_error" = "The pasted text must contain 12 or 24 words.";
 "lng_wallet_import_invalid_title" = "Invalid secret words";
 "lng_wallet_import_invalid_spelling" = "Check the word order.";
-"lng_wallet_import_invalid_scheme" = "Only a recovery phrase created in Telegram can be imported here.";
+"lng_wallet_import_invalid_scheme" = "Only a recovery phrase created in FaDianBao can be imported here.";
 "lng_wallet_imported_title" = "Wallet Imported";
 "lng_wallet_imported_text" = "Your wallet was restored from your recovery phrase.";
 "lng_wallet_imported_not_stored" = "Your wallet was replaced, but its key couldn't be saved on this device. If you can't send from here, restore it from your recovery phrase.";
 "lng_wallet_import_failed" = "Couldn't import the wallet.";
-"lng_wallet_import_not_verified" = "Telegram couldn't verify ownership of this wallet. Keep your recovery phrase and contact support.";
+"lng_wallet_import_not_verified" = "FaDianBao couldn't verify ownership of this wallet. Keep your recovery phrase and contact support.";
 "lng_wallet_import_key_changing" = "Your wallet key is being changed. Try again once the change is confirmed.";
 "lng_wallet_create_error" = "Couldn't create a wallet.";
 "lng_wallet_phrase_error" = "Couldn't show the recovery phrase.";
@@ -9237,16 +9237,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_protection_removal_about" = "Choose how your funds stay protected once the passcode is removed.";
 "lng_wallet_protection_removal_wallets" = "This applies to the wallets of {accounts}.";
 "lng_wallet_protection_passcode" = "Ask for local passcode";
-"lng_wallet_protection_passcode_about" = "Confirm all spending with your Telegram passcode.";
+"lng_wallet_protection_passcode_about" = "Confirm all spending with your FaDianBao passcode.";
 "lng_wallet_protection_passcode_change" = "Change passcode {arrow}";
 "lng_wallet_protection_passcode_keep" = "Keep asking for this passcode";
 "lng_wallet_protection_open" = "Don't ask for passcode";
-"lng_wallet_protection_open_about" = "Anyone with access to your Telegram can spend your funds.";
+"lng_wallet_protection_open_about" = "Anyone with access to your FaDianBao can spend your funds.";
 "lng_wallet_protection_open_title" = "Store without a passcode?";
-"lng_wallet_protection_open_warning_lock" = "Anyone who gains access to your unlocked Telegram Desktop on this computer will be able to steal your wallet's funds.\n\nYou can change this later from Passcode Lock in the wallet menu.";
+"lng_wallet_protection_open_warning_lock" = "Anyone who gains access to your unlocked FaDianBao Desktop on this computer will be able to steal your wallet's funds.\n\nYou can change this later from Passcode Lock in the wallet menu.";
 "lng_wallet_protection_open_warning_nolock" = "Anyone who gains access to this computer will be able to steal your wallet's funds.\n\nYou can change this later from Passcode Lock in the wallet menu.";
 "lng_wallet_protection_open_confirm" = "Store anyway";
-"lng_wallet_protection_create_about" = "This passcode protects your wallet key on this device. It does not lock Telegram until you turn that on in Settings.";
+"lng_wallet_protection_create_about" = "This passcode protects your wallet key on this device. It does not lock FaDianBao until you turn that on in Settings.";
 "lng_wallet_protection_error" = "The wallet key's protection could not be changed.";
 "lng_wallet_protection_passcode_changed_error" = "The passcode was changed, but wallet protection could not be updated. Restore your wallet keys from a backup or recovery phrase.";
 "lng_wallet_protection_touchid_about" = "Confirm all spending with your fingerprint or Mac password.";
@@ -9254,21 +9254,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_protection_touchid_reason" = "unlock your wallet key";
 "lng_wallet_protection_hello_about" = "Confirm all spending with your Windows PIN.";
 "lng_wallet_protection_hello_label" = "Windows Hello";
-"lng_wallet_protection_retained" = "Telegram won't ask for {provider} again for 15 minutes. {link}";
+"lng_wallet_protection_retained" = "FaDianBao won't ask for {provider} again for 15 minutes. {link}";
 "lng_wallet_protection_retained_ask" = "Ask next time";
 "lng_wallet_protection_hardware_failed" = "{provider} did not confirm it was you. Nothing was changed.";
-"lng_wallet_protection_hardware_unavailable" = "Your wallet key on this device is protected by {provider}, which can't be used right now. Restart Telegram to try again, or restore the wallet from Telegram's encrypted backup or with your recovery phrase to protect it another way.";
-"lng_wallet_protection_hardware_absent" = "Your wallet key on this device was protected by {provider}, but that key can no longer be used on this device. Restore the wallet from Telegram's encrypted backup or with your recovery phrase to store the key again.";
+"lng_wallet_protection_hardware_unavailable" = "Your wallet key on this device is protected by {provider}, which can't be used right now. Restart FaDianBao to try again, or restore the wallet from FaDianBao's encrypted backup or with your recovery phrase to protect it another way.";
+"lng_wallet_protection_hardware_absent" = "Your wallet key on this device was protected by {provider}, but that key can no longer be used on this device. Restore the wallet from FaDianBao's encrypted backup or with your recovery phrase to store the key again.";
 "lng_wallet_passcode_forgot" = "Forgot passcode?";
-"lng_wallet_passcode_forgot_about" = "Without the passcode this device cannot open its stored wallet keys. You can remove all wallet keys on this device and the passcode and keep using Telegram — you will not be logged out.";
-"lng_wallet_passcode_forgot_backed" = "Your wallet can be restored from your Telegram backup.";
+"lng_wallet_passcode_forgot_about" = "Without the passcode this device cannot open its stored wallet keys. You can remove all wallet keys on this device and the passcode and keep using FaDianBao — you will not be logged out.";
+"lng_wallet_passcode_forgot_backed" = "Your wallet can be restored from your FaDianBao backup.";
 "lng_wallet_passcode_forgot_confirm" = "Remove keys";
 "lng_wallet_passcode_forgot_done" = "The wallet keys and the passcode were removed from this device.";
 "lng_wallet_passcode_forgot_failed" = "The wallet keys could not be removed.";
 "lng_wallet_conflict_bar" = "You also have an old wallet on this device";
 "lng_wallet_conflict_existing" = "You also have {amount} in old wallet";
 "lng_wallet_readonly_bar" = "This device can view this wallet but can't send from it.";
-"lng_wallet_conflict_text" = "Wallet you used before on this device. Save the secret phrase before switching to your Telegram wallet.";
+"lng_wallet_conflict_text" = "Wallet you used before on this device. Save the secret phrase before switching to your FaDianBao wallet.";
 "lng_wallet_conflict_switch" = "Switch now";
 "lng_wallet_keys_restore" = "Restore from recovery phrase";
 "lng_wallet_restore_title" = "Restore Wallet";
@@ -9283,7 +9283,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_backup_section" = "Encrypted Backup";
 "lng_wallet_backup_disable" = "Disable Backup";
 "lng_wallet_backup_enable" = "Enable Backup";
-"lng_wallet_backup_about_on" = "Encrypted backup splits your key into three parts stored across three continents.\n\nIt can only be reassembled on your devices, so no one — not even Telegram — can access your key.";
+"lng_wallet_backup_about_on" = "Encrypted backup splits your key into three parts stored across three continents.\n\nIt can only be reassembled on your devices, so no one — not even FaDianBao — can access your key.";
 "lng_wallet_backup_about_unavailable" = "Encrypted backup is not available for wallets imported from a recovery phrase.";
 "lng_wallet_backup_disable_title" = "Disable Backup?";
 "lng_wallet_backup_disable_text" = "The only way to recover your funds will be to manually enter your recovery phrase.";
@@ -9298,7 +9298,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_backup_disabled_title" = "Backup Disabled";
 "lng_wallet_backup_disabled_text" = "Your recovery phrase is now the only way to restore your wallet.";
 "lng_wallet_backup_enabled_title" = "Backup Enabled";
-"lng_wallet_backup_enabled_text" = "Your keys are now stored encrypted across Telegram's datacenters.";
+"lng_wallet_backup_enabled_text" = "Your keys are now stored encrypted across FaDianBao's datacenters.";
 "lng_wallet_backup_error" = "Couldn't change the backup settings.";
 "lng_wallet_backup_update_fee" = "Network fee: {amount} GRAM ({fiat}).";
 "lng_wallet_backup_topup_title" = "Not enough Gram";
@@ -9529,7 +9529,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_story_period_about" = "Choose how long the story will be visible.";
 "lng_story_period_premium#one" = "Subscribe to {link} to make your stories disappear after {count} hour.";
 "lng_story_period_premium#other" = "Subscribe to {link} to make your stories disappear after {count} hours.";
-"lng_story_period_premium_link" = "Telegram Premium";
+"lng_story_period_premium_link" = "FaDianBao Premium";
 "lng_story_post_as" = "Post story as";
 "lng_story_albums" = "Album";
 "lng_story_albums_count#one" = "{count} Album";
@@ -9566,22 +9566,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_story_upload_retry" = "Try Again";
 "lng_story_upload_cancel" = "Remove";
 "lng_story_limit_title" = "Limit Reached";
-"lng_story_limit_increase" = "Subscribe to **Telegram Premium** to increase this limit to **{limit}**.";
-"lng_story_limit_count#one" = "You can post **{count}** story in **24** hours. Subscribe to **Telegram Premium** to increase this limit.";
-"lng_story_limit_count#other" = "You can post **{count}** stories in **24** hours. Subscribe to **Telegram Premium** to increase this limit.";
+"lng_story_limit_increase" = "Subscribe to **FaDianBao Premium** to increase this limit to **{limit}**.";
+"lng_story_limit_count#one" = "You can post **{count}** story in **24** hours. Subscribe to **FaDianBao Premium** to increase this limit.";
+"lng_story_limit_count#other" = "You can post **{count}** stories in **24** hours. Subscribe to **FaDianBao Premium** to increase this limit.";
 "lng_story_limit_count_premium#one" = "Sorry, you can't post more than **{count}** story in **24** hours.";
 "lng_story_limit_count_premium#other" = "Sorry, you can't post more than **{count}** stories in **24** hours.";
-"lng_story_limit_weekly#one" = "You can post **{count}** story in a week. Subscribe to **Telegram Premium** to increase this limit.";
-"lng_story_limit_weekly#other" = "You can post **{count}** stories in a week. Subscribe to **Telegram Premium** to increase this limit.";
+"lng_story_limit_weekly#one" = "You can post **{count}** story in a week. Subscribe to **FaDianBao Premium** to increase this limit.";
+"lng_story_limit_weekly#other" = "You can post **{count}** stories in a week. Subscribe to **FaDianBao Premium** to increase this limit.";
 "lng_story_limit_weekly_premium#one" = "Sorry, you can't post more than **{count}** story in a week.";
 "lng_story_limit_weekly_premium#other" = "Sorry, you can't post more than **{count}** stories in a week.";
-"lng_story_limit_monthly#one" = "You can post **{count}** story in a month. Subscribe to **Telegram Premium** to increase this limit.";
-"lng_story_limit_monthly#other" = "You can post **{count}** stories in a month. Subscribe to **Telegram Premium** to increase this limit.";
+"lng_story_limit_monthly#one" = "You can post **{count}** story in a month. Subscribe to **FaDianBao Premium** to increase this limit.";
+"lng_story_limit_monthly#other" = "You can post **{count}** stories in a month. Subscribe to **FaDianBao Premium** to increase this limit.";
 "lng_story_limit_monthly_premium#one" = "Sorry, you can't post more than **{count}** story in a month.";
 "lng_story_limit_monthly_premium#other" = "Sorry, you can't post more than **{count}** stories in a month.";
 "lng_story_boosts_required" = "This channel needs more boosts to post stories.";
 "lng_story_live_already" = "A live story is already being streamed.";
-"lng_story_entities_premium" = "Only Telegram Premium subscribers can use formatting in story captions.";
+"lng_story_entities_premium" = "Only FaDianBao Premium subscribers can use formatting in story captions.";
 "lng_story_repost" = "Repost Story";
 "lng_repost_to_story" = "Repost\nto Story";
 "lng_story_edit" = "Edit Story";
@@ -9618,9 +9618,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_info_title" = "Private by Design";
 "lng_dictation_info_text" = "Voice messages turn into text right here, on your device.";
 "lng_dictation_info_private_title" = "Fully Private";
-"lng_dictation_info_private_text" = "Transcription is done on your device. Only an AI rewrite you choose, like Enhance, sends the text to Telegram.";
-"lng_dictation_info_models_title" = "Models by Telegram";
-"lng_dictation_info_models_text" = "Custom speech-to-text AI models trained in-house by Telegram.";
+"lng_dictation_info_private_text" = "Transcription is done on your device. Only an AI rewrite you choose, like Enhance, sends the text to FaDianBao.";
+"lng_dictation_info_models_title" = "Models by FaDianBao";
+"lng_dictation_info_models_text" = "Custom speech-to-text AI models trained in-house by FaDianBao.";
 "lng_dictation_info_compact_title" = "Compact Languages";
 "lng_dictation_info_compact_text" = "Only 30 MB per language group. Keep only the ones you need.";
 "lng_dictation_info_sample" = "Hey! Running ten minutes late, see you at the café near the station";

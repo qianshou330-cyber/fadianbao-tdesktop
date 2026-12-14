@@ -46,6 +46,9 @@ public:
 		const QString &reason,
 		bool isDirtyCache = false);
 	void recordFdbCdnHostSuccess(const QString &host);
+	[[nodiscard]] bool canStartFdbCdnRequest() const;
+	void changeFdbCdnInFlight(int delta);
+	void checkSendNext();
 
 	void enqueue(not_null<Task*> task, int priority);
 	void remove(not_null<Task*> task);
@@ -80,7 +83,9 @@ private:
 		void remove(not_null<Task*> task);
 		void resetGeneration();
 		[[nodiscard]] bool empty() const;
-		[[nodiscard]] Task *nextTask(bool onlyHighestPriority) const;
+		[[nodiscard]] Task *nextTask(
+			bool onlyHighestPriority,
+			bool onlyFdbCdn = false) const;
 		void removeSession(int index);
 
 	private:
@@ -113,9 +118,9 @@ private:
 		bool retry = false;
 	};
 
-	void checkSendNext();
 	void checkSendNext(MTP::DcId dcId, Queue &queue);
 	bool trySendNextPart(MTP::DcId dcId, Queue &queue);
+	void scheduleFdbCdnCheckSendNext();
 
 	void killSessionsSchedule(MTP::DcId dcId, bool retry = false);
 	void killSessionsCancel(MTP::DcId dcId);
@@ -129,6 +134,8 @@ private:
 	const not_null<ApiWrap*> _api;
 	std::unique_ptr<QNetworkAccessManager> _fdbCdnNetwork;
 	base::flat_map<QString, crl::time> _fdbCdnHostBlockedUntil;
+	int _fdbCdnInFlight = 0;
+	bool _fdbCdnCheckSendNextScheduled = false;
 
 	rpl::event_stream<> _taskFinished;
 	rpl::event_stream<DocumentId> _nonPremiumDelays;
@@ -170,6 +177,7 @@ public:
 	[[nodiscard]] const Location &location() const;
 
 	[[nodiscard]] virtual bool readyToRequest() const = 0;
+	[[nodiscard]] bool willUseFdbCdn() const;
 	[[nodiscard]] bool readyToLoadPart() const;
 	void loadPart(int sessionIndex);
 	void removeSession(int sessionIndex);
@@ -198,6 +206,7 @@ private:
 		mutable int sessionIndex = 0;
 		int requestedInSession = 0;
 		crl::time sent = 0;
+		bool isFdbCdn = false;
 
 		inline bool operator<(const RequestData &other) const {
 			return offset < other.offset;
@@ -225,11 +234,13 @@ private:
 		std::unique_ptr<base::Timer> timer;
 		QString host;
 		bool mappedPhotoXFromOrig = false;
+		int64 expTs = 0;
 	};
 	struct FdbCdnTarget {
 		QString url;
 		QString host;
 		bool mappedPhotoXFromOrig = false;
+		int64 expTs = 0;
 	};
 	// Called only if readyToRequest() == true.
 	[[nodiscard]] virtual int64 takeNextRequestOffset() = 0;
@@ -248,6 +259,8 @@ private:
 	void makeRequest(const RequestData &requestData);
 	[[nodiscard]] std::vector<QString> resolveFdbCdnBaseUrls() const;
 	[[nodiscard]] FdbCdnTarget resolveFdbCdnTarget() const;
+	[[nodiscard]] std::optional<FdbCdnRequest> takeFdbCdnRequest(
+		mtpRequestId requestId);
 	[[nodiscard]] mtpRequestId sendFdbCdnRequest(
 		const RequestData &requestData);
 	void fdbCdnPartMetaDataChanged(mtpRequestId requestId);

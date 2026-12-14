@@ -32,6 +32,8 @@ constexpr auto kFdbCdnMinFileSize = int64(16 * 1024);
 constexpr auto kFdbCdnTransferTimeoutMs = 8000;
 constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
 constexpr auto kFdbCdnCircuitBreakerMs = crl::time(60 * 1000);
+constexpr auto kFdbCdnMaxInFlightGlobal = 6;
+constexpr auto kFdbCdnMaxInFlightPerTask = 4;
 
 [[nodiscard]] bool IsSafeCdnToken(const QString &value, bool allowEquals = false) {
 	if (value.isEmpty() || value.size() > 256) {
@@ -224,7 +226,9 @@ bool DownloadManagerMtproto::Queue::empty() const {
 	return _tasks.empty();
 }
 
-auto DownloadManagerMtproto::Queue::nextTask(bool onlyHighestPriority) const
+auto DownloadManagerMtproto::Queue::nextTask(
+	bool onlyHighestPriority,
+	bool onlyFdbCdn) const
 -> Task* {
 	if (_tasks.empty()) {
 		return nullptr;
@@ -237,6 +241,9 @@ auto DownloadManagerMtproto::Queue::nextTask(bool onlyHighestPriority) const
 		? ranges::find_if(_tasks, notHighestPriority)
 		: end(_tasks);
 	const auto readyToLoadPart = [&](const Enqueued &enqueued) {
+		if (onlyFdbCdn && !enqueued.task->willUseFdbCdn()) {
+			return false;
+		}
 		return enqueued.task->readyToLoadPart();
 	};
 	const auto first = ranges::find_if(
@@ -315,6 +322,28 @@ void DownloadManagerMtproto::recordFdbCdnHostSuccess(const QString &host) {
 	FdbDiagnostics::RecordCdnSuccess(host);
 }
 
+bool DownloadManagerMtproto::canStartFdbCdnRequest() const {
+	return _fdbCdnInFlight < kFdbCdnMaxInFlightGlobal;
+}
+
+void DownloadManagerMtproto::changeFdbCdnInFlight(int delta) {
+	_fdbCdnInFlight = std::max(0, _fdbCdnInFlight + delta);
+	if (delta < 0) {
+		scheduleFdbCdnCheckSendNext();
+	}
+}
+
+void DownloadManagerMtproto::scheduleFdbCdnCheckSendNext() {
+	if (_fdbCdnCheckSendNextScheduled) {
+		return;
+	}
+	_fdbCdnCheckSendNextScheduled = true;
+	crl::on_main(this, [=] {
+		_fdbCdnCheckSendNextScheduled = false;
+		checkSendNext();
+	});
+}
+
 void DownloadManagerMtproto::enqueue(not_null<Task*> task, int priority) {
 	const auto dcId = task->dcId();
 	auto &queue = _queues[dcId];
@@ -371,13 +400,20 @@ bool DownloadManagerMtproto::trySendNextPart(MTP::DcId dcId, Queue &queue) {
 			? (j - begin(sessions))
 			: -1;
 	}();
-	if (bestIndex < 0) {
+	const auto onlyHighestPriority = (balanceData.totalRequested > 0)
+		|| (_fdbCdnInFlight > 0);
+	if (bestIndex >= 0) {
+		if (const auto task = queue.nextTask(onlyHighestPriority)) {
+			task->loadPart(bestIndex);
+			return true;
+		}
 		return false;
 	}
-	const auto onlyHighestPriority = (balanceData.totalRequested > 0);
-	if (const auto task = queue.nextTask(onlyHighestPriority)) {
-		task->loadPart(bestIndex);
-		return true;
+	if (canStartFdbCdnRequest()) {
+		if (const auto task = queue.nextTask(onlyHighestPriority, true)) {
+			task->loadPart(chooseSessionIndex(dcId));
+			return true;
+		}
 	}
 	return false;
 }
@@ -676,12 +712,43 @@ void DownloadMtprotoTask::refreshFileReferenceFrom(
 	}
 }
 
+bool DownloadMtprotoTask::willUseFdbCdn() const {
+	if (_fdbCdnDisabled || _cdnDcId != 0) {
+		return false;
+	}
+	if (!_fdbCdnRequests.empty()) {
+		return true;
+	}
+	if (fdbFullSize() <= kFdbCdnMinFileSize) {
+		return false;
+	}
+	const auto storage = std::get_if<StorageFileLocation>(&_location.data);
+	if (!storage || storage->isDocumentThumbnail()) {
+		return false;
+	}
+	const auto locType = storage->type();
+	if (locType != StorageFileLocation::Type::Document
+		&& locType != StorageFileLocation::Type::Photo) {
+		return false;
+	}
+	if (!storage->fileReference().startsWith("fdb1|")) {
+		return false;
+	}
+	return !resolveFdbCdnTarget().url.isEmpty();
+}
+
 bool DownloadMtprotoTask::readyToLoadPart() const {
 	const auto parts = int(_sentRequests.size())
 		- (_cdnHashesRequestId ? 1 : 0)
 		+ int(_cdnUncheckedParts.size());
 	if (parts >= kMaxTaskDataParts) {
 		return false;
+	}
+	if (willUseFdbCdn()) {
+		if (int(_fdbCdnRequests.size()) >= kFdbCdnMaxInFlightPerTask
+			|| !_owner->canStartFdbCdnRequest()) {
+			return false;
+		}
 	}
 	return !_resendOffsets.empty() || readyToRequest();
 }
@@ -703,7 +770,7 @@ void DownloadMtprotoTask::removeSession(int sessionIndex) {
 	};
 	auto redirect = std::vector<Redirect>();
 	for (const auto &[requestId, requestData] : _sentRequests) {
-		if (requestData.sessionIndex == sessionIndex) {
+		if (!requestData.isFdbCdn && requestData.sessionIndex == sessionIndex) {
 			redirect.reserve(_sentRequests.size());
 			redirect.push_back({ requestId, requestData.offset });
 		}
@@ -899,7 +966,20 @@ DownloadMtprotoTask::FdbCdnTarget DownloadMtprotoTask::resolveFdbCdnTarget() con
 		.url = fullUrl,
 		.host = selectedHost,
 		.mappedPhotoXFromOrig = mappedPhotoXFromOrig,
+		.expTs = expTs,
 	};
+}
+
+auto DownloadMtprotoTask::takeFdbCdnRequest(mtpRequestId requestId)
+-> std::optional<FdbCdnRequest> {
+	const auto i = _fdbCdnRequests.find(requestId);
+	if (i == end(_fdbCdnRequests)) {
+		return std::nullopt;
+	}
+	auto entry = std::move(i->second);
+	_fdbCdnRequests.erase(i);
+	_owner->changeFdbCdnInFlight(-1);
+	return entry;
 }
 
 mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
@@ -965,7 +1045,9 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 		.timer = std::move(timer),
 		.host = target.host,
 		.mappedPhotoXFromOrig = target.mappedPhotoXFromOrig,
+		.expTs = target.expTs,
 	});
+	_owner->changeFdbCdnInFlight(1);
 	QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [weak, id] {
 		if (const auto strong = weak.get()) {
 			strong->fdbCdnPartMetaDataChanged(id);
@@ -1011,7 +1093,13 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 		return;
 	}
 	if (status == 403) {
-		fdbCdnPartFallback(requestId, u"meta-http-403"_q, false, false, true);
+		const auto sigStillFresh = (i->second.expTs > int64(base::unixtime::now()) + 60);
+		fdbCdnPartFallback(
+			requestId,
+			sigStillFresh ? u"meta-http-403-fresh-sig"_q : u"meta-http-403"_q,
+			sigStillFresh,
+			false,
+			true);
 		return;
 	}
 	if (status == 404) {
@@ -1111,14 +1199,14 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 	}
 	const auto sentIt = _sentRequests.find(requestId);
 	if (sentIt == end(_sentRequests)) {
-		auto entry = std::move(i->second);
-		_fdbCdnRequests.erase(i);
-		if (entry.timer) {
-			entry.timer->cancel();
-		}
-		if (entry.reply) {
-			QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
-			entry.reply->deleteLater();
+		if (auto entry = takeFdbCdnRequest(requestId)) {
+			if (entry->timer) {
+				entry->timer->cancel();
+			}
+			if (entry->reply) {
+				QObject::disconnect(entry->reply, nullptr, nullptr, nullptr);
+				entry->reply->deleteLater();
+			}
 		}
 		return;
 	}
@@ -1127,10 +1215,15 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 		const auto status = reply
 			? reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()
 			: 0;
-		const auto isPerFile4xx = (status == 403 || status == 404);
+		const auto is403Fresh = (status == 403)
+			&& (i->second.expTs > int64(base::unixtime::now()) + 60);
+		const auto isPerFile4xx = (status == 404)
+			|| ((status == 403) && !is403Fresh);
 		fdbCdnPartFallback(
 			requestId,
-			isPerFile4xx
+			is403Fresh
+				? u"http-403-fresh-sig"_q
+				: isPerFile4xx
 				? u"http-%1"_q.arg(status)
 				: (reply ? reply->errorString() : u"null-reply"_q),
 			!isPerFile4xx,
@@ -1201,26 +1294,27 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 		return;
 	}
 
-	auto entry = std::move(i->second);
-	_fdbCdnRequests.erase(i);
-	if (entry.timer) {
-		entry.timer->cancel();
+	auto entry = takeFdbCdnRequest(requestId);
+	if (!entry) {
+		return;
 	}
-	if (entry.reply) {
-		QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
-		entry.reply->deleteLater();
+	if (entry->timer) {
+		entry->timer->cancel();
 	}
-	_owner->recordFdbCdnHostSuccess(entry.host);
+	if (entry->reply) {
+		QObject::disconnect(entry->reply, nullptr, nullptr, nullptr);
+		entry->reply->deleteLater();
+	}
+	_owner->recordFdbCdnHostSuccess(entry->host);
 
 	const auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Success);
 	const auto owner = _owner;
-	const auto dcId = this->dcId();
 	partLoaded(requestData.offset, body);
 
 	// 'this' may be deleted at this point.
-	owner->checkSendNextAfterSuccess(dcId);
+	owner->checkSendNext();
 }
 
 void DownloadMtprotoTask::fdbCdnPartFallback(
@@ -1231,19 +1325,16 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 		bool allowPhotoXOrigRetry) {
 	auto host = QString();
 	auto mappedPhotoXFromOrig = false;
-	if (const auto i = _fdbCdnRequests.find(requestId);
-		i != end(_fdbCdnRequests)) {
-		auto entry = std::move(i->second);
-		_fdbCdnRequests.erase(i);
-		host = entry.host;
-		mappedPhotoXFromOrig = entry.mappedPhotoXFromOrig;
-		if (entry.timer) {
-			entry.timer->cancel();
+	if (auto entry = takeFdbCdnRequest(requestId)) {
+		host = entry->host;
+		mappedPhotoXFromOrig = entry->mappedPhotoXFromOrig;
+		if (entry->timer) {
+			entry->timer->cancel();
 		}
-		if (entry.reply) {
-			QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
-			entry.reply->abort();
-			entry.reply->deleteLater();
+		if (entry->reply) {
+			QObject::disconnect(entry->reply, nullptr, nullptr, nullptr);
+			entry->reply->abort();
+			entry->reply->deleteLater();
 		}
 	}
 	if (!_sentRequests.contains(requestId)) {
@@ -1254,9 +1345,11 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 		&& mappedPhotoXFromOrig
 		&& !_fdbCdnPhotoXFallbackOrig) {
 		_fdbCdnPhotoXFallbackOrig = true;
-		const auto requestData = finishSentRequest(
+		auto requestData = finishSentRequest(
 			requestId,
 			FinishRequestReason::Redirect);
+		requestData.isFdbCdn = false;
+		requestData.sessionIndex = _owner->chooseSessionIndex(dcId());
 		DEBUG_LOG(("FdbCdn: retry photo x as orig on host=%1 offset=%2 reason=%3"
 			).arg(host
 			).arg(requestData.offset
@@ -1271,9 +1364,11 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 	}
 
 	const auto canRotate = tripHost && !resolveFdbCdnTarget().url.isEmpty();
-	const auto requestData = finishSentRequest(
+	auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Redirect);
+	requestData.isFdbCdn = false;
+	requestData.sessionIndex = _owner->chooseSessionIndex(dcId());
 	if (canRotate) {
 		FdbDiagnostics::RecordCdnRotation();
 		DEBUG_LOG(("FdbCdn: tripped host=%1 (60s), rotating to next healthy CDN offset=%2 reason=%3"
@@ -1384,7 +1479,10 @@ void DownloadMtprotoTask::requeueOffset(int64 offset) {
 }
 
 void DownloadMtprotoTask::makeRequest(const RequestData &requestData) {
-	placeSentRequest(sendRequest(requestData), requestData);
+	auto copy = requestData;
+	const auto requestId = sendRequest(copy);
+	copy.isFdbCdn = _fdbCdnRequests.contains(requestId);
+	placeSentRequest(requestId, copy);
 }
 
 void DownloadMtprotoTask::requestMoreCdnFileHashes() {
@@ -1599,10 +1697,12 @@ void DownloadMtprotoTask::placeSentRequest(
 		subscribeToNonPremiumLimit();
 	}
 
-	const auto amount = _owner->changeRequestedAmount(
-		dcId(),
-		requestData.sessionIndex,
-		Storage::kDownloadPartSize);
+	const auto amount = requestData.isFdbCdn
+		? 0
+		: _owner->changeRequestedAmount(
+			dcId(),
+			requestData.sessionIndex,
+			Storage::kDownloadPartSize);
 	const auto &[i, ok1] = _sentRequests.emplace(requestId, requestData);
 	const auto &[j, ok2] = _requestByOffset.emplace(
 		requestData.offset,
@@ -1643,10 +1743,12 @@ auto DownloadMtprotoTask::finishSentRequest(
 		_cdnHashesRequestId = 0;
 	}
 	const auto result = it->second;
-	_owner->changeRequestedAmount(
-		dcId(),
-		result.sessionIndex,
-		-Storage::kDownloadPartSize);
+	if (!result.isFdbCdn) {
+		_owner->changeRequestedAmount(
+			dcId(),
+			result.sessionIndex,
+			-Storage::kDownloadPartSize);
+	}
 	_sentRequests.erase(it);
 	const auto ok = _requestByOffset.remove(result.offset);
 
@@ -1654,7 +1756,7 @@ auto DownloadMtprotoTask::finishSentRequest(
 		_nonPremiumLimitSubscription.destroy();
 	}
 
-	if (reason == FinishRequestReason::Success) {
+	if (reason == FinishRequestReason::Success && !result.isFdbCdn) {
 		_owner->requestSucceeded(
 			dcId(),
 			result.sessionIndex,
@@ -1698,17 +1800,14 @@ void DownloadMtprotoTask::cancelRequestForOffset(int64 offset) {
 }
 
 void DownloadMtprotoTask::cancelUnderlyingRequest(mtpRequestId requestId) {
-	if (const auto i = _fdbCdnRequests.find(requestId);
-		i != end(_fdbCdnRequests)) {
-		auto entry = std::move(i->second);
-		_fdbCdnRequests.erase(i);
-		if (entry.timer) {
-			entry.timer->cancel();
+	if (auto entry = takeFdbCdnRequest(requestId)) {
+		if (entry->timer) {
+			entry->timer->cancel();
 		}
-		if (entry.reply) {
-			QObject::disconnect(entry.reply, nullptr, nullptr, nullptr);
-			entry.reply->abort();
-			entry.reply->deleteLater();
+		if (entry->reply) {
+			QObject::disconnect(entry->reply, nullptr, nullptr, nullptr);
+			entry->reply->abort();
+			entry->reply->deleteLater();
 		}
 		return;
 	}
