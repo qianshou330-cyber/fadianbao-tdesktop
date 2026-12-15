@@ -1463,7 +1463,7 @@ void HttpLoaderActor::gotMetaData() {
 	if (!_reply || _terminalEmitted) {
 		return;
 	}
-	validateResponseMetaData(_reply.get());
+	(void)validateResponseMetaData(_reply.get());
 }
 
 void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
