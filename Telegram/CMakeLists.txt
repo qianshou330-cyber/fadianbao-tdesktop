@@ -3307,6 +3307,10 @@ if (NOT DESKTOP_APP_DISABLE_AUTOUPDATE AND NOT build_macstore AND NOT build_wins
     )
 
     if (WIN32)
+        nice_target_sources(Updater ${res_loc}
+        PRIVATE
+            winrc/Updater.rc
+        )
         get_filename_component(lib_base_loc lib_base REALPATH)
         nice_target_sources(Updater ${lib_base_loc}
         PRIVATE
