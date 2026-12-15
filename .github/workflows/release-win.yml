@@ -574,7 +574,7 @@ jobs:
           Write-Host "Windows E2E installer, launch & clean uninstall smoke test PASSED (0 fdb_routes_state/dumps/HKCU fdb leftovers)!"
 
       - name: Upload Windows Release Binaries Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-v${{ env.RELEASE_VERSION }}-binaries
           path: |
@@ -585,7 +585,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Windows Private Debug Symbols (.pdb)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FaDianBao-Win64-Symbols-${{ env.RELEASE_VERSION }}
           path: ${{ env.TBUILD }}\symbols_stage\FaDianBao-Win64-PDB-*
@@ -611,7 +611,7 @@ jobs:
 
       - name: Upload Windows UI Screenshots Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-v${{ env.RELEASE_VERSION }}-screenshots
           path: ${{ runner.temp }}\ci_screenshots
