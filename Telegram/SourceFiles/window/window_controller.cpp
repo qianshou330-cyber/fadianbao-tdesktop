@@ -138,6 +138,10 @@ MiniAppFloatingBubble::MiniAppFloatingBubble(
 	setMouseTracking(true);
 	setCursor(style::cur_pointer);
 	resize(MinWidth(), TotalHeight());
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
 	hide();
 }
 
@@ -261,6 +265,7 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 
+	const auto isDark = (st::windowBg->c.lightness() < 128);
 	const auto pill = QRectF(pillRect());
 	const auto radius = pill.height() / 2.;
 	const auto s2 = style::ConvertScale(2.);
@@ -271,20 +276,24 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 
 	// Soft elevation shadow.
 	p.setPen(Qt::NoPen);
-	p.setBrush(QColor(0, 0, 0, 26));
+	p.setBrush(isDark ? QColor(0, 0, 0, 28) : QColor(15, 23, 42, 18));
 	p.drawRoundedRect(pill.adjusted(-s2, s1, s2, s4), radius + s2, radius + s2);
-	p.setBrush(QColor(0, 0, 0, 44));
+	p.setBrush(isDark ? QColor(0, 0, 0, 46) : QColor(15, 23, 42, 30));
 	p.drawRoundedRect(
 		pill.adjusted(-sHalf, s1, sHalf, s25),
 		radius + sHalf,
 		radius + sHalf);
 
-	// Frosted dark pill surface.
-	p.setBrush(_hovered
-		? QColor(34, 38, 46, 240)
-		: QColor(24, 27, 33, 232));
-	p.setPen(QPen(QColor(255, 255, 255, _hovered ? 64 : 44), s1));
-	p.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+	// Theme-adaptive frosted pill surface.
+	const auto surfaceBg = isDark
+		? (_hovered ? QColor(34, 38, 46, 242) : QColor(24, 27, 33, 234))
+		: (_hovered ? QColor(248, 250, 252, 248) : QColor(255, 255, 255, 240));
+	const auto surfaceBorder = isDark
+		? QColor(255, 255, 255, _hovered ? 64 : 44)
+		: QColor(15, 23, 42, _hovered ? 52 : 34);
+	p.setBrush(surfaceBg);
+	p.setPen(QPen(surfaceBorder, s1));
+	p.drawRoundedRect(pill.adjusted(sHalf, sHalf, -sHalf, -sHalf), radius, radius);
 
 	// Bot avatar + live green indicator dot.
 	const auto avatarSize = AvatarSize();
@@ -310,7 +319,9 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 		avatarX + avatarSize - dotOffset,
 		avatarY + avatarSize - dotOffset);
 	const auto dotRadius = style::ConvertScale(4.);
-	p.setPen(QPen(QColor(24, 27, 33), style::ConvertScale(1.6)));
+	p.setPen(QPen(
+		isDark ? QColor(24, 27, 33) : QColor(255, 255, 255),
+		style::ConvertScale(1.6)));
 	p.setBrush(QColor(46, 213, 115));
 	p.drawEllipse(dotCenter, dotRadius, dotRadius);
 
@@ -327,7 +338,9 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 		display,
 		Qt::ElideRight,
 		textWidth);
-	p.setPen(QColor(255, 255, 255, 242));
+	p.setPen(isDark
+		? QColor(255, 255, 255, 242)
+		: QColor(22, 30, 42, 242));
 	p.drawText(
 		QRect(textLeft, int(pill.y()), textWidth, int(pill.height())),
 		Qt::AlignVCenter | Qt::AlignLeft,
@@ -336,11 +349,15 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 	// Quick close × button.
 	if (_hoveredClose) {
 		p.setPen(Qt::NoPen);
-		p.setBrush(QColor(255, 255, 255, 38));
+		p.setBrush(isDark
+			? QColor(255, 255, 255, 38)
+			: QColor(15, 23, 42, 24));
 		p.drawEllipse(closeR);
 	}
 	auto pen = QPen(
-		QColor(255, 255, 255, _hoveredClose ? 245 : 185),
+		isDark
+			? QColor(255, 255, 255, _hoveredClose ? 245 : 185)
+			: QColor(22, 30, 42, _hoveredClose ? 235 : 155),
 		style::ConvertScale(1.7),
 		Qt::SolidLine,
 		Qt::RoundCap,

@@ -343,22 +343,23 @@ int AppConfig::storiesAlbumLimit() const {
 }
 
 bool AppConfig::storiesPostingAvailable() const {
+	if (!get<bool>(u"fdb_allow_stories"_q, true)) {
+		return false;
+	}
 	const auto value = get<QString>(u"stories_posting"_q, u"enabled"_q);
 	return (value != u"disabled"_q);
 }
 
 bool AppConfig::storiesPostingPremiumOnly() const {
-	const auto value = get<QString>(u"stories_posting"_q, u"enabled"_q);
-	return (value == u"premium"_q);
+	return false;
 }
 
 bool AppConfig::storiesEntitiesPremiumOnly() const {
-	const auto value = get<QString>(u"stories_entities"_q, u"premium"_q);
-	return (value == u"premium"_q);
+	return false;
 }
 
 bool AppConfig::storiesEntitiesAvailable() const {
-	const auto value = get<QString>(u"stories_entities"_q, u"premium"_q);
+	const auto value = get<QString>(u"stories_entities"_q, u"enabled"_q);
 	return (value != u"disabled"_q);
 }
 

@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_reply_markup.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/stories/media_stories_controller.h"
 #include "ui/chat/chat_style.h"
@@ -852,7 +853,26 @@ auto Reactions::Panel::chosen() const -> rpl::producer<Chosen> {
 	return _chosen.events();
 }
 
+namespace {
+
+[[nodiscard]] bool ReactionsAllowed(not_null<Controller*> controller) {
+	if (const auto story = controller->story()) {
+		return story->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true);
+	}
+	return controller->uiShow()->session().appConfig().get<bool>(
+		u"fdb_allow_reactions"_q,
+		true);
+}
+
+} // namespace
+
 void Reactions::Panel::show(Mode mode) {
+	if (!ReactionsAllowed(_controller)) {
+		hide(mode);
+		return;
+	}
 	const auto was = _mode.current();
 	if (_shown.current() && was == mode) {
 		return;
@@ -914,6 +934,9 @@ void Reactions::Panel::attachToReactionButton(
 }
 
 void Reactions::Panel::create() {
+	if (!ReactionsAllowed(_controller)) {
+		return;
+	}
 	auto reactions = Data::LookupPossibleReactions(
 		&_controller->uiShow()->session());
 	if (reactions.recent.empty()
@@ -1153,7 +1176,10 @@ auto Reactions::attachToMenu(
 	using namespace HistoryView::Reactions;
 
 	const auto story = _controller->story();
-	if (!story || story->peer()->isSelf() || story->call()) {
+	if (!story
+		|| story->peer()->isSelf()
+		|| story->call()
+		|| !ReactionsAllowed(_controller)) {
 		return AttachStripResult::Skipped;
 	}
 
@@ -1212,11 +1238,19 @@ void Reactions::outsidePressed() {
 }
 
 void Reactions::toggleLiked() {
+	if (!ReactionsAllowed(_controller)) {
+		_controller->uiShow()->showToast(u"管理员已关闭表情回应功能"_q);
+		return;
+	}
 	const auto liked = !_liked.current().empty();
 	applyLike(liked ? Data::ReactionId() : HeartReactionId());
 }
 
 void Reactions::applyLike(Data::ReactionId id) {
+	if (!ReactionsAllowed(_controller)) {
+		_controller->uiShow()->showToast(u"管理员已关闭表情回应功能"_q);
+		return;
+	}
 	if (_liked.current() != id) {
 		_chosen.fire({ { .id = id }, ReactionsMode::Reaction });
 	}

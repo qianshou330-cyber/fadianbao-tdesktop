@@ -20,7 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Platform::WidgetHelper {
 
 inline constexpr auto kHelperDesktopPrefix = std::wstring_view(
-	L"TelegramWidgetHelper-");
+	L"FaDianBaoWidgetHelper-");
 inline constexpr auto kHelperDesktopRandomBytes = std::size_t(16);
 
 using UserObjectQuery = decltype(&::GetUserObjectInformationW);

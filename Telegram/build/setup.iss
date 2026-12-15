@@ -74,8 +74,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#ReleasePath}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
-#ifexist ReleasePath + "\" + ModulesFolder + "\TelegramWidgetHelper.exe"
-Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion
+#ifexist ReleasePath + "\" + ModulesFolder + "\FaDianBaoWidgetHelper.exe"
+Source: "{#ReleasePath}\{#ModulesFolder}\FaDianBaoWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion
 #endif
 #if MyBuildTarget != "winarm"
 #ifexist ReleasePath + "\" + ModulesFolder + "\d3d\d3dcompiler_47.dll"

@@ -72,6 +72,10 @@ State::State(not_null<Data::Stories*> data, Data::StorySourcesList list)
 }
 
 Content State::next() {
+	if (!_data->session().appConfig().get<bool>(u"fdb_allow_stories"_q, true)) {
+		_userpics.clear();
+		return {};
+	}
 	const auto &sources = _data->sources(_list);
 	auto result = Content{ .total = int(sources.size()) };
 	result.elements.reserve(sources.size());
@@ -89,9 +93,7 @@ Content State::next() {
 				.thumbnail = userpic(peer, userpics),
 				.count = info.count,
 				.unreadCount = info.unreadCount,
-				.hasVideoStream = info.hasVideoStream
-					? 1U
-					: 0U,
+				.hasVideoStream = 0U,
 				.skipSmall = peer->isSelf() ? 1U : 0U,
 				.mine = peer->isSelf() ? 1U : 0U,
 				.mineUnread = (peer->isSelf()
@@ -204,20 +206,26 @@ rpl::producer<Content> LastForPeer(not_null<PeerData*> peer) {
 
 	return rpl::single(
 		peerId
-	) | rpl::then(
-		stories->sourceChanged() | rpl::filter(_1 == peerId)
-	) | rpl::map([=] {
+	) | rpl::then(rpl::merge(
+		stories->sourceChanged() | rpl::filter(_1 == peerId),
+		peer->session().appConfig().refreshed() | rpl::map_to(peerId)
+	)) | rpl::map([=] {
 		auto ids = std::vector<StoryId>();
 		auto readTill = StoryId();
 		auto total = 0;
-		if (const auto source = stories->source(peerId)) {
-			readTill = source->readTill;
-			total = int(source->ids.size());
-			ids = ranges::views::all(source->ids)
-				| ranges::views::reverse
-				| ranges::views::take(kShownLastCount)
-				| ranges::views::transform(&Data::StoryIdDates::id)
-				| ranges::to_vector;
+		const auto allowed = peer->session().appConfig().get<bool>(
+			u"fdb_allow_stories"_q,
+			true);
+		if (allowed) {
+			if (const auto source = stories->source(peerId)) {
+				readTill = source->readTill;
+				total = int(source->ids.size());
+				ids = ranges::views::all(source->ids)
+					| ranges::views::reverse
+					| ranges::views::take(kShownLastCount)
+					| ranges::views::transform(&Data::StoryIdDates::id)
+					| ranges::to_vector;
+			}
 		}
 		return rpl::make_producer<Content>([=](auto consumer) {
 			auto lifetime = rpl::lifetime();
@@ -247,16 +255,14 @@ rpl::producer<Content> LastForPeer(not_null<PeerData*> peer) {
 					const auto maybe = stories->lookup(storyId);
 					if (maybe) {
 						if (!resolving) {
-							const auto stream = (*maybe)->call();
-							const auto unread = stream
-								|| (id > state->readTill);
+							const auto unread = (id > state->readTill);
 							result.elements.reserve(ids.size());
 							result.elements.push_back({
 								.id = uint64(id),
 								.thumbnail = Ui::MakeStoryThumbnail(*maybe),
 								.count = 1U,
 								.unreadCount = unread ? 1U : 0U,
-								.hasVideoStream = stream ? 1U : 0U,
+								.hasVideoStream = 0U,
 							});
 							if (unread) {
 								done = false;

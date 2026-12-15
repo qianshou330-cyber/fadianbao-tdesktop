@@ -204,7 +204,7 @@ int PremiumLimits::aiComposeSavedTonesPremium() const {
 }
 
 int PremiumLimits::storyCaptionLengthDefault() const {
-	return appConfigLimit("story_caption_length_limit_default", 200);
+	return appConfigLimit("story_caption_length_limit_default", 2048);
 }
 
 int PremiumLimits::storyCaptionLengthPremium() const {
@@ -212,9 +212,7 @@ int PremiumLimits::storyCaptionLengthPremium() const {
 }
 
 int PremiumLimits::storyCaptionLengthCurrent() const {
-	return isPremium()
-		? storyCaptionLengthPremium()
-		: storyCaptionLengthDefault();
+	return storyCaptionLengthDefault();
 }
 
 int PremiumLimits::storiesExpiringDefault() const {
@@ -226,7 +224,7 @@ int PremiumLimits::storiesExpiringPremium() const {
 }
 
 int PremiumLimits::storiesSentWeeklyDefault() const {
-	return appConfigLimit("stories_sent_weekly_limit_default", 7);
+	return appConfigLimit("stories_sent_weekly_limit_default", 35);
 }
 
 int PremiumLimits::storiesSentWeeklyPremium() const {
@@ -234,7 +232,7 @@ int PremiumLimits::storiesSentWeeklyPremium() const {
 }
 
 int PremiumLimits::storiesSentMonthlyDefault() const {
-	return appConfigLimit("stories_sent_monthly_limit_default", 30);
+	return appConfigLimit("stories_sent_monthly_limit_default", 150);
 }
 
 int PremiumLimits::storiesSentMonthlyPremium() const {

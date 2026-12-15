@@ -1705,7 +1705,7 @@ void StartPremiumPayment(
 			.startAutoSubmit = true,
 		});
 	} else if (!slug.isEmpty()) {
-		UrlClickHandler::Open("https://t.me/$" + slug);
+		UrlClickHandler::Open("https://aiwl2027.com/$" + slug);
 	}
 }
 

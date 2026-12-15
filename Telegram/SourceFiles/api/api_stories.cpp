@@ -382,14 +382,12 @@ Stories::~Stories() {
 void Stories::checkCanSend(
 		not_null<PeerData*> peer,
 		Fn<void(CanSendStory)> done) {
-	const auto premium = _session->premium();
 	const auto &config = _session->appConfig();
-	const auto premiumOnly = config.storiesPostingPremiumOnly();
 	if (!config.storiesPostingAvailable()) {
-		done({ .type = CanSendStory::Type::Error });
-		return;
-	} else if (peer->isSelf() && premiumOnly && !premium) {
-		done({ .type = CanSendStory::Type::PremiumRequired });
+		done({
+			.type = CanSendStory::Type::Error,
+			.error = u"管理员已关闭动态功能"_q,
+		});
 		return;
 	}
 	_api.request(MTPstories_CanSendStory(
@@ -1141,9 +1139,7 @@ void Stories::sendRequest(
 	if (caption.text.size() > captionLimit) {
 		caption = Ui::Text::Mid(caption, 0, captionLimit);
 	}
-	if (!_session->appConfig().storiesEntitiesAvailable()
-		|| (_session->appConfig().storiesEntitiesPremiumOnly()
-			&& !_session->premium())) {
+	if (!_session->appConfig().storiesEntitiesAvailable()) {
 		caption.entities.clear();
 	}
 	const auto entities = EntitiesToMTP(

@@ -1254,38 +1254,10 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 }
 
 void BuildExportSection(SectionBuilder &builder) {
-	const auto controller = builder.controller();
-	const auto session = builder.session();
+	// Hidden under WIN-1: account.initTakeoutSession is not implemented on backend.
 	builder.addSkip();
 	builder.addDivider();
 	builder.addSkip();
-
-	builder.addButton({
-		.id = u"advanced/export"_q,
-		.title = tr::lng_settings_export_data(),
-		.icon = { &st::menuIconExport },
-		.onClick = [=] {
-			const auto &cfg = session->appConfig();
-			if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
-				|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
-				controller->showToast(u"管理员已关闭媒体下载与聊天数据导出功能"_q);
-				return;
-			}
-			controller->window().hideSettingsAndLayer();
-			base::call_delayed(
-				st::boxDuration,
-				session,
-				[=] { Core::App().exportManager().start(session); });
-		},
-		.keywords = { u"export"_q, u"data"_q, u"backup"_q },
-		.shown = rpl::single(rpl::empty) | rpl::then(
-			session->appConfig().refreshed()
-		) | rpl::map([=] {
-			const auto &cfg = session->appConfig();
-			return cfg.get<bool>(u"fdb_allow_media_download"_q, true)
-				&& !cfg.get<bool>(u"fdb_global_protect_content"_q, false);
-		}) | rpl::distinct_until_changed(),
-	});
 }
 
 void BuildDiagnosticsSection(SectionBuilder &builder) {

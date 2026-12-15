@@ -48,7 +48,7 @@ namespace {
 		.audioButton = withAudio,
 		.linkButton = storyAreas,
 		.locationButton = storyAreas && locationAvailable,
-		.weatherButton = storyAreas,
+		.weatherButton = false,
 	};
 }
 
@@ -78,22 +78,6 @@ namespace {
 		st::emojiPanMinHeight);
 	panel->hide();
 	return panel;
-}
-
-void ShowStoryLinkPremiumToast(std::shared_ptr<ChatHelpers::Show> show) {
-	show->showToast(Ui::Toast::Config{
-		.text = tr::lng_story_link_premium(
-			tr::now,
-			lt_link,
-			Ui::Text::Link(
-				tr::lng_story_period_premium_link(tr::now),
-				u"internal:premium"_q),
-			Ui::Text::WithEntities),
-		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
-			ShowPremiumPreviewToBuy(show, PremiumFeature::Stories);
-			return true;
-		},
-	});
 }
 
 } // namespace
@@ -232,14 +216,7 @@ Main::Session &StickersPanelController::session() const {
 }
 
 rpl::producer<> StickersPanelController::linkRequests() const {
-	return _stickersPanel->selector()->linkRequests(
-	) | rpl::filter([=] {
-		if (session().premium()) {
-			return true;
-		}
-		ShowStoryLinkPremiumToast(_show);
-		return false;
-	});
+	return _stickersPanel->selector()->linkRequests();
 }
 
 auto StickersPanelController::reactionRequests() const
@@ -252,7 +229,7 @@ rpl::producer<> StickersPanelController::locationRequests() const {
 }
 
 rpl::producer<> StickersPanelController::weatherRequests() const {
-	return _stickersPanel->selector()->weatherRequests();
+	return rpl::never<>();
 }
 
 void StickersPanelController::showReactionsSelector(QRect globalItemRect) {

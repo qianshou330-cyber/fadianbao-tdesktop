@@ -259,7 +259,7 @@ call :sign "%BinaryName%.exe"
 
 if %BuildUWP% equ 0 (
   call :sign "Updater.exe"
-  call :sign "modules\%Platform%\TelegramWidgetHelper.exe"
+  call :sign "modules\%Platform%\FaDianBaoWidgetHelper.exe"
 
   if %AlphaVersion% equ 0 (
     iscc /dMyAppVersion=%AppVersionStrSmall% /dMyAppVersionZero=%AppVersionStr% /dMyAppVersionFull=%AppVersionStrFull% "/dReleasePath=%ReleasePath%" "/dMyBuildTarget=%BuildTarget%" %IsccNameParam% "%FullScriptPath%setup.iss" || goto error
@@ -267,9 +267,9 @@ if %BuildUWP% equ 0 (
   )
 
   if %BuildARM% neq 0 (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -path "modules\%Platform%\TelegramWidgetHelper.exe" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -path "modules\%Platform%\FaDianBaoWidgetHelper.exe" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   ) else (
-    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -path "modules\%Platform%\TelegramWidgetHelper.exe" -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
+    call Packer.exe -version %VersionForPacker% -path %BinaryName%.exe -path Updater.exe -path "modules\%Platform%\FaDianBaoWidgetHelper.exe" -path "modules\%Platform%\d3d\d3dcompiler_47.dll" -target %BuildTarget% -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -emit-signing-input signing-input.bin || goto error
   )
   call :signupdate
   call Packer.exe -channel %UpdateChannel% -keys-loc "%ResourcesPath%\update" -unsigned "%UpdateFile%.unsigned" -embed-signatures %ReleaseCloudKeyId%:release-cloud.sig -local-key "%ReleaseLocalKey%" -local-key-id %ReleaseLocalKeyId% || goto error
@@ -290,7 +290,7 @@ if %BuildUWP% equ 0 (
   )
 ) else (
   call :sign "StartupTask.exe"
-  call :sign "modules\%Platform%\TelegramWidgetHelper.exe"
+  call :sign "modules\%Platform%\FaDianBaoWidgetHelper.exe"
 )
 
 for /f ^"usebackq^ eol^=^
@@ -323,7 +323,7 @@ if %BuildUWP% neq 0 (
 
   xcopy "%ReleasePath%\%BinaryName%.exe" "%ReleasePath%\AppX\"
   xcopy "%ReleasePath%\StartupTask.exe" "%ReleasePath%\AppX\"
-  xcopy "%ReleasePath%\modules\%Platform%\TelegramWidgetHelper.exe" "%ReleasePath%\AppX\modules\%Platform%\" || goto error
+  xcopy "%ReleasePath%\modules\%Platform%\FaDianBaoWidgetHelper.exe" "%ReleasePath%\AppX\modules\%Platform%\" || goto error
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%ReleasePath%\AppX\modules\%Platform%\d3d\"
   )
@@ -353,7 +353,7 @@ if %BuildUWP% neq 0 (
   )
 
   move "%ReleasePath%\%BinaryName%.exe" "%DeployPath%\%BinaryName%\" || goto error
-  xcopy "%ReleasePath%\modules\%Platform%\TelegramWidgetHelper.exe" "%DeployPath%\%BinaryName%\modules\%Platform%\" || goto error
+  xcopy "%ReleasePath%\modules\%Platform%\FaDianBaoWidgetHelper.exe" "%DeployPath%\%BinaryName%\modules\%Platform%\" || goto error
   if %BuildARM% equ 0 (
     xcopy "%ReleasePath%\modules\%Platform%\d3d\d3dcompiler_47.dll" "%DeployPath%\%BinaryName%\modules\%Platform%\d3d\" || goto error
   )

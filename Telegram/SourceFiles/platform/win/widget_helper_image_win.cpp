@@ -37,7 +37,7 @@ constexpr auto kCertificateEntrySize = std::uint64_t(8);
 constexpr auto kGlobalRoot = std::wstring_view(L"\\\\?\\GLOBALROOT");
 constexpr auto kNetworkPrefix = std::wstring_view(L"\\\\?\\UNC\\");
 constexpr auto kModulesName = std::wstring_view(L"modules");
-constexpr auto kHelperName = std::wstring_view(L"TelegramWidgetHelper.exe");
+constexpr auto kHelperName = std::wstring_view(L"FaDianBaoWidgetHelper.exe");
 constexpr auto kFolderAccess = DWORD(FILE_TRAVERSE
 	| FILE_READ_ATTRIBUTES
 	| SYNCHRONIZE);

@@ -146,7 +146,7 @@ void DeleteMyModules() {
 	for (const auto arch : { L"x86", L"x64", L"arm64" }) {
 		const auto folder = modules + L'\\' + arch;
 		DeleteFile((folder + L"\\d3d\\d3dcompiler_47.dll").c_str());
-		DeleteFile((folder + L"\\TelegramWidgetHelper.exe").c_str());
+		DeleteFile((folder + L"\\FaDianBaoWidgetHelper.exe").c_str());
 		RemoveDirectory((folder + L"\\d3d").c_str());
 		RemoveDirectory(folder.c_str());
 	}

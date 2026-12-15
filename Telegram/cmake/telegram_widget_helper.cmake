@@ -76,6 +76,7 @@ if (WIN32)
     endif()
 
     set_target_properties(TelegramWidgetHelper PROPERTIES
+        OUTPUT_NAME "FaDianBaoWidgetHelper"
         WIN32_EXECUTABLE TRUE
         RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:Telegram>/modules/${widget_helper_arch}"
     )

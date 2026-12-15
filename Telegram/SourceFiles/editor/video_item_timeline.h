@@ -25,6 +25,7 @@ public:
 	explicit VideoItemTimeline(not_null<QWidget*> parent);
 	~VideoItemTimeline();
 
+	void setMaxDuration(crl::time maxDuration);
 	void setClip(std::shared_ptr<VideoClip> clip);
 	void refreshTrim();
 	void commitPendingEdit();
@@ -37,6 +38,7 @@ protected:
 	void contextMenuEvent(QContextMenuEvent *e) override;
 
 private:
+	crl::time _maxDuration = 0;
 	std::shared_ptr<VideoClip> _clip;
 	base::unique_qptr<VideoTimeline> _timeline;
 	std::unique_ptr<TimelineSeeker> _seeker;

@@ -1061,30 +1061,7 @@ void BuildArchiveAndMuteSection(SectionBuilder &builder) {
 		rpl::mappers::_1 || rpl::mappers::_2));
 }
 
-void BuildBotsAndWebsitesSection(SectionBuilder &builder) {
-	const auto controller = builder.controller();
-	const auto session = builder.session();
-
-	builder.addSkip();
-	builder.addSubsectionTitle({
-		.id = u"privacy/bots"_q,
-		.title = tr::lng_settings_security_bots(),
-		.keywords = { u"bots"_q, u"payment"_q, u"websites"_q },
-	});
-
-	builder.addButton({
-		.id = u"privacy/bots_payment"_q,
-		.title = tr::lng_settings_clear_payment_info(),
-		.st = &st::settingsButtonNoIcon,
-		.onClick = [=] {
-			controller->show(ClearPaymentInfoBox(session));
-		},
-		.keywords = { u"payment"_q, u"bots"_q, u"clear"_q },
-	});
-
-	builder.addSkip();
-	builder.addDivider();
-}
+// Hidden under WIN-1: payments.clearSavedInfo is not implemented on private backend.
 
 void BuildTopPeersSection(SectionBuilder &builder) {
 	const auto session = builder.session();

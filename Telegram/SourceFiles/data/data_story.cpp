@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/streaming/media_streaming_reader.h"
 #include "storage/download_manager_mtproto.h"
@@ -490,6 +491,10 @@ auto Story::privacyDisallowed() const
 }
 
 bool Story::forbidsForward() const {
+	const auto &cfg = _peer->session().appConfig();
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return true;
+	}
 	return _noForwards;
 }
 
@@ -502,15 +507,24 @@ bool Story::out() const {
 }
 
 bool Story::canDownloadIfPremium() const {
-	return !forbidsForward() || _peer->isSelf();
+	return canDownloadChecked();
 }
 
 bool Story::canDownloadChecked() const {
-	return _peer->isSelf()
-		|| (canDownloadIfPremium() && _peer->session().premium());
+	const auto &cfg = _peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
+	return _peer->isSelf() || !forbidsForward();
 }
 
 bool Story::canShare() const {
+	const auto &cfg = _peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return false;
+	}
 	return _privacyPublic
 		&& !forbidsForward()
 		&& (inProfile() || !expired());
@@ -827,9 +841,11 @@ void Story::applyFields(
 			&session(),
 			data.ventities().value_or_empty()),
 	};
-	if (const auto user = _peer->asUser()) {
-		if (!user->isVerified() && !user->isPremium()) {
-			caption = StripLinks(std::move(caption));
+	if (!session().appConfig().storiesEntitiesAvailable()) {
+		if (const auto user = _peer->asUser()) {
+			if (!user->isVerified()) {
+				caption = StripLinks(std::move(caption));
+			}
 		}
 	}
 	auto counts = ViewsCounts();

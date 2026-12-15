@@ -25,7 +25,7 @@ StartWidget::StartWidget(
 : Step(parent, account, data, true)
 , _brandLogo(this) {
 	setMouseTracking(true);
-	SetupAuthBrandLogo(_brandLogo.data(), kIntroCoverLogoSize);
+	SetupAuthBrandLogo(_brandLogo.data(), IntroCoverLogoSize());
 	updateLogoGeometry();
 	_brandLogo->show();
 	setTitleText(rpl::single(u"发电报"_q));
@@ -39,9 +39,10 @@ void StartWidget::resizeEvent(QResizeEvent *e) {
 }
 
 void StartWidget::updateLogoGeometry() {
+	const auto logoSize = IntroCoverLogoSize();
 	_brandLogo->moveToLeft(
-		(width() - kIntroCoverLogoSize) / 2,
-		kIntroCoverLogoTop);
+		(width() - logoSize) / 2,
+		IntroCoverLogoTop());
 }
 
 void StartWidget::submit() {

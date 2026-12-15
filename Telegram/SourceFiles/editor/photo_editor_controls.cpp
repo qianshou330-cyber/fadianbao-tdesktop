@@ -7,12 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "editor/photo_editor_controls.h"
 
+#include "chat_helpers/compose/compose_show.h"
 #include "editor/controllers/controllers.h"
 #include "editor/audio_track_timeline.h"
 #include "editor/editor_keys_legend.h"
 #include "editor/video_item_timeline.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "ui/effects/round_checkbox.h"
 #include "ui/image/image_prepare.h"
 #include "ui/widgets/menu/menu_action.h"
@@ -779,6 +782,15 @@ PhotoEditorControls::PhotoEditorControls(
 	});
 	_videoTimeline->hide(anim::type::instant);
 	_videoTimeline->setDuration(st::photoEditorBarAnimationDuration);
+	if (data.story && data.story->show) {
+		const auto maxSec = std::clamp(
+			data.story->show->session().appConfig().get<int>(
+				u"fdb_story_max_video_sec"_q,
+				30),
+			5,
+			60);
+		_videoTimeline->entity()->setMaxDuration(crl::time(maxSec) * 1000);
+	}
 	_audioTimeline->hide(anim::type::instant);
 	_audioTimeline->setDuration(st::photoEditorBarAnimationDuration);
 	_trimShortest->hide(anim::type::instant);

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.16)'
+        description: 'Release semver (e.g. 4.0.17)'
         required: false
-        default: '4.0.16'
+        default: '4.0.17'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.16"
+              VER="4.0.17"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -151,7 +151,7 @@ jobs:
           df -h /c || true
           ls -la "$TBUILD_POSIX/Libraries/win64"
 
-      - name: Cache Rust widget helper (TelegramWidgetHelper)
+      - name: Cache Rust widget helper (FaDianBaoWidgetHelper)
         uses: actions/cache@v4
         with:
           path: |
@@ -393,8 +393,8 @@ jobs:
           )
           if (Test-Path "$stage\modules") {
             Copy-Item "$stage\modules" "$updStage\modules" -Recurse -Force
-            if (Test-Path "$updStage\modules\x64\TelegramWidgetHelper.exe") {
-              $packArgs += @("-path", "$updStage\modules\x64\TelegramWidgetHelper.exe")
+            if (Test-Path "$updStage\modules\x64\FaDianBaoWidgetHelper.exe") {
+              $packArgs += @("-path", "$updStage\modules\x64\FaDianBaoWidgetHelper.exe")
             }
           }
           $packArgs += @(
@@ -441,11 +441,51 @@ jobs:
           }
           Compress-Archive -Path "$portDir\*" -DestinationPath "$stage\FaDianBao-Portable-$env:RELEASE_VERSION-win64.zip" -Force
 
-          # Security gate: guarantee zero .pdb files exist in any public package staging directory
+          # Security & brand gates:
+          # 1) Zero .pdb files in any public release staging directory
           $leakedPdbs = @(Get-ChildItem $stage, $updStage, $portDir -Recurse -Filter "*.pdb" -ErrorAction SilentlyContinue)
           if ($leakedPdbs.Count -gt 0) {
             throw "SECURITY GATE FAILED: Found .pdb symbol file(s) inside public release staging directories: $($leakedPdbs.FullName -join ', ')"
           }
+          # 2) Zero TelegramWidgetHelper.exe anywhere in public packages (must be FaDianBaoWidgetHelper.exe if helper built)
+          $leakedHelpers = @(Get-ChildItem $stage, $updStage, $portDir -Recurse -Filter "TelegramWidgetHelper*" -ErrorAction SilentlyContinue)
+          if ($leakedHelpers.Count -gt 0) {
+            throw "BRAND GATE FAILED: Found legacy TelegramWidgetHelper file(s) in staging: $($leakedHelpers.FullName -join ', ')"
+          }
+          if (Test-Path "$stage\modules\x64") {
+            $helperExes = @(Get-ChildItem "$stage\modules\x64" -Filter "*.exe" -ErrorAction SilentlyContinue)
+            if ($helperExes.Count -gt 0 -and -not (Test-Path "$stage\modules\x64\FaDianBaoWidgetHelper.exe")) {
+              throw "BRAND GATE FAILED: Expected modules\x64\FaDianBaoWidgetHelper.exe, found: $($helperExes.Name -join ', ')"
+            }
+          }
+          # 3) Zero forbidden brand/t.me strings inside shipped FaDianBao.exe or lang.strings
+          $langContent = Get-Content -Raw -Encoding UTF8 "$env:TBUILD\fdb\Telegram\Resources\langs\lang.strings"
+          if ($langContent -match 't\.me/') {
+            throw "BRAND GATE FAILED: Found t.me/ reference in lang.strings!"
+          }
+          $pyScan = @'
+          import sys
+          exe_path = sys.argv[1]
+          data = open(exe_path, "rb").read()
+          forbidden = [
+              "https://t.me/",
+              "@izweatherbot",
+              "@SpamBot",
+              "@botfather",
+              "Telegram Web Proxy",
+              "TelegramWidgetHelper.exe",
+          ]
+          hits = []
+          for token in forbidden:
+              if token.encode("utf-8") in data or token.encode("utf-16-le") in data:
+                  hits.append(token)
+          if hits:
+              print("BRAND GATE FAILED: Found forbidden brand strings in FaDianBao.exe:", ", ".join(hits), file=sys.stderr)
+              sys.exit(1)
+          print("[gate] Binary brand scan PASSED (0 t.me / TelegramWidgetHelper.exe / @izweatherbot / @SpamBot / @botfather / Web Proxy leaks)")
+          '@
+          $pyScan | python - "$stage\FaDianBao.exe"
+          if ($LASTEXITCODE -ne 0) { throw "BRAND GATE FAILED: Binary brand scan detected forbidden strings in FaDianBao.exe" }
 
           # Generate SHA256SUMS.txt
           $artifacts = Get-ChildItem $stage -File | Where-Object { $_.Name -match '^(FaDianBao-Setup-|FaDianBao-Portable-|td-update-|tx64upd)' }
@@ -471,6 +511,9 @@ jobs:
 
           if (-not (Test-Path "$installDir\FaDianBao.exe")) { throw "Missing installed FaDianBao.exe" }
           if (-not (Test-Path "$installDir\Updater.exe")) { throw "Missing installed Updater.exe" }
+          if (Test-Path "$installDir\modules\x64\TelegramWidgetHelper.exe") {
+            throw "BRAND GATE FAILED: Legacy TelegramWidgetHelper.exe found in install directory!"
+          }
           $installedStickers = (Get-ChildItem "$installDir\stickers\*.tgs" -ErrorAction SilentlyContinue).Count
           if ($installedStickers -lt 282) { throw "Missing installed bundled stickers: found $installedStickers (expected >= 282)" }
           Write-Host "Installed size: $((Get-Item "$installDir\FaDianBao.exe").Length / 1MB) MB, bundled stickers: $installedStickers"
@@ -556,11 +599,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.16：
-          - 自动更新源全面切换 HTTPS/CDN 与构建门禁加固：默认 `FDB_UPDATE_URL_PREFIX` 升级为 `https://cdn.aiwl2027.com/downloads/tdesktop`，CI 配置前强校验必须为 `https://` 且属 `aiwl2027.com` 域，彻底杜绝明文 HTTP/裸 IP 编入正式包
-          - 更新检查失败体验与可观测性升级：将失败提示升级为“检查更新失败，请检查网络后点此重试”，支持在失败态直接点击状态文案或检查更新按钮立即清零冷却并重试；`HttpChecker` 与下载器补全脱敏 HTTP 状态码、网络错误码、非法 URL 与超时日志
-          - 二维码与深链域名安全收紧：内部链接解析正则移除官方 `t.me`/`telegram.me`/`telegram.dog` 及 `*.t.me` 子域，仅解析 `aiwl2027.com`（含 `/u/<username>`、`/contact/<token>`、`/+<phone>` 与官网保留路径隔离）及兼容域；统一桌面与 macOS URL scheme 注册为 `fdb`
-          - 添加/编辑联系人交互修复：为 `AddContactBox` 与 `showAddContact` 补齐 `fdb_is_admin` 管理员豁免；为 `ImportContacts` 补全 `.fail(...)` 回调清零 `_addRequest` 防止失败后弹框卡死，并在添加/编辑联系人失败时按错误码映射精准中文提示
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.17：
+          - 动态（Stories）商用化全面激活：支持自有域名动态深链 `/u/<user>/s/<id>` 与相册 `/u/<user>/a/<id>` 应用内直达；彻底解除 6/12/24/48 小时时效、链接贴纸、2048 字富文本说明、自定义表情与非受保护动态保存的 11 处会员硬门槛；默认开启防保存/防转发（`noForwards=true`）并严格接入后台 `fdb_allow_stories` / `fdb_allow_forward_messages` / `fdb_allow_reactions` / `fdb_allow_media_download` / `fdb_global_protect_content` / `fdb_story_max_video_sec`（默认 30s）策略开关；彻底隐藏天气机器人、隐身模式、Boost 助力与直播星币入口，并补全约 95 条动态全链路简体中文化
+          - 高 DPI 与深浅色主题全面适配（WIN-2）：登录欢迎页弧形顶栏/发光层/徽标、短信 `+86` 前缀与注册表单、全屏小程序右上角胶囊与悬浮球全面接入 `style::ConvertScale`（150%/200%/300% 无裁切）并适配浅色/深色主题自动切换
+          - 设置净化、品牌清理与更新器断点重试（WIN-1 / WIN-3）：隐藏未实现的「导出数据」「清除付款与收货信息」与英文 Web Proxy 项；全量清理残留 `t.me`/`Telegram Desktop`/`@SpamBot`/`@botfather` 品牌泄露并将沙箱辅助程序重命名为 `FaDianBaoWidgetHelper.exe`；自动更新下载器新增瞬断指数退避重试（最多 3 次，1s/2s/4s）及脱敏诊断日志
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

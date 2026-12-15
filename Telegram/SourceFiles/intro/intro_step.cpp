@@ -508,7 +508,7 @@ void Step::prepareCoverLogo() {
 		img = QImage(u":/gui/art/logo_256.png"_q);
 	}
 	if (!img.isNull()) {
-		const auto scaledPx = kIntroCoverLogoSize * ratio;
+		const auto scaledPx = IntroCoverLogoSize() * ratio;
 		img = img.scaled(
 			scaledPx,
 			scaledPx,
@@ -529,8 +529,8 @@ void Step::paintCover(QPainter &p, int top) {
 	const auto w = float64(width());
 	const auto yTop = float64(top);
 	const auto yBottom = float64(coverBottom);
-	const auto yEdge = yBottom - 26.;
-	const auto yCtrl = yBottom + 24.;
+	const auto yEdge = yBottom - style::ConvertScale(26.);
+	const auto yCtrl = yBottom + style::ConvertScale(24.);
 	const auto yStart = std::min(0., yTop);
 
 	auto coverPath = QPainterPath();
@@ -567,48 +567,54 @@ void Step::paintCover(QPainter &p, int top) {
 	p.setBrush(bgGrad);
 	p.drawRect(QRectF(0., yStart, w, yBottom - yStart));
 
-	const auto logoLeft = (width() - kIntroCoverLogoSize) / 2;
-	const auto logoTop = top + kIntroCoverLogoTop;
+	const auto logoSize = IntroCoverLogoSize();
+	const auto logoLeft = (width() - logoSize) / 2;
+	const auto logoTop = top + IntroCoverLogoTop();
 	const auto logoCenter = QPointF(
-		logoLeft + kIntroCoverLogoSize * 0.5,
-		logoTop + kIntroCoverLogoSize * 0.5);
+		logoLeft + logoSize * 0.5,
+		logoTop + logoSize * 0.5);
 
 	if (isDark) {
-		auto outerGlow = QRadialGradient(logoCenter, 152.);
+		const auto outerR = style::ConvertScale(152.);
+		auto outerGlow = QRadialGradient(logoCenter, outerR);
 		outerGlow.setColorAt(0., QColor(100, 155, 235, 36));
 		outerGlow.setColorAt(0.5, QColor(100, 155, 235, 14));
 		outerGlow.setColorAt(1., QColor(100, 155, 235, 0));
 		p.setBrush(outerGlow);
-		p.drawEllipse(logoCenter, 152., 152.);
+		p.drawEllipse(logoCenter, outerR, outerR);
 
-		auto innerGlow = QRadialGradient(logoCenter, 78.);
+		const auto innerR = style::ConvertScale(78.);
+		auto innerGlow = QRadialGradient(logoCenter, innerR);
 		innerGlow.setColorAt(0., QColor(165, 200, 255, 20));
 		innerGlow.setColorAt(1., QColor(165, 200, 255, 0));
 		p.setBrush(innerGlow);
-		p.drawEllipse(logoCenter, 78., 78.);
+		p.drawEllipse(logoCenter, innerR, innerR);
 	} else {
-		auto outerGlow = QRadialGradient(logoCenter, 156.);
+		const auto outerR = style::ConvertScale(156.);
+		auto outerGlow = QRadialGradient(logoCenter, outerR);
 		outerGlow.setColorAt(0., QColor(148, 178, 224, 38));
 		outerGlow.setColorAt(0.5, QColor(148, 178, 224, 15));
 		outerGlow.setColorAt(1., QColor(148, 178, 224, 0));
 		p.setBrush(outerGlow);
-		p.drawEllipse(logoCenter, 156., 156.);
+		p.drawEllipse(logoCenter, outerR, outerR);
 
-		auto innerSheen = QRadialGradient(logoCenter, 84.);
+		const auto innerR = style::ConvertScale(84.);
+		auto innerSheen = QRadialGradient(logoCenter, innerR);
 		innerSheen.setColorAt(0., QColor(255, 255, 255, 190));
 		innerSheen.setColorAt(0.55, QColor(255, 255, 255, 72));
 		innerSheen.setColorAt(1., QColor(255, 255, 255, 0));
 		p.setBrush(innerSheen);
-		p.drawEllipse(logoCenter, 84., 84.);
+		p.drawEllipse(logoCenter, innerR, innerR);
 	}
 
-	// Soft multi-layer rounded drop shadow hugging the 84x84 obsidian card
-	// silhouette inside the 92x92 animated brand logo widget.
+	// Soft multi-layer rounded drop shadow hugging the scaled obsidian card
+	// silhouette inside the animated brand logo widget.
+	const auto inset = style::ConvertScale(4.);
 	const auto cardRect = QRectF(
-		logoLeft + 4.,
-		logoTop + 4.,
-		kIntroCoverLogoSize - 8.,
-		kIntroCoverLogoSize - 8.);
+		logoLeft + inset,
+		logoTop + inset,
+		logoSize - inset * 2.,
+		logoSize - inset * 2.);
 	struct ShadowLayer {
 		float64 dy;
 		float64 spread;
@@ -627,35 +633,39 @@ void Step::paintCover(QPainter &p, int top) {
 		p.setBrush(isDark
 			? QColor(0, 0, 0, layer.alphaNight)
 			: QColor(18, 28, 48, layer.alphaDay));
+		const auto spread = style::ConvertScale(layer.spread);
+		const auto dy = style::ConvertScale(layer.dy);
+		const auto radius = style::ConvertScale(layer.radius);
 		const auto r = cardRect.adjusted(
-			-layer.spread,
-			-layer.spread + layer.dy,
-			layer.spread,
-			layer.spread + layer.dy);
-		p.drawRoundedRect(r, layer.radius, layer.radius);
+			-spread,
+			-spread + dy,
+			spread,
+			spread + dy);
+		p.drawRoundedRect(r, radius, radius);
 	}
 
 	// During the cover slide transition child widgets are hidden; paint the
 	// cached badge snapshot so the logo glides smoothly with the cover.
 	if (_a_show.animating()) {
-		if (_coverLogo.isNull()) {
+		if (_coverLogo.isNull()
+			|| _coverLogo.width() != logoSize * style::DevicePixelRatio()) {
 			prepareCoverLogo();
 		}
 		if (!_coverLogo.isNull()) {
 			p.drawPixmap(
-				QRect(logoLeft, logoTop, kIntroCoverLogoSize, kIntroCoverLogoSize),
+				QRect(logoLeft, logoTop, logoSize, logoSize),
 				_coverLogo);
 		}
 	}
 	p.restore();
 
-	// Crisp 1px pearl/hairline stroke along the curved seam.
+	// Crisp hairline stroke along the curved seam.
 	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(
 		isDark
 			? QColor(255, 255, 255, 18)
 			: QColor(210, 220, 235, 160),
-		1.));
+		style::ConvertScale(1.)));
 	p.drawPath(arcPath);
 	p.restore();
 }
@@ -831,6 +841,14 @@ void Step::cancelled() {
 
 void Step::finished() {
 	hide();
+}
+
+int IntroCoverLogoSize() {
+	return style::ConvertScale(92);
+}
+
+int IntroCoverLogoTop() {
+	return style::ConvertScale(66);
 }
 
 void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size) {

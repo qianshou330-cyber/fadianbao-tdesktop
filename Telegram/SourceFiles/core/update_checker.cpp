@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QFileSystemWatcher>
+#include <QtCore/QTimer>
 
 #include <ksandbox.h>
 
@@ -213,10 +214,17 @@ public:
 		not_null<HttpLoader*> parent,
 		not_null<QThread*> thread,
 		const QString &url);
+	~HttpLoaderActor();
 
 private:
+	static constexpr auto kMaxChunkRetries = 3;
+
 	void start();
 	void sendRequest();
+	void scheduleRetry(
+		const QString &reason,
+		const QString &requestUrl,
+		const QString &errorDetail);
 
 	void gotMetaData();
 	void partFinished(qint64 got, qint64 total);
@@ -226,6 +234,9 @@ private:
 	QString _url;
 	QNetworkAccessManager _manager;
 	std::unique_ptr<QNetworkReply> _reply;
+	QTimer _retryTimer;
+	int _retryCount = 0;
+	qint64 _lastProgressBytes = 0;
 
 };
 
@@ -1073,17 +1084,50 @@ HttpLoaderActor::HttpLoaderActor(
 		const QString &url)
 : _parent(parent) {
 	_url = url;
+	_retryTimer.setSingleShot(true);
 	moveToThread(thread);
 	_manager.moveToThread(thread);
+	_retryTimer.moveToThread(thread);
 
 	connect(thread, &QThread::started, this, [=] { start(); });
+	connect(&_retryTimer, &QTimer::timeout, this, [=] { sendRequest(); });
+}
+
+HttpLoaderActor::~HttpLoaderActor() {
+	_retryTimer.stop();
+	if (_reply) {
+		_reply->disconnect(this);
+		_reply->abort();
+		_reply.release()->deleteLater();
+	}
 }
 
 void HttpLoaderActor::start() {
+	_retryCount = 0;
+	_lastProgressBytes = _parent->alreadySize();
 	sendRequest();
 }
 
+void HttpLoaderActor::scheduleRetry(
+		const QString &reason,
+		const QString &requestUrl,
+		const QString &errorDetail) {
+	const auto delayMs = 1000 * (1 << _retryCount); // 1s, 2s, 4s
+	++_retryCount;
+	LOG(("Update Warning: Transient chunk error after %1 bytes "
+		"(%2, url='%3', detail='%4'); retrying attempt %5/%6 in %7 ms."
+		).arg(_parent->alreadySize()
+		).arg(reason
+		).arg(requestUrl
+		).arg(errorDetail
+		).arg(_retryCount
+		).arg(kMaxChunkRetries
+		).arg(delayMs));
+	_retryTimer.start(delayMs);
+}
+
 void HttpLoaderActor::sendRequest() {
+	_retryTimer.stop();
 	auto request = QNetworkRequest(_url);
 	request.setTransferTimeout(30000);
 	request.setAttribute(
@@ -1134,10 +1178,26 @@ void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
 	if (statusCode.isValid()) {
 		const auto status = statusCode.toInt();
 		if (status != 200 && status != 206 && status != 416) {
+			const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
+				_reply->url().toString());
+			const auto isTransient = (status == 408)
+				|| (status == 429)
+				|| (status >= 500 && status < 600);
+			_reply->disconnect(this);
+			_reply->abort();
+			_reply.release()->deleteLater();
+			if (isTransient && _retryCount < kMaxChunkRetries) {
+				scheduleRetry(
+					u"http_status=%1"_q.arg(status),
+					requestUrl,
+					QString());
+				return;
+			}
 			LOG(("Update Error: "
-				"Bad HTTP status received in partFinished(): %1 (url='%2')"
+				"Bad HTTP status received in partFinished(): %1 (url='%2', retries=%3)"
 				).arg(status
-				).arg(FdbDiagnostics::RedactUrlForLog(_reply->url().toString())));
+				).arg(requestUrl
+				).arg(_retryCount));
 			_parent->threadSafeFailed();
 			return;
 		}
@@ -1147,6 +1207,11 @@ void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
 
 	const auto data = _reply->readAll();
 	_parent->writeChunk(bytes::make_span(data), total);
+	const auto currentBytes = _parent->alreadySize();
+	if (currentBytes > _lastProgressBytes) {
+		_lastProgressBytes = currentBytes;
+		_retryCount = 0;
+	}
 }
 
 void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
@@ -1160,16 +1225,31 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 	const auto errorDetail = FdbDiagnostics::RedactSensitiveText(
 		_reply->errorString(),
 		true);
+	_reply->disconnect(this);
 	_reply.release()->deleteLater();
 	if (httpStatus == 416) { // Requested range not satisfiable
 		_parent->writeChunk({}, _parent->alreadySize());
 		return;
 	}
+	const auto isPermanentClientError = (httpStatus >= 400
+		&& httpStatus < 500
+		&& httpStatus != 408
+		&& httpStatus != 429);
+	const auto isRetryable = (e != QNetworkReply::OperationCanceledError)
+		&& !isPermanentClientError;
+	if (isRetryable && _retryCount < kMaxChunkRetries) {
+		scheduleRetry(
+			u"network_error=%1, http_status=%2"_q.arg(int(e)).arg(httpStatus),
+			requestUrl,
+			errorDetail);
+		return;
+	}
 	LOG(("Update Error: Failed to download part after %1 bytes "
-		"(network_error=%2, http_status=%3, url='%4', detail='%5')."
+		"(network_error=%2, http_status=%3, retries=%4, url='%5', detail='%6')."
 		).arg(_parent->alreadySize()
 		).arg(int(e)
 		).arg(httpStatus
+		).arg(_retryCount
 		).arg(requestUrl
 		).arg(errorDetail));
 	_parent->threadSafeFailed();

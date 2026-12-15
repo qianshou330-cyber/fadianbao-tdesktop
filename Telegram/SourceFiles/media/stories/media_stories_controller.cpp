@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_location_manager.h"
 #include "info/stories/info_stories_common.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
 #include "media/stories/media_stories_caption_full_view.h"
@@ -667,6 +668,13 @@ void Controller::toggleLiked() {
 }
 
 bool Controller::reactionChosen(ReactionsMode mode, ChosenReaction chosen) {
+	if (!uiShow()->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true)) {
+		uiShow()->showToast(u"管理员已关闭表情回应功能"_q);
+		unfocusReply();
+		return false;
+	}
 	auto result = true;
 	if (mode == ReactionsMode::Message) {
 		result = _replyArea->sendReaction(chosen.id);
@@ -1313,8 +1321,14 @@ ClickHandlerPtr Controller::lookupAreaHandler(QPoint point) const {
 				.original = suggestedReaction.area.geometry,
 				.rotation = suggestedReaction.area.rotation,
 				.handler = std::make_shared<LambdaClickHandler>([=] {
-					raw->playEffect();
 					if (const auto now = story()) {
+						if (!now->session().appConfig().get<bool>(
+								u"fdb_allow_reactions"_q,
+								true)) {
+							uiShow()->showToast(u"管理员已关闭表情回应功能"_q);
+							return;
+						}
+						raw->playEffect();
 						if (now->sentReactionId() != id) {
 							now->owner().stories().sendReaction(
 								now->fullId(),
@@ -1921,10 +1935,8 @@ void Controller::tryProcessKeyInput(not_null<QKeyEvent*> e) {
 }
 
 bool Controller::allowStealthMode() const {
-	const auto story = this->story();
-	return story
-		&& !story->peer()->isSelf()
-		&& story->peer()->session().premiumPossible();
+	// Hidden under D7: Stealth Mode is a paywall feature not used in FaDianBao.
+	return false;
 }
 
 void Controller::setupStealthMode() {

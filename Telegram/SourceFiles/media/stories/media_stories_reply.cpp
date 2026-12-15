@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/inline_bot_result.h"
 #include "lang/lang_keys.h"
 #include "main/session/send_as_peers.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/stories/media_stories_controller.h"
 #include "media/stories/media_stories_stealth.h"
@@ -112,9 +113,10 @@ namespace {
 
 [[nodiscard]] ChatHelpers::ComposeFeatures Features(
 		bool videoStream,
-		bool videoStreamManager) {
+		bool videoStreamManager,
+		bool allowLikes = true) {
 	return {
-		.likes = !videoStream,
+		.likes = !videoStream && allowLikes,
 		.sendAs = videoStream,
 		.ttlInfo = false,
 		.attachments = !videoStream,
@@ -185,11 +187,28 @@ ReplyArea::ReplyArea(not_null<Controller*> controller)
 			rpl::deferred([=] { return _starsForMessage.value(); })),
 		.voiceCustomCancelText = tr::lng_record_cancel_stories(tr::now),
 		.voiceLockFromBottom = true,
-		.features = Features(false, false),
+		.features = Features(
+			false,
+			false,
+			_controller->uiShow()->session().appConfig().get<bool>(
+				u"fdb_allow_reactions"_q,
+				true)),
 	}
 )) {
 	initGeometry();
 	initActions();
+	_controller->uiShow()->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto stream = _data.videoStream.get();
+		const auto manager = stream && stream->canManage();
+		const auto allowLikes = _controller->uiShow()->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true);
+		_controls->updateFeatures(Features(
+			stream != nullptr,
+			manager,
+			allowLikes));
+	}, _lifetime);
 	_controls->hide();
 }
 
@@ -385,8 +404,7 @@ bool ReplyArea::sendExistingDocument(
 	if (error) {
 		Data::ShowSendErrorToast(show, _data.peer, error);
 		return false;
-	} else if (showSlowmodeError()
-		|| Window::ShowSendPremiumError(show, document)) {
+	} else if (showSlowmodeError()) {
 		return false;
 	}
 	const auto withPaymentApproved = [=](int approved) {
@@ -836,9 +854,21 @@ void ReplyArea::show(
 	const auto peerChanged = (_data.peer != data.peer);
 	const auto streamChanged = (_data.videoStream.get() != stream);
 	_data = data;
-	if (streamChanged) {
+	const auto allowLikes = data.peer
+		? data.peer->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true)
+		: _controller->uiShow()->session().appConfig().get<bool>(
+			u"fdb_allow_reactions"_q,
+			true);
+	if (streamChanged || peerChanged) {
 		const auto manager = stream && stream->canManage();
-		_controls->updateFeatures(Features(stream != nullptr, manager));
+		_controls->updateFeatures(Features(
+			stream != nullptr,
+			manager,
+			allowLikes));
+	}
+	if (streamChanged) {
 		_controls->setToggleCommentsButton(stream
 			? _controller->commentsStateValue()
 			: nullptr);
@@ -864,7 +894,6 @@ void ReplyArea::show(
 	invalidate_weak_ptrs(&_shownPeerGuard);
 	const auto peer = data.peer;
 	const auto history = peer ? peer->owner().history(peer).get() : nullptr;
-	const auto user = peer ? peer->asUser() : nullptr;
 	_type = (peer && peer->isMegagroup())
 		? ReplyAreaType::Comment
 		: ReplyAreaType::Reply;
@@ -887,20 +916,11 @@ void ReplyArea::show(
 		? rpl::producer<HistoryView::Controls::WriteRestriction>()
 		: Data::CanSendAnythingValue(
 			peer
-		) | rpl::map([=](bool can) {
+		) | rpl::map([=](bool) {
 			using namespace HistoryView::Controls;
 			return peer->session().frozen()
 				? WriteRestriction{ .type = WriteRestrictionType::Frozen }
-				: (can
-				|| !user
-				|| !user->requiresPremiumToWrite()
-				|| user->session().premium())
-				? WriteRestriction()
-				: WriteRestriction{
-					.text = tr::lng_send_non_premium_story(tr::now),
-					.button = tr::lng_send_non_premium_unlock(tr::now),
-					.type = WriteRestrictionType::PremiumRequired,
-				};
+				: WriteRestriction();
 		});
 	using namespace HistoryView;
 	_controls->setHistory({

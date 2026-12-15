@@ -416,6 +416,11 @@ $LabelAppCenter = New-Object System.String -ArgumentList (,[char[]]@(0x5E94, 0x7
 $LabelCheckUpdate = New-Object System.String -ArgumentList (,[char[]]@(0x68C0, 0x67E5, 0x66F4, 0x65B0)) # check for updates
 $LabelUpdateFailed = New-Object System.String -ArgumentList (,[char[]]@(0x68C0, 0x67E5, 0x66F4, 0x65B0, 0x5931, 0x8D25)) # update check failed
 $LabelLatestInstalled = New-Object System.String -ArgumentList (,[char[]]@(0x5DF2, 0x662F, 0x6700, 0x65B0, 0x7248, 0x672C)) # latest version installed
+$LabelMyStory = New-Object System.String -ArgumentList (,[char[]]@(0x6211, 0x7684, 0x52A8, 0x6001)) # my story
+$LabelAddStory = New-Object System.String -ArgumentList (,[char[]]@(0x6DFB, 0x52A0, 0x52A8, 0x6001)) # add story
+$LabelPostStory = New-Object System.String -ArgumentList (,[char[]]@(0x53D1, 0x5E03, 0x52A8, 0x6001)) # post story
+$LabelExportData = New-Object System.String -ArgumentList (,[char[]]@(0x5BFC, 0x51FA, 0x6570, 0x636E)) # export data
+$LabelClearPayment = New-Object System.String -ArgumentList (,[char[]]@(0x6E05, 0x9664, 0x4ED8, 0x6B3E)) # clear payment info
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
@@ -995,6 +1000,25 @@ try {
             # 07 (G2): Main chat list
             Capture-Screen -Hwnd $hwnd1 -FileName "07_g2_chat_list_main.png" -Required $false | Out-Null
 
+            # 07c/07d (R16): Stories top ribbon ("My Story" + friend story circle) & branded story deep link / viewer
+            try {
+                $mainUiaNames = Get-UiaNames -Hwnd $hwnd1
+                $hasStoriesUi = ($mainUiaNames | Where-Object {
+                    $_.Contains($LabelMyStory) -or $_.Contains($LabelAddStory) -or $_.Contains($LabelPostStory) -or
+                    $_.IndexOf("My Story", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                }).Count -gt 0
+                Write-Host "[R16-CHECK] StoriesTopBar: StoriesUiDetected=$hasStoriesUi (scanned $($mainUiaNames.Count) elements)"
+                Capture-Screen -Hwnd $hwnd1 -FileName "07c_r16_stories_top_ribbon.png" -Required $false | Out-Null
+
+                # Open branded story deep link or click story circle to verify in-app StoryViewer handling
+                Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$primaryUser/s/1" -WaitMs 2400
+                Capture-Screen -Hwnd $hwnd1 -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -IncludePopups $true | Out-Null
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
+            } catch {
+                Write-Warning "[WARN] Step 07c/07d stories ribbon & viewer check error: $_"
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+            }
+
             # 07b (R6): Service Notifications (777000) chat visible & accessible
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://chats/service-notifications" -WaitMs 2500
@@ -1336,6 +1360,9 @@ try {
                 $hasTtl30 = ($privacyNames | Where-Object { $_.Contains($LabelAutoDelete30) }).Count -gt 0
                 Write-Host "[UIA-CHECK] Privacy: ChangePasswordPresent=$hasChangePw, AutoDelete30DaysPresent=$hasTtl30"
                 Assert-NoZeroMonthTtl -Hwnd $hwnd1 -Context "Settings->Privacy"
+                Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Privacy(WIN-1)" -Forbidden @(
+                    $LabelClearPayment, "Clear Payment"
+                )
 
                 [FdbWinCapture]::FocusWindow($hwnd1)
                 if (Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelChangePw) {
@@ -1409,7 +1436,7 @@ try {
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
-            # 33 (G9/R15): In-app updater section (click Check for updates & assert ZERO update-failed label) + 34 Back nav verified
+            # 33 (G9/R15/WIN-1): In-app updater section (click Check for updates & assert ZERO update-failed / Export Data) + 34 Back nav verified
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://settings/updates" -WaitMs 2200
                 Capture-Screen -Hwnd $hwnd1 -FileName "33_g9_inapp_updater.png" -Required $false | Out-Null
@@ -1426,7 +1453,8 @@ try {
                 Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Advanced->Updates" -Forbidden @(
                     "ANGLE", "Direct3D", "OpenGL", "MTProto", "fdb_server.json",
                     $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental,
-                    $LabelUpdateFailed, "Update check failed"
+                    $LabelUpdateFailed, "Update check failed",
+                    $LabelExportData, "Export Telegram Data", "Export FaDianBao Data"
                 )
                 Press-Escape -Hwnd $hwnd1 -Times 3 -DelayMs 700
                 Capture-Screen -Hwnd $hwnd1 -FileName "34_g9_back_to_chat_verified.png" -Required $false | Out-Null

@@ -1761,25 +1761,7 @@ void OverlayWidget::checkForSaveLoaded() {
 }
 
 void OverlayWidget::showPremiumDownloadPromo() {
-	const auto filter = [=](const auto &...) {
-		if (const auto window = uiShow()->resolveWindow()) {
-			ShowPremiumPreviewBox(window, PremiumFeature::Stories);
-			window->window().activate();
-		}
-		return false;
-	};
-	uiShow()->showToast({
-		.text = tr::lng_stories_save_promo(
-			tr::now,
-			lt_link,
-			tr::link(
-				tr::bold(
-					tr::lng_send_as_premium_required_link(tr::now))),
-			tr::marked),
-		.filter = filter,
-		.adaptive = true,
-		.duration = kStorySavePromoDuration,
-	});
+	uiShow()->showToast(tr::lng_error_nocopy_story(tr::now));
 }
 
 void OverlayWidget::updateControls() {

@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_helpers.h" // GetErrorForSending.
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
@@ -38,12 +39,18 @@ namespace Media::Stories {
 		FullStoryId id,
 		bool viewerStyle) {
 	const auto session = &show->session();
+	const auto &appCfg = session->appConfig();
+	if (!appCfg.get<bool>(u"fdb_allow_forward_messages"_q, true)
+		|| appCfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		show->showToast(u"管理员已关闭转发功能"_q);
+		return { nullptr };
+	}
 	const auto resolve = [=] {
 		const auto maybeStory = session->data().stories().lookup(id);
 		return maybeStory ? maybeStory->get() : nullptr;
 	};
 	const auto story = resolve();
-	if (!story) {
+	if (!story || story->forbidsForward()) {
 		return { nullptr };
 	}
 	const auto canCopyLink = story->hasDirectLink();

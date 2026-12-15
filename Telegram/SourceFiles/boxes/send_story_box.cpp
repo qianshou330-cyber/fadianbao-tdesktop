@@ -70,7 +70,7 @@ struct State {
 	PrivacyLists lists;
 	rpl::variable<Option> option = Option::Everyone;
 	rpl::variable<bool> pinned = true;
-	rpl::variable<bool> allowForwards = true;
+	rpl::variable<bool> allowForwards = false;
 	rpl::variable<not_null<PeerData*>> postTo;
 	rpl::variable<std::vector<not_null<PeerData*>>> postToList;
 	rpl::variable<std::vector<Data::StoryAlbum>> albums;
@@ -590,6 +590,11 @@ void SetupOptions(
 		not_null<Window::SessionController*> controller,
 		not_null<State*> state) {
 	const auto content = box->verticalLayout();
+	const auto &appCfg = controller->session().appConfig();
+	const auto forceProtect = appCfg.get<bool>(
+		u"fdb_global_protect_content"_q,
+		false)
+		|| !appCfg.get<bool>(u"fdb_allow_media_download"_q, true);
 
 	Ui::AddSkip(content);
 	const auto screenshots = Settings::AddButtonWithIcon(
@@ -597,9 +602,19 @@ void SetupOptions(
 		tr::lng_story_screenshots(),
 		st::settingsButtonNoIcon);
 	screenshots->toggleOn(state->allowForwards.value());
-	screenshots->toggledChanges() | rpl::on_next([=](bool value) {
-		state->allowForwards = value;
-	}, screenshots->lifetime());
+	if (forceProtect) {
+		screenshots->setToggleLocked(true);
+		screenshots->toggledChanges() | rpl::on_next([=](bool value) {
+			if (value) {
+				state->allowForwards.force_assign(false);
+				controller->showToast(u"管理员已开启全局防保存与防截屏保护"_q);
+			}
+		}, screenshots->lifetime());
+	} else {
+		screenshots->toggledChanges() | rpl::on_next([=](bool value) {
+			state->allowForwards = value;
+		}, screenshots->lifetime());
+	}
 
 	auto keepText = state->postTo.value(
 	) | rpl::map([](not_null<PeerData*> peer) {
@@ -704,12 +719,14 @@ void Submit(
 		return;
 	}
 	auto caption = state->caption;
+	const auto &appCfg = session->appConfig();
+	const auto forceProtect = appCfg.get<bool>(
+		u"fdb_global_protect_content"_q,
+		false)
+		|| !appCfg.get<bool>(u"fdb_allow_media_download"_q, true);
 	if (HasFormatting(caption)
-		&& session->appConfig().storiesEntitiesPremiumOnly()
-		&& !session->premium()) {
-		show->showToast(tr::lng_story_entities_premium(tr::now));
-		state->submitted = false;
-		return;
+		&& !appCfg.storiesEntitiesAvailable()) {
+		caption.tags.clear();
 	}
 	const auto pendingId = state->source
 		? base::RandomValue<uint64>()
@@ -736,7 +753,7 @@ void Submit(
 		.channelPosts = std::move(state->channelPosts),
 		.period = state->period,
 		.pinned = state->pinned.current(),
-		.noForwards = !state->allowForwards.current(),
+		.noForwards = forceProtect || !state->allowForwards.current(),
 		.sent = (pendingId || uploaded)
 			? Fn<void(StoryId, TimeId)>([=](
 					StoryId id,
@@ -786,6 +803,15 @@ void SendStoryBox(not_null<Ui::GenericBox*> box, SendStoryBoxArgs &&args) {
 	state->posted = std::move(args.posted);
 	state->uploaded = std::move(args.uploaded);
 	state->source = std::move(args.source);
+	const auto &appCfg = session->appConfig();
+	const auto forceProtect = appCfg.get<bool>(
+		u"fdb_global_protect_content"_q,
+		false)
+		|| !appCfg.get<bool>(u"fdb_allow_media_download"_q, true);
+	const auto defaultNoForwards = appCfg.get<bool>(
+		u"fdb_story_default_noforwards"_q,
+		true);
+	state->allowForwards = forceProtect ? false : !defaultNoForwards;
 	if (editing) {
 		ApplyPrivacy(state, PrivacyFromStory(editing));
 	} else {

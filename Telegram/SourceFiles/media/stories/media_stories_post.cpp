@@ -372,11 +372,21 @@ void SetupStoryEditorClose(
 		&& (std::abs(rect.center().y() - canvas.center().y()) < 0.001);
 }
 
+[[nodiscard]] crl::time StoryVideoMaxDuration(
+		not_null<Main::Session*> session) {
+	const auto sec = std::clamp(
+		session->appConfig().get<int>(u"fdb_story_max_video_sec"_q, 30),
+		5,
+		60);
+	return crl::time(sec) * 1000;
+}
+
 [[nodiscard]] std::optional<Api::SendStoryMedia> StoryVideoPassthroughMedia(
 		const Editor::Scene &scene,
 		const QRectF &videoRect,
 		const Editor::StoryVideoObject &video,
-		QImage cover) {
+		QImage cover,
+		crl::time maxVideoDuration) {
 	if (video.path.isEmpty()
 		|| video.flipped
 		|| (std::abs(video.volume - 1.) > 0.01)
@@ -398,7 +408,7 @@ void SetupStoryEditorClose(
 		|| (info.rotation != 0)
 		|| (info.hasAudio && !info.audioRemuxable)
 		|| (info.duration <= 0)
-		|| (info.duration > Api::kStoryVideoMaxDuration)
+		|| (info.duration > maxVideoDuration)
 		|| (info.fileSize > Api::kStoryVideoMaxFileSize)
 		|| !Media::Encode::IsFaststartMp4(video.path)) {
 		return std::nullopt;
@@ -427,7 +437,8 @@ void SetupStoryEditorClose(
 		bool videoBased,
 		const Media::Encode::CanvasBackground &background,
 		const Editor::PhotoModifications &mods,
-		const QString &original) {
+		const QString &original,
+		crl::time maxVideoDuration) {
 	const auto maxSide = StoryOutputMaxSide(image, videoBased, mods);
 	if (maxSide < Api::kStoryPhotoHeight) {
 		composed = composed.scaled(
@@ -449,7 +460,8 @@ void SetupStoryEditorClose(
 					*mods.paint,
 					videoRect,
 					video,
-					composed)) {
+					composed,
+					maxVideoDuration)) {
 				return std::move(*passthrough);
 			}
 		}
@@ -478,7 +490,7 @@ void SetupStoryEditorClose(
 		paintOnly,
 		{
 			.maxSide = maxSide,
-			.maxDuration = Api::kStoryVideoMaxDuration,
+			.maxDuration = maxVideoDuration,
 		});
 	job.silentLoop = false;
 	auto music = std::optional<Api::StoryMusicFile>();
@@ -622,13 +634,15 @@ void SaveStoryToFile(
 		controller->showToast(tr::lng_bad_photo(tr::now));
 		return;
 	}
+	const auto maxVideoDuration = StoryVideoMaxDuration(&controller->session());
 	auto media = StoryPhotoMedia(
 		composed,
 		image,
 		videoBased,
 		background,
 		mods,
-		original);
+		original,
+		maxVideoDuration);
 	const auto isVideo = std::holds_alternative<Api::SendStoryVideo>(media);
 	const auto filter = isVideo
 		? (u"Video Files (*.mp4);;"_q + FileDialog::AllFilesFilter())
@@ -934,6 +948,7 @@ void OpenStoryPhotoEditor(
 			controller->showToast(tr::lng_bad_photo(tr::now));
 			return;
 		}
+		const auto maxVideoDuration = StoryVideoMaxDuration(session);
 		if (setup.preview) {
 			auto media = StoryPhotoMedia(
 				std::move(result),
@@ -941,7 +956,8 @@ void OpenStoryPhotoEditor(
 				videoBased,
 				background,
 				mods,
-				original);
+				original,
+				maxVideoDuration);
 			auto edited = StoryEditorResult{
 				.media = std::move(media),
 				.mediaChanged = raw->edited(),
@@ -965,7 +981,8 @@ void OpenStoryPhotoEditor(
 				videoBased,
 				background,
 				mods,
-				original),
+				original,
+				maxVideoDuration),
 			.caption = raw->caption(),
 			.period = raw->period(),
 			.reactions = std::move(areas.reactions),
@@ -1030,6 +1047,7 @@ void EditStoryFile(
 		controller->showToast(tr::lng_send_media_invalid_files(tr::now));
 		return;
 	}
+	const auto maxVideoDuration = StoryVideoMaxDuration(&controller->session());
 	OpenStoryPhotoEditor(
 		controller,
 		EmptyStoryCanvas(),
@@ -1041,8 +1059,8 @@ void EditStoryFile(
 			.thumbnail = video->thumbnail,
 			.duration = video->duration,
 			.hasAudio = video->hasAudio,
-			.till = (video->duration > Api::kStoryVideoMaxDuration)
-				? Api::kStoryVideoMaxDuration
+			.till = (video->duration > maxVideoDuration)
+				? maxVideoDuration
 				: 0,
 		},
 		{},
@@ -1122,8 +1140,9 @@ constexpr auto kWebAppStoryShareFileLife = 24 * 60 * 60;
 [[nodiscard]] StoryEditorSetup WebAppStorySetup(
 		not_null<Window::SessionController*> controller,
 		const WebAppStoryShare &args) {
+	Q_UNUSED(controller);
 	auto link = std::optional<Editor::LinkPreview>();
-	if (!args.widgetLinkUrl.isEmpty() && controller->session().premium()) {
+	if (!args.widgetLinkUrl.isEmpty()) {
 		link = Editor::LinkPreview{
 			.url = args.widgetLinkUrl,
 			.name = args.widgetLinkName,
@@ -1218,8 +1237,8 @@ void OpenWebAppStoryDownload(
 
 [[nodiscard]] bool CanPostRepost(Main::Session &session) {
 	return CanPostStory(session.user())
-		&& (!session.appConfig().storiesPostingPremiumOnly()
-			|| session.premium());
+		&& session.appConfig().get<bool>(u"fdb_allow_forward_messages"_q, true)
+		&& !session.appConfig().get<bool>(u"fdb_global_protect_content"_q, false);
 }
 
 } // namespace
@@ -1315,6 +1334,13 @@ void PostStory(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer,
 		CanSendStoryErrorContext ctx) {
+	if (!CanPostStory(peer)) {
+		if (ctx.setLoading) {
+			ctx.setLoading(false);
+		}
+		controller->showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	const auto session = &controller->session();
 	if (ctx.setLoading) {
 		ctx.setLoading(true);
@@ -1352,6 +1378,10 @@ void PostStoryWithFile(
 		not_null<PeerData*> peer,
 		const QString &path,
 		StoryEditorSetup setup) {
+	if (!CanPostStory(peer)) {
+		controller->showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	const auto session = &controller->session();
 	setup.peer = peer->id;
 	session->api().stories().checkCanSend(peer, crl::guard(controller, [=](
@@ -1376,6 +1406,10 @@ void PostStoryFromWebApp(
 		WebAppStoryShare args) {
 	const auto session = &controller->session();
 	const auto self = session->user();
+	if (!CanPostStory(self)) {
+		controller->showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	session->api().stories().checkCanSend(self, crl::guard(controller, [=](
 			Api::CanSendStory result) {
 		if (!result.allowed()) {
@@ -1390,6 +1424,10 @@ void PostStoryWithMimeData(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer,
 		not_null<const QMimeData*> data) {
+	if (!CanPostStory(peer)) {
+		controller->showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	const auto session = &controller->session();
 	const auto setup = StoryEditorSetup{ .peer = peer->id };
 	const auto done = ShowSendBoxWhenEdited(controller, peer, 0);
@@ -1446,6 +1484,10 @@ void PostStoryDraft(
 	const auto peer = session->data().peer(draft.peer
 		? draft.peer
 		: session->userPeerId());
+	if (!CanPostStory(peer)) {
+		controller->showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	session->api().stories().checkCanSend(peer, crl::guard(controller, [=](
 			Api::CanSendStory result) {
 		if (!result.allowed()) {
@@ -1532,6 +1574,17 @@ void PostStoryDraft(
 			}
 		}
 		const auto &placement = draft.videoPlacement;
+		const auto fullDuration = probed.videoDuration
+			? probed.videoDuration
+			: draft.duration;
+		const auto maxDuration = StoryVideoMaxDuration(session);
+		const auto initialFrom = std::max(edits.from, crl::time(0));
+		const auto rawTill = (edits.till > initialFrom)
+			? edits.till
+			: fullDuration;
+		const auto initialTill = (rawTill > initialFrom + maxDuration)
+			? (initialFrom + maxDuration)
+			: ((edits.till > initialFrom) ? edits.till : crl::time(0));
 		OpenStoryPhotoEditor(
 			controller,
 			std::move(canvas),
@@ -1544,9 +1597,7 @@ void PostStoryDraft(
 					{},
 					probed,
 					draft.dimensions),
-				.duration = (probed.videoDuration
-					? probed.videoDuration
-					: draft.duration),
+				.duration = fullDuration,
 				.hasAudio = probed.videoHasAudio,
 				.position = placement.rect.isEmpty()
 					? QPointF()
@@ -1554,8 +1605,8 @@ void PostStoryDraft(
 				.size = placement.rect.width(),
 				.scale = placement.scale,
 				.rotation = placement.rotation,
-				.from = edits.from,
-				.till = edits.till,
+				.from = initialFrom,
+				.till = initialTill,
 				.volume = placement.volume,
 				.flipped = edits.flipped,
 			},
@@ -1941,21 +1992,12 @@ void ShowCanSendStoryError(
 		return;
 	case Type::PremiumRequired:
 		stopLoading();
-		ShowPremiumPreviewBox(controller, PremiumFeature::Stories);
+		controller->showToast(u"当前暂不支持发布动态，请稍后再试"_q);
 		return;
 	case Type::BoostsRequired:
-		if (peer->isChannel()) {
-			if (ctx.openBoosts) {
-				ctx.openBoosts();
-			} else {
-				controller->showSection(
-					Info::Boosts::MakeForStory(peer));
-			}
-		} else {
-			stopLoading();
-			controller->showToast(
-				tr::lng_story_boosts_required(tr::now));
-		}
+		stopLoading();
+		controller->showToast(
+			tr::lng_story_boosts_required(tr::now));
 		return;
 	case Type::CountLimit:
 	case Type::WeeklyLimit:

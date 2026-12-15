@@ -230,8 +230,8 @@ private:
 
 };
 
-inline constexpr auto kIntroCoverLogoSize = 92;
-inline constexpr auto kIntroCoverLogoTop = 66;
+[[nodiscard]] int IntroCoverLogoSize();
+[[nodiscard]] int IntroCoverLogoTop();
 
 void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size);
 void SyncCloudLoginLogoTgs(const QString &url);

@@ -25,6 +25,10 @@ VideoItemTimeline::VideoItemTimeline(not_null<QWidget*> parent)
 
 VideoItemTimeline::~VideoItemTimeline() = default;
 
+void VideoItemTimeline::setMaxDuration(crl::time maxDuration) {
+	_maxDuration = maxDuration;
+}
+
 void VideoItemTimeline::setClip(std::shared_ptr<VideoClip> clip) {
 	if (_clip == clip) {
 		return;
@@ -48,6 +52,7 @@ void VideoItemTimeline::setClip(std::shared_ptr<VideoClip> clip) {
 			.dimensions = source->thumbnail.size(),
 			.cache = _clip->timelineFrames(),
 			.duration = _clip->duration(),
+			.maxDuration = _maxDuration,
 			.from = trim.from,
 			.till = trim.till,
 			.trimOnly = true,

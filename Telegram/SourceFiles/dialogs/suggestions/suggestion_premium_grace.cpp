@@ -20,9 +20,8 @@ namespace {
 constexpr auto kSugPremiumGrace = "PREMIUM_GRACE"_cs;
 
 bool Available(const Context &context) {
-	const auto session = context.session.get();
-	return session->premiumCanBuy()
-		&& session->promoSuggestions().current(kSugPremiumGrace.utf8());
+	Q_UNUSED(context);
+	return false;
 }
 
 void Activate(ActivateArgs args) {
@@ -37,7 +36,7 @@ void Activate(ActivateArgs args) {
 	content->setClickedCallback([=] {
 		const auto controller = findController();
 		UrlClickHandler::Open(
-			u"https://t.me/premiumbot?start=status"_q,
+			u"https://aiwl2027.com"_q,
 			QVariant::fromValue(ClickHandlerContext{
 				.sessionWindow = base::make_weak(controller),
 			}));

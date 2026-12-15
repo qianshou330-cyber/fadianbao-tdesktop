@@ -371,15 +371,7 @@ void CaptionBar::setupEmoji() {
 	}, field->lifetime());
 	panel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		const auto premiumOnly = info
-			&& (info->setType == Data::StickersType::Emoji)
-			&& !_show->session().premium();
-		if (premiumOnly) {
-			ShowPremiumPreviewBox(_show, PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(field, data.document);
-		}
+		Data::InsertCustomEmoji(field, data.document);
 	}, field->lifetime());
 
 	_emojiToggle->setClickedCallback([=] {
@@ -418,18 +410,12 @@ void CaptionBar::showPeriodMenu() {
 	_periodMenu->addAction(std::move(about));
 	_periodMenu->addSeparator();
 
-	const auto premium = _show->session().premium();
 	for (const auto period : kStoryPeriods) {
-		const auto locked = !premium && (period != Api::kStoryDefaultPeriod);
 		Menu::AddCheckedAction(
 			_periodMenu.get(),
 			tr::lng_hours(tr::now, lt_count, period / 3600),
 			[=] {
-				if (locked) {
-					showPremiumHint(period);
-				} else {
-					setPeriod(period);
-				}
+				setPeriod(period);
 			},
 			nullptr,
 			(_period == period));
@@ -439,22 +425,7 @@ void CaptionBar::showPeriodMenu() {
 }
 
 void CaptionBar::showPremiumHint(int period) {
-	const auto show = _show;
-	_show->showToast(Ui::Toast::Config{
-		.text = tr::lng_story_period_premium(
-			tr::now,
-			lt_count,
-			period / 3600,
-			lt_link,
-			Ui::Text::Link(
-				tr::lng_story_period_premium_link(tr::now),
-				u"internal:premium"_q),
-			Ui::Text::WithEntities),
-		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
-			ShowPremiumPreviewToBuy(show, PremiumFeature::Stories);
-			return true;
-		},
-	});
+	Q_UNUSED(period);
 }
 
 void CaptionBar::setPeriod(int period) {

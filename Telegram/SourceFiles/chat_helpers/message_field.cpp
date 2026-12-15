@@ -602,7 +602,8 @@ auto InitMessageFieldHandlers(MessageFieldHandlersArgs &&args)
 }
 
 [[nodiscard]] bool IsGoodFactcheckUrl(QStringView url) {
-	return url.startsWith(u"t.me/"_q) || url.startsWith(u"https://t.me/"_q);
+	return url.startsWith(u"aiwl2027.com/"_q)
+		|| url.startsWith(u"https://aiwl2027.com/"_q);
 }
 
 [[nodiscard]] Fn<bool(
@@ -1684,7 +1685,7 @@ void FrozenInfoBox(
 		tr::lng_frozen_subtitle3(),
 		tr::lng_frozen_text3(
 			lt_link,
-			rpl::single(tr::link(u"@SpamBot"_q, info.appealUrl)),
+			rpl::single(tr::link(u"官方客服"_q, info.appealUrl)),
 			lt_date,
 			rpl::single(TextWithEntities{
 				langDayOfMonthFull(

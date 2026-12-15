@@ -1275,11 +1275,11 @@ QPoint Panel::Button::prepareRippleStartPosition() const {
 
 class Panel::FullscreenCapsule final : public RpWidget {
 public:
-	static constexpr auto kSegmentWidth = 38;
-	static constexpr auto kWidth = kSegmentWidth * 3;
-	static constexpr auto kHeight = 34;
-	static constexpr auto kMarginRight = 14;
-	static constexpr auto kMarginTop = 10;
+	[[nodiscard]] static int SegmentWidth() { return style::ConvertScale(38); }
+	[[nodiscard]] static int CapsuleWidth() { return SegmentWidth() * 3; }
+	[[nodiscard]] static int CapsuleHeight() { return style::ConvertScale(34); }
+	[[nodiscard]] static int MarginRight() { return style::ConvertScale(14); }
+	[[nodiscard]] static int MarginTop() { return style::ConvertScale(10); }
 
 	FullscreenCapsule(
 		not_null<QWidget*> parent,
@@ -1334,7 +1334,11 @@ Panel::FullscreenCapsule::FullscreenCapsule(
 	setAttribute(Qt::WA_ShowWithoutActivating, true);
 	setMouseTracking(true);
 	setCursor(style::cur_pointer);
-	resize(kWidth, kHeight);
+	resize(CapsuleWidth(), CapsuleHeight());
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 	if (const auto s = parent->screen()) {
 		setScreen(s);
@@ -1347,22 +1351,25 @@ auto Panel::FullscreenCapsule::segmentAt(QPoint pos) const -> Segment {
 	if (!rect().contains(pos)) {
 		return Segment::None;
 	}
-	if (pos.x() < kSegmentWidth) {
+	const auto segW = SegmentWidth();
+	if (pos.x() < segW) {
 		return Segment::More;
-	} else if (pos.x() < kSegmentWidth * 2) {
+	} else if (pos.x() < segW * 2) {
 		return Segment::Minimize;
 	}
 	return Segment::Close;
 }
 
 QRect Panel::FullscreenCapsule::segmentRect(Segment segment) const {
+	const auto segW = SegmentWidth();
+	const auto h = height();
 	switch (segment) {
 	case Segment::More:
-		return QRect(0, 0, kSegmentWidth, kHeight);
+		return QRect(0, 0, segW, h);
 	case Segment::Minimize:
-		return QRect(kSegmentWidth, 0, kSegmentWidth, kHeight);
+		return QRect(segW, 0, segW, h);
 	case Segment::Close:
-		return QRect(kSegmentWidth * 2, 0, kSegmentWidth, kHeight);
+		return QRect(segW * 2, 0, width() - segW * 2, h);
 	case Segment::None:
 		break;
 	}
@@ -1396,65 +1403,97 @@ void Panel::FullscreenCapsule::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	auto hq = PainterHighQualityEnabler(p);
 
-	const auto pill = QRectF(0.5, 0.5, width() - 1., height() - 1.);
+	const auto isDark = (st::windowBg->c.lightness() < 128);
+	const auto segW = float64(SegmentWidth());
+	const auto pen1 = style::ConvertScale(1.);
+	const auto halfPen = pen1 * 0.5;
+	const auto pill = QRectF(
+		halfPen,
+		halfPen,
+		width() - pen1,
+		height() - pen1);
 	const auto radius = pill.height() / 2.;
 	auto clip = QPainterPath();
 	clip.addRoundedRect(pill, radius, radius);
 
 	p.setPen(Qt::NoPen);
-	p.setBrush(QColor(20, 22, 26, 166));
+	p.setBrush(isDark
+		? QColor(20, 22, 26, 178)
+		: QColor(255, 255, 255, 226));
 	p.drawPath(clip);
 
 	const auto activeSegment = (_pressed != Segment::None)
 		? _pressed
 		: _hovered;
+	const auto closeHot = (activeSegment == Segment::Close);
 	if (activeSegment != Segment::None) {
 		p.save();
 		p.setClipPath(clip);
-		const auto alpha = (_pressed != Segment::None) ? 62 : 36;
-		const auto fill = (activeSegment == Segment::Close)
-			? QColor(235, 77, 75, (_pressed != Segment::None) ? 190 : 140)
-			: QColor(255, 255, 255, alpha);
+		const auto fill = closeHot
+			? QColor(235, 77, 75, (_pressed != Segment::None) ? 210 : 170)
+			: isDark
+			? QColor(255, 255, 255, (_pressed != Segment::None) ? 62 : 36)
+			: QColor(15, 23, 42, (_pressed != Segment::None) ? 32 : 18);
 		p.fillRect(segmentRect(activeSegment), fill);
 		p.restore();
 	}
 
 	p.setBrush(Qt::NoBrush);
-	p.setPen(QPen(QColor(255, 255, 255, 64), 1.));
+	p.setPen(QPen(
+		isDark ? QColor(255, 255, 255, 64) : QColor(15, 23, 42, 44),
+		pen1));
 	p.drawRoundedRect(pill, radius, radius);
 
 	// Crisp vertical hairlines separating [··· | — | ×].
-	p.setPen(QPen(QColor(255, 255, 255, 56), 1.));
-	p.drawLine(QPointF(kSegmentWidth, 10.), QPointF(kSegmentWidth, height() - 10.));
-	p.drawLine(QPointF(kSegmentWidth * 2., 10.), QPointF(kSegmentWidth * 2., height() - 10.));
+	const auto dividerPad = style::ConvertScale(10.);
+	p.setPen(QPen(
+		isDark ? QColor(255, 255, 255, 56) : QColor(15, 23, 42, 36),
+		pen1));
+	p.drawLine(QPointF(segW, dividerPad), QPointF(segW, height() - dividerPad));
+	p.drawLine(QPointF(segW * 2., dividerPad), QPointF(segW * 2., height() - dividerPad));
 
-	const auto fg = QColor(255, 255, 255, 242);
+	const auto fg = isDark
+		? QColor(255, 255, 255, 242)
+		: QColor(24, 32, 44, 238);
+	const auto closeFg = closeHot ? QColor(255, 255, 255, 248) : fg;
 	const auto cy = height() / 2.;
 
 	// Left segment: ··· (More)
 	p.setPen(Qt::NoPen);
 	p.setBrush(fg);
-	const auto moreCx = kSegmentWidth / 2.;
-	p.drawEllipse(QPointF(moreCx - 6.5, cy), 1.6, 1.6);
-	p.drawEllipse(QPointF(moreCx, cy), 2.1, 2.1);
-	p.drawEllipse(QPointF(moreCx + 6.5, cy), 1.6, 1.6);
+	const auto moreCx = segW / 2.;
+	const auto dotOffset = style::ConvertScale(6.5);
+	const auto smallDot = style::ConvertScale(1.6);
+	const auto bigDot = style::ConvertScale(2.1);
+	p.drawEllipse(QPointF(moreCx - dotOffset, cy), smallDot, smallDot);
+	p.drawEllipse(QPointF(moreCx, cy), bigDot, bigDot);
+	p.drawEllipse(QPointF(moreCx + dotOffset, cy), smallDot, smallDot);
 
 	// Middle segment: — (Minimize to floating bubble)
-	auto stroke = QPen(fg, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+	const auto strokeW = style::ConvertScale(1.9);
+	auto stroke = QPen(fg, strokeW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 	p.setPen(stroke);
 	p.setBrush(Qt::NoBrush);
-	const auto minCx = kSegmentWidth * 1.5;
-	p.drawLine(QPointF(minCx - 5.5, cy), QPointF(minCx + 5.5, cy));
+	const auto minCx = segW * 1.5;
+	const auto minHalf = style::ConvertScale(5.5);
+	p.drawLine(QPointF(minCx - minHalf, cy), QPointF(minCx + minHalf, cy));
 
 	// Right segment: × (Close)
-	const auto closeCx = kSegmentWidth * 2.5;
-	constexpr auto kCrossHalf = 4.6;
+	auto closeStroke = QPen(
+		closeFg,
+		strokeW,
+		Qt::SolidLine,
+		Qt::RoundCap,
+		Qt::RoundJoin);
+	p.setPen(closeStroke);
+	const auto closeCx = segW * 2.5;
+	const auto crossHalf = style::ConvertScale(4.6);
 	p.drawLine(
-		QPointF(closeCx - kCrossHalf, cy - kCrossHalf),
-		QPointF(closeCx + kCrossHalf, cy + kCrossHalf));
+		QPointF(closeCx - crossHalf, cy - crossHalf),
+		QPointF(closeCx + crossHalf, cy + crossHalf));
 	p.drawLine(
-		QPointF(closeCx + kCrossHalf, cy - kCrossHalf),
-		QPointF(closeCx - kCrossHalf, cy + kCrossHalf));
+		QPointF(closeCx + crossHalf, cy - crossHalf),
+		QPointF(closeCx - crossHalf, cy + crossHalf));
 }
 
 void Panel::FullscreenCapsule::mouseMoveEvent(QMouseEvent *e) {
@@ -3392,7 +3431,7 @@ void Panel::openTgLink(const QJsonObject &args) {
 		requestClose();
 		return;
 	}
-	_delegate->botHandleLocalUri("https://t.me" + path, true);
+	_delegate->botHandleLocalUri("https://aiwl2027.com" + path, true);
 }
 
 void Panel::openExternalLink(const QJsonObject &args) {
@@ -4428,11 +4467,14 @@ void Panel::updateCapsuleGeometry() {
 		_capsule->setScreen(s);
 	}
 #endif // Qt >= 6.0.0
+	_capsule->resize(
+		FullscreenCapsule::CapsuleWidth(),
+		FullscreenCapsule::CapsuleHeight());
 	_capsule->move(
 		geo.x() + geo.width()
-			- FullscreenCapsule::kWidth
-			- FullscreenCapsule::kMarginRight,
-		geo.y() + FullscreenCapsule::kMarginTop);
+			- FullscreenCapsule::CapsuleWidth()
+			- FullscreenCapsule::MarginRight(),
+		geo.y() + FullscreenCapsule::MarginTop());
 }
 
 void Panel::hideNativeTopRightFullScreenButtons() {
@@ -4440,6 +4482,7 @@ void Panel::hideNativeTopRightFullScreenButtons() {
 		return;
 	}
 	const auto centerX = _widget->geometry().center().x();
+	const auto maxButtonSide = style::ConvertScale(80);
 	for (const auto child : _widget->findChildren<QWidget*>(
 			QString(),
 			Qt::FindDirectChildrenOnly)) {
@@ -4450,8 +4493,8 @@ void Panel::hideNativeTopRightFullScreenButtons() {
 			|| !(child->windowFlags() & Qt::Tool)) {
 			continue;
 		}
-		if (child->width() <= 80
-			&& child->height() <= 80
+		if (child->width() <= maxButtonSide
+			&& child->height() <= maxButtonSide
 			&& child->geometry().left() >= centerX) {
 			child->hide();
 		}

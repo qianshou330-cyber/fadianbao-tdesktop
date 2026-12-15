@@ -27,7 +27,9 @@ namespace Intro {
 namespace details {
 namespace {
 
-constexpr auto kAuthLogoSize = 52;
+[[nodiscard]] int AuthLogoSize() {
+	return style::ConvertScale(52);
+}
 constexpr auto kDefaultSmsCooldownSeconds = 60;
 
 [[nodiscard]] QString NormalizePhone(const QString &raw) {
@@ -82,24 +84,27 @@ PhoneWidget::PhoneWidget(
 , _invitePlaceholder(u"邀请码（选填）"_q)
 , _smsInvite(this, st::introSignupField, _invitePlaceholder.value())
 , _smsTimer([=] { onSmsTimerTick(); }) {
-	SetupAuthBrandLogo(_brandLogo.data(), kAuthLogoSize);
+	SetupAuthBrandLogo(_brandLogo.data(), AuthLogoSize());
 
-	_phonePrefix->resize(48, 32);
+	_phonePrefix->resize(style::ConvertScale(48), style::ConvertScale(32));
 	_phonePrefix->setAttribute(Qt::WA_TransparentForMouseEvents);
 	_phonePrefix->paintRequest(
 	) | rpl::on_next([=] {
 		auto p = QPainter(_phonePrefix.data());
 		auto hq = PainterHighQualityEnabler(p);
+		const auto half = style::ConvertScale(0.5);
+		const auto penW = style::ConvertScale(1.);
+		const auto radius = style::ConvertScale(6.);
 		const auto rect = QRectF(
-			0.5,
-			0.5,
-			_phonePrefix->width() - 1.,
-			_phonePrefix->height() - 1.);
+			half,
+			half,
+			_phonePrefix->width() - penW,
+			_phonePrefix->height() - penW);
 		auto border = st::windowSubTextFg->c;
 		border.setAlpha(64);
-		p.setPen(QPen(border, 1.));
+		p.setPen(QPen(border, penW));
 		p.setBrush(st::windowBgOver->c);
-		p.drawRoundedRect(rect, 6., 6.);
+		p.drawRoundedRect(rect, radius, radius);
 		p.setPen(st::windowFg->c);
 		p.setFont(st::semiboldFont->f);
 		p.drawText(_phonePrefix->rect(), Qt::AlignCenter, u"+86"_q);
@@ -350,8 +355,10 @@ void PhoneWidget::updateCodeDeliveryUi() {
 }
 
 void PhoneWidget::updateControlsGeometry() {
-	const auto logoTop = std::max(14, contentTop() - kAuthLogoSize - 14);
-	_brandLogo->moveToLeft((width() - kAuthLogoSize) / 2, logoTop);
+	const auto logoSize = AuthLogoSize();
+	const auto logoPad = style::ConvertScale(14);
+	const auto logoTop = std::max(logoPad, contentTop() - logoSize - logoPad);
+	_brandLogo->moveToLeft((width() - logoSize) / 2, logoTop);
 
 	const auto sms = _smsMode.current();
 	_username->setVisible(!sms);
@@ -362,18 +369,29 @@ void PhoneWidget::updateControlsGeometry() {
 	_sendSmsBtn->setVisible(sms);
 	_smsInvite->setVisible(sms);
 
-	const auto firstTop = contentTop() + st::introStepFieldTop - 8;
-	const auto secondTop = firstTop + st::introName.heightMin + st::introPhoneTop + 2;
+	const auto firstTop = contentTop()
+		+ st::introStepFieldTop
+		- style::ConvertScale(8);
+	const auto secondTop = firstTop
+		+ st::introName.heightMin
+		+ st::introPhoneTop
+		+ style::ConvertScale(2);
 	_username->moveToLeft(contentLeft(), firstTop);
 	_password->moveToLeft(contentLeft(), secondTop);
 
 	const auto totalWidth = st::introNextButton.width;
 	const auto formLeft = contentLeft();
 	const auto fieldHeight = st::introSignupField.heightMin;
-	const auto defaultRow1Top = contentTop() + st::introStepFieldTop - 22;
-	const auto row1Top = std::max(defaultRow1Top, descriptionBottom() + 20);
-	const auto rowGap = (row1Top > defaultRow1Top) ? 5 : 7;
-	const auto colGap = 8;
+	const auto defaultRow1Top = contentTop()
+		+ st::introStepFieldTop
+		- style::ConvertScale(22);
+	const auto row1Top = std::max(
+		defaultRow1Top,
+		descriptionBottom() + style::ConvertScale(20));
+	const auto rowGap = (row1Top > defaultRow1Top)
+		? style::ConvertScale(5)
+		: style::ConvertScale(7);
+	const auto colGap = style::ConvertScale(8);
 	const auto row2Top = row1Top + fieldHeight + rowGap;
 	const auto row3Top = row2Top + fieldHeight + rowGap;
 
@@ -385,7 +403,7 @@ void PhoneWidget::updateControlsGeometry() {
 
 	_phonePrefix->moveToLeft(
 		formLeft,
-		row1Top + fieldHeight - _phonePrefix->height() - 2);
+		row1Top + fieldHeight - _phonePrefix->height() - style::ConvertScale(2));
 	_smsPhone->resize(phoneW, fieldHeight);
 	_smsPhone->moveToLeft(formLeft + prefixW + colGap, row1Top);
 
@@ -394,7 +412,7 @@ void PhoneWidget::updateControlsGeometry() {
 	_sendSmsBtn->resize(btnW, btnH);
 	_sendSmsBtn->moveToLeft(
 		formLeft + codeW + colGap,
-		row2Top + fieldHeight - btnH - 2);
+		row2Top + fieldHeight - btnH - style::ConvertScale(2));
 
 	_smsInvite->resize(totalWidth, fieldHeight);
 	_smsInvite->moveToLeft(formLeft, row3Top);
@@ -408,29 +426,35 @@ void PhoneWidget::updateControlsGeometry() {
 		if (showFallback) {
 			_fallbackToSms->moveToLeft(
 				(width() - _fallbackToSms->width()) / 2,
-				linksBaseTop + 12);
+				linksBaseTop + style::ConvertScale(12));
 		}
 	}
 	if (_toggleMode) {
 		_toggleMode->moveToLeft(
 			(width() - _toggleMode->width()) / 2,
-			linksBaseTop + (showFallback ? 38 : 14));
+			linksBaseTop + style::ConvertScale(showFallback ? 38 : 14));
 	}
 	if (_toSignup) {
 		_toSignup->moveToLeft(
 			(width() - _toSignup->width()) / 2,
-			linksBaseTop + (showFallback ? 64 : 40));
+			linksBaseTop + style::ConvertScale(showFallback ? 64 : 40));
 	}
 }
 
 int PhoneWidget::errorTop() const {
 	if (_smsMode.current()) {
-		const auto defaultRow1Top = contentTop() + st::introStepFieldTop - 22;
-		const auto row1Top = std::max(defaultRow1Top, descriptionBottom() + 20);
+		const auto defaultRow1Top = contentTop()
+			+ st::introStepFieldTop
+			- style::ConvertScale(22);
+		const auto row1Top = std::max(
+			defaultRow1Top,
+			descriptionBottom() + style::ConvertScale(20));
 		const auto fieldHeight = st::introSignupField.heightMin;
-		const auto rowGap = (row1Top > defaultRow1Top) ? 5 : 7;
+		const auto rowGap = (row1Top > defaultRow1Top)
+			? style::ConvertScale(5)
+			: style::ConvertScale(7);
 		const auto row3Bottom = row1Top + (fieldHeight + rowGap) * 2 + fieldHeight;
-		return std::max(Step::errorTop(), row3Bottom + 4);
+		return std::max(Step::errorTop(), row3Bottom + style::ConvertScale(4));
 	}
 	return Step::errorTop();
 }

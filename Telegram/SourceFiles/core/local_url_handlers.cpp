@@ -2157,7 +2157,7 @@ QString TryConvertUrlToLocal(QString url) {
 			}
 		}
 		if (const auto uMatch = regex_match(
-				u"^u/([a-zA-Z0-9\\.\\_]+)(/?\\?|/?$|/\\d+/?(\\?|$)|/\\d+/\\d+/?(\\?|$))"_q,
+				u"^u/([a-zA-Z0-9\\.\\_]+)(/?\\?|/?$|/\\d+/?(\\?|$)|/\\d+/\\d+/?(\\?|$)|/s/(\\d+|live)/?(\\?|$)|/a/\\d+/?(\\?|$)|/c/\\d+/?(\\?|$))"_q,
 				query,
 				matchOptions)) {
 			const auto base = u"tg://resolve?domain="_q + url_encode(uMatch->captured(1));
@@ -2168,6 +2168,12 @@ QString TryConvertUrlToLocal(QString url) {
 				added = u"&topic=%1&post=%2"_q.arg(threadPostMatch->captured(1), threadPostMatch->captured(2));
 			} else if (const auto postMatch = regex_match(u"^/(\\d+)(/?\\?|/?$)"_q, tail)) {
 				added = u"&post="_q + postMatch->captured(1);
+			} else if (const auto storyMatch = regex_match(u"^/s/(\\d+|live)(/?\\?|/?$)"_q, tail)) {
+				added = u"&story="_q + storyMatch->captured(1);
+			} else if (const auto albumMatch = regex_match(u"^/a/(\\d+)(/?\\?|/?$)"_q, tail)) {
+				added = u"&album="_q + albumMatch->captured(1);
+			} else if (const auto collectionMatch = regex_match(u"^/c/(\\d+)(/?\\?|/?$)"_q, tail)) {
+				added = u"&collection="_q + collectionMatch->captured(1);
 			}
 			return base + added + (params.isEmpty() ? QString() : '&' + params);
 		} else if (const auto fdbJoinMatch = regex_match(

@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/premium_preview_box.h"
 #include "data/data_premium_limits.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/effects/premium_bubble.h"
 #include "ui/effects/premium_graphics.h"
@@ -27,7 +28,6 @@ using Type = Api::CanSendStory::Type;
 
 struct Limit {
 	int free = 0;
-	int premium = 0;
 	tr::phrase<lngtag_count> text;
 };
 
@@ -36,22 +36,23 @@ struct Limit {
 		Type type) {
 	const auto limits = Data::PremiumLimits(session);
 	switch (type) {
-	case Type::CountLimit:
+	case Type::CountLimit: {
+		const auto daily = session->appConfig().get<int>(
+			u"fdb_story_daily_limit"_q,
+			0);
 		return Limit{
-			limits.storiesExpiringDefault(),
-			limits.storiesExpiringPremium(),
+			(daily > 0) ? daily : limits.storiesExpiringDefault(),
 			tr::lng_story_limit_count_premium,
 		};
+	}
 	case Type::WeeklyLimit:
 		return Limit{
 			limits.storiesSentWeeklyDefault(),
-			limits.storiesSentWeeklyPremium(),
 			tr::lng_story_limit_weekly_premium,
 		};
 	case Type::MonthlyLimit:
 		return Limit{
 			limits.storiesSentMonthlyDefault(),
-			limits.storiesSentMonthlyPremium(),
 			tr::lng_story_limit_monthly_premium,
 		};
 	default: return std::nullopt;
@@ -68,12 +69,7 @@ void StoryPostingLimitBox(
 	const auto limit = PostingLimit(session, type);
 	Expects(limit.has_value());
 
-	const auto premium = session->premium();
-	const auto increase = !premium && (limit->premium > limit->free);
-	const auto current = premium ? limit->premium : limit->free;
-	const auto ratio = increase
-		? std::clamp(float64(current) / limit->premium, 0.2, 0.8)
-		: Ui::Premium::kLimitRowRatio;
+	const auto current = limit->free;
 	using BubbleType = Ui::Premium::BubbleType;
 
 	box->setWidth(st::boxWideWidth);
@@ -89,22 +85,12 @@ void StoryPostingLimitBox(
 		rpl::single(
 			Ui::Premium::BubbleRowState{
 				.counter = current,
-				.ratio = ratio,
+				.ratio = Ui::Premium::kLimitRowRatio,
 			}),
-		increase ? BubbleType::Premium : BubbleType::NoPremium,
+		BubbleType::NoPremium,
 		{},
 		&st::premiumIconStories,
 		st::boxRowPadding);
-	if (increase) {
-		box->addSkip(st::premiumLineTextSkip);
-		Ui::Premium::AddLimitRow(
-			layout,
-			st::defaultPremiumLimits,
-			limit->premium,
-			std::nullopt,
-			0,
-			ratio);
-	}
 	box->addSkip(st::premiumInfographicPadding.bottom());
 	box->addRow(
 		object_ptr<Ui::FlatLabel>(
@@ -119,23 +105,6 @@ void StoryPostingLimitBox(
 		lt_count,
 		rpl::single(float64(current)),
 		tr::rich);
-	if (increase) {
-		text = rpl::combine(
-			std::move(text),
-			tr::lng_story_limit_increase(
-				lt_limit,
-				rpl::single(
-					tr::marked(
-						QString::number(
-							limit->premium))),
-				tr::rich),
-			[](
-				TextWithEntities first,
-				const TextWithEntities &second) {
-				return first.append(QChar('\n'))
-					.append(second);
-			});
-	}
 	box->addRow(
 		object_ptr<Ui::FlatLabel>(
 			box,
@@ -144,18 +113,5 @@ void StoryPostingLimitBox(
 		st::boxRowPadding,
 		style::al_top);
 
-	if (increase) {
-		auto button
-			= CreateUnlockButton(box, tr::lng_limits_increase());
-		button->setFullRadius(true);
-		button->setClickedCallback([=] {
-			box->closeBox();
-			ShowPremiumPreviewBox(
-				controller,
-				PremiumFeature::Stories);
-		});
-		box->addButton(std::move(button));
-	} else {
-		box->addButton(tr::lng_box_ok(), [=] { box->closeBox(); });
-	}
+	box->addButton(tr::lng_box_ok(), [=] { box->closeBox(); });
 }
