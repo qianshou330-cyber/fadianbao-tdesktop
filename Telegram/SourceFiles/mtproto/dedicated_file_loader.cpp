@@ -157,18 +157,15 @@ AbstractDedicatedLoader::AbstractDedicatedLoader(
 	int chunkSize)
 : _filepath(filepath)
 , _chunkSize(chunkSize) {
-	progress() | rpl::on_next([=](Progress progress) {
-		QMutexLocker lock(&_sizesMutex);
-		_alreadySize = progress.already;
-		_totalSize = progress.size;
-		_preferPercent = progress.percent;
-	}, lifetime());
+}
+
+AbstractDedicatedLoader::~AbstractDedicatedLoader() {
+	closeOutput();
 }
 
 void AbstractDedicatedLoader::start() {
 	if (!_filepath.isEmpty()) {
-		if (!validateOutput()
-			|| (!_output.isOpen() && !_output.open(QIODevice::Append))) {
+		if (!validateOutput()) {
 			QFile(_filepath).remove();
 			threadSafeFailed();
 			return;
@@ -192,6 +189,7 @@ int64 AbstractDedicatedLoader::totalSize() const {
 }
 
 bool AbstractDedicatedLoader::preferPercent() const {
+	QMutexLocker lock(&_sizesMutex);
 	return _preferPercent;
 }
 
@@ -231,26 +229,95 @@ bool AbstractDedicatedLoader::validateOutput() {
 	if (!dir.exists()) {
 		dir.mkdir(dir.absolutePath());
 	}
-	_output.setFileName(_filepath);
 
+	// Validate and probe using a stack-local QFile on the caller thread so
+	// member _output is created and accessed exclusively on the writer thread.
+	QFile output(_filepath);
 	if (!info.exists()) {
+		if (!output.open(QIODevice::Append)) {
+			return false;
+		}
+		output.close();
+		QMutexLocker lock(&_sizesMutex);
+		_alreadySize = 0;
 		return true;
 	}
 	const auto fullSize = info.size();
 	if (fullSize < _chunkSize || fullSize > kMaxFileSize) {
-		return _output.remove();
+		if (!output.remove()) {
+			return false;
+		}
+		if (!output.open(QIODevice::Append)) {
+			return false;
+		}
+		output.close();
+		QMutexLocker lock(&_sizesMutex);
+		_alreadySize = 0;
+		return true;
 	}
 	const auto goodSize = int64((fullSize % _chunkSize)
 		? (fullSize - (fullSize % _chunkSize))
 		: fullSize);
-	if (_output.resize(goodSize)) {
+	if (output.resize(goodSize) && output.open(QIODevice::Append)) {
+		output.close();
+		QMutexLocker lock(&_sizesMutex);
 		_alreadySize = goodSize;
 		return true;
 	}
 	return false;
 }
 
+bool AbstractDedicatedLoader::ensureOutputOpen() {
+	if (_filepath.isEmpty()) {
+		return false;
+	}
+	if (!_output) {
+		_output = std::make_unique<QFile>(_filepath);
+	}
+	if (!_output->isOpen() && !_output->open(QIODevice::Append)) {
+		_output.reset();
+		return false;
+	}
+	return true;
+}
+
+void AbstractDedicatedLoader::closeOutput() {
+	if (_output) {
+		if (_output->isOpen()) {
+			_output->flush();
+			_output->close();
+		}
+		_output.reset();
+	}
+}
+
+bool AbstractDedicatedLoader::resetOutput() {
+	closeOutput();
+	if (_filepath.isEmpty()) {
+		return false;
+	}
+	if (QFileInfo::exists(_filepath) && !QFile::remove(_filepath)) {
+		QFile truncateFile(_filepath);
+		if (!truncateFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			return false;
+		}
+		truncateFile.close();
+	}
+	{
+		QMutexLocker lock(&_sizesMutex);
+		_alreadySize = 0;
+		_totalSize = 0;
+	}
+	return ensureOutputOpen();
+}
+
 void AbstractDedicatedLoader::threadSafeProgress(Progress progress) {
+	if (_filepath.isEmpty()) {
+		QMutexLocker lock(&_sizesMutex);
+		_alreadySize = progress.already;
+		_totalSize = progress.size;
+		_preferPercent = progress.percent;
+	}
 	crl::on_main(this, [=] {
 		_progress.fire_copy(progress);
 	});
@@ -274,14 +341,21 @@ void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize
 		LOG(("Update Error: Download exceeds the size limit: %1 / %2."
 			).arg(alreadySize() + size
 			).arg(totalSize));
+		closeOutput();
 		threadSafeFailed();
 		return;
 	}
 	if (size > 0) {
-		const auto written = _output.write(QByteArray::fromRawData(
+		if (!ensureOutputOpen()) {
+			closeOutput();
+			threadSafeFailed();
+			return;
+		}
+		const auto written = _output->write(QByteArray::fromRawData(
 			reinterpret_cast<const char*>(data.data()),
 			size));
 		if (written != size) {
+			closeOutput();
 			threadSafeFailed();
 			return;
 		}
@@ -289,15 +363,15 @@ void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize
 
 	const auto progress = [&] {
 		QMutexLocker lock(&_sizesMutex);
-		if (!_totalSize) {
+		if (!_totalSize && totalSize > 0) {
 			_totalSize = totalSize;
 		}
 		_alreadySize += size;
-		return Progress { _alreadySize, _totalSize };
+		return Progress { _alreadySize, _totalSize, _preferPercent };
 	}();
 
 	if (progress.size > 0 && progress.already >= progress.size) {
-		_output.close();
+		closeOutput();
 		threadSafeReady();
 	} else {
 		threadSafeProgress(progress);

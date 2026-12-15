@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/openssl_help.h"
 #include "base/unixtime.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "core/fdb_diagnostics.h"
 #include "core/fdb_server_override.h"
 #include "data/data_document.h"
@@ -845,6 +847,15 @@ std::vector<QString> DownloadMtprotoTask::resolveFdbCdnBaseUrls() const {
 DownloadMtprotoTask::FdbCdnTarget DownloadMtprotoTask::resolveFdbCdnTarget() const {
 	if (_fdbCdnDisabled || _cdnDcId != 0) {
 		return {};
+	}
+	if (Core::IsAppLaunched()) {
+		const auto &proxy = Core::App().settings().proxy();
+		if (proxy.isEnabled()
+			&& proxy.selected().type == MTP::ProxyData::Type::Mtproto) {
+			// MTProxy does not proxy plain HTTPS requests; fall back to
+			// MTProto file download so traffic never bypasses the proxy.
+			return {};
+		}
 	}
 	if (fdbFullSize() <= kFdbCdnMinFileSize) {
 		return {};

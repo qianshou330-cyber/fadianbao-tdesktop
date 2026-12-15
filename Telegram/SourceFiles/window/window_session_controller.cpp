@@ -2133,16 +2133,33 @@ void SessionController::init() {
 }
 
 void SessionController::setupScreenshotProtection() {
-	Core::App().screenshotProtection().addAmbientReason(
-		widget(),
-		activeChatValue(
+	auto globalProtected = rpl::single(
+		rpl::empty
+	) | rpl::then(
+		session().appConfig().refreshed()
+	) | rpl::map([=] {
+		return session().appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false);
+	}) | rpl::distinct_until_changed();
+
+	auto chatProtected = activeChatValue(
 	) | rpl::map([](Dialogs::Key key) {
 		const auto peer = key.peer();
 		return peer
 			? (Data::AllowsForwardingValue(peer)
 				| rpl::map(!rpl::mappers::_1))
 			: (rpl::single(false) | rpl::type_erased);
-	}) | rpl::flatten_latest(), lifetime());
+	}) | rpl::flatten_latest();
+
+	Core::App().screenshotProtection().addAmbientReason(
+		widget(),
+		rpl::combine(
+			std::move(globalProtected),
+			std::move(chatProtected),
+			rpl::mappers::_1 || rpl::mappers::_2
+		) | rpl::distinct_until_changed(),
+		lifetime());
 }
 
 void SessionController::setupShortcuts() {

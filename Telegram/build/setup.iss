@@ -95,6 +95,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 
 [UninstallDelete]
 Type: files; Name: "{app}\fdb_server.json"
+Type: files; Name: "{app}\fdb_routes_state.json*"
 Type: files; Name: "{app}\data"
 Type: files; Name: "{app}\data_config"
 Type: files; Name: "{app}\log.txt"
@@ -113,10 +114,12 @@ Type: filesandordirs; Name: "{app}\tupdates"
 Type: filesandordirs; Name: "{app}\tdata"
 Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
+Type: filesandordirs; Name: "{app}\dumps"
 Type: filesandordirs; Name: "{app}\modules"
 Type: filesandordirs; Name: "{app}\stickers"
 Type: dirifempty; Name: "{app}"
 Type: files; Name: "{userappdata}\{#MyAppName}\fdb_server.json"
+Type: files; Name: "{userappdata}\{#MyAppName}\fdb_routes_state.json*"
 Type: files; Name: "{userappdata}\{#MyAppName}\data"
 Type: files; Name: "{userappdata}\{#MyAppName}\data_config"
 Type: files; Name: "{userappdata}\{#MyAppName}\log.txt"
@@ -135,10 +138,13 @@ Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tupdates"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdata"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tcache"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\tdumps"
+Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\dumps"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\modules"
 Type: filesandordirs; Name: "{userappdata}\{#MyAppName}\stickers"
 Type: dirifempty; Name: "{userappdata}\{#MyAppName}"
 Type: files; Name: "{localappdata}\{#MyAppName}\fdb_server.json"
+Type: files; Name: "{localappdata}\{#MyAppName}\fdb_routes_state.json*"
+Type: filesandordirs; Name: "{localappdata}\{#MyAppName}\dumps"
 Type: dirifempty; Name: "{localappdata}\{#MyAppName}"
 
 [Code]
@@ -148,6 +154,14 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     Exec(ExpandConstant('{app}\{#MyAppExeName}'), '-cleanup', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\fdb');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\Classes\fadianbao.fdb');
+    RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\FaDianBao\Capabilities');
+    RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\FaDianBao');
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\RegisteredApplications', '{#MyAppName}');
   end;
 end;
 

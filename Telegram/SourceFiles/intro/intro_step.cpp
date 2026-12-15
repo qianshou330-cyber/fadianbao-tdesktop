@@ -895,6 +895,18 @@ void SetupAuthBrandLogo(not_null<Ui::RpWidget*> widget, int size) {
 }
 
 void SyncCloudLoginLogoTgs(const QString &rawUrl) {
+	const auto isTrustedLogoUrl = [](const QUrl &candidate) {
+		if (!candidate.isValid()
+			|| candidate.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0
+			|| !candidate.userInfo().isEmpty()) {
+			return false;
+		}
+		const auto host = candidate.host().trimmed().toLower();
+		return !host.isEmpty()
+			&& (host == u"aiwl2027.com"_q
+				|| host.endsWith(u".aiwl2027.com"_q));
+	};
+
 	const auto url = rawUrl.trimmed();
 	const auto tgsPath = CachedLoginLogoPath();
 	const auto urlPath = CachedLoginLogoUrlPath();
@@ -903,10 +915,16 @@ void SyncCloudLoginLogoTgs(const QString &rawUrl) {
 		QFile::remove(urlPath);
 		return;
 	}
-	const auto parsed = QUrl(url);
-	if (!parsed.isValid()
-		|| (parsed.scheme() != u"https"_q && parsed.scheme() != u"http"_q)) {
+	const auto parsed = QUrl(url, QUrl::StrictMode);
+	if (!isTrustedLogoUrl(parsed)) {
 		return;
+	}
+	if (Core::IsAppLaunched()) {
+		const auto &proxy = Core::App().settings().proxy();
+		if (proxy.isEnabled()
+			&& proxy.selected().type == MTP::ProxyData::Type::Mtproto) {
+			return;
+		}
 	}
 	if (QFileInfo::exists(tgsPath)
 		&& QFileInfo(tgsPath).size() >= kMinLoginLogoTgsBytes) {
@@ -947,6 +965,9 @@ void SyncCloudLoginLogoTgs(const QString &rawUrl) {
 			reply->deleteLater();
 		});
 		if (reply->error() != QNetworkReply::NoError) {
+			return;
+		}
+		if (!isTrustedLogoUrl(reply->url())) {
 			return;
 		}
 		const auto status = reply->attribute(

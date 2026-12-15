@@ -93,6 +93,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_dialogs.h"
 
+struct HistoryServiceScreenshotTaken
+: RuntimeComponent<HistoryServiceScreenshotTaken, HistoryItem> {
+};
+
 namespace {
 
 constexpr auto kNotificationTextLimit = 255;
@@ -3581,6 +3585,9 @@ bool HistoryItem::canDelete() const {
 		return false;
 	} else if (IsStoryMsgId(id)) {
 		return false;
+	} else if (Has<HistoryServiceScreenshotTaken>()
+		&& !_history->session().appConfig().get<bool>(u"fdb_is_admin"_q, false)) {
+		return false;
 	} else if (isService() && !isRegular()) {
 		return false;
 	} else if (topicRootId() == id) {
@@ -3626,6 +3633,10 @@ bool HistoryItem::canDelete() const {
 }
 
 bool HistoryItem::canDeleteForEveryone(TimeId now) const {
+	if (Has<HistoryServiceScreenshotTaken>()
+		&& !_history->session().appConfig().get<bool>(u"fdb_is_admin"_q, false)) {
+		return false;
+	}
 	const auto peer = _history->peer;
 	const auto chatAdmin = [&] {
 		const auto chat = peer->asChat();
@@ -6184,6 +6195,8 @@ void HistoryItem::createServiceFromMtp(const MTPDmessageService &message) {
 			action.c_messageActionStarGiftOnchainOffer());
 	} else if (type == mtpc_messageActionNoForwardsToggle) {
 		AddComponents(HistoryServiceNoForwardsToggle::Bit());
+	} else if (type == mtpc_messageActionScreenshotTaken) {
+		UpdateComponents(HistoryServiceScreenshotTaken::Bit());
 	} else if (type == mtpc_messageActionNoForwardsRequest) {
 		const auto &data = action.c_messageActionNoForwardsRequest();
 		const auto expired = data.is_expired();
@@ -6610,16 +6623,27 @@ void HistoryItem::setServiceMessageByAction(const MTPmessageAction &action) {
 	auto prepareScreenshotTaken = [this](const MTPDmessageActionScreenshotTaken &) {
 		auto result = PreparedServiceText();
 		if (out()) {
-			result.text = tr::lng_action_you_took_screenshot(
+			const auto text = tr::lng_action_you_took_screenshot(
 				tr::now,
 				tr::marked);
+			result.text = text.text.contains(u"screenshot"_q, Qt::CaseInsensitive)
+				? TextWithEntities{ u"您截取了屏幕截图"_q }
+				: text;
 		} else {
 			result.links.push_back(fromLink());
-			result.text = tr::lng_action_took_screenshot(
+			const auto from = fromLinkText(); // Link 1.
+			const auto text = tr::lng_action_took_screenshot(
 				tr::now,
 				lt_from,
-				fromLinkText(), // Link 1.
+				from,
 				tr::marked);
+			if (text.text.contains(u"screenshot"_q, Qt::CaseInsensitive)) {
+				auto fallback = from;
+				fallback.append(u" 截取了屏幕截图"_q);
+				result.text = std::move(fallback);
+			} else {
+				result.text = text;
+			}
 		}
 		return result;
 	};

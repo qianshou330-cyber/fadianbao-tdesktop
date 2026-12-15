@@ -4341,16 +4341,16 @@ void Panel::showCriticalError(const TextWithEntities &text) {
 		error->resizeToWidth(width);
 		auto totalHeight = error->height();
 		if (openButton) {
-			constexpr auto kButtonTopSkip = 20;
-			constexpr auto kButtonBottomSkip = 24;
-			const auto buttonTop = totalHeight + kButtonTopSkip;
+			const auto buttonTopSkip = style::ConvertScale(20);
+			const auto buttonBottomSkip = style::ConvertScale(24);
+			const auto buttonTop = totalHeight + buttonTopSkip;
 			const auto buttonWidth = std::clamp(
 				width - st::boxPadding.left() - st::boxPadding.right(),
-				160,
-				260);
+				style::ConvertScale(160),
+				style::ConvertScale(260));
 			openButton->resizeToWidth(buttonWidth);
 			openButton->moveToLeft((width - openButton->width()) / 2, buttonTop);
-			totalHeight = buttonTop + openButton->height() + kButtonBottomSkip;
+			totalHeight = buttonTop + openButton->height() + buttonBottomSkip;
 		}
 		raw->resize(width, totalHeight);
 	}, raw->lifetime());
@@ -4505,6 +4505,7 @@ void Panel::hideAllNativeFullScreenButtons() {
 	if (_externalShell || !_widget) {
 		return;
 	}
+	const auto maxButtonSide = style::ConvertScale(80);
 	for (const auto child : _widget->findChildren<QWidget*>(
 			QString(),
 			Qt::FindDirectChildrenOnly)) {
@@ -4515,7 +4516,8 @@ void Panel::hideAllNativeFullScreenButtons() {
 			|| !(child->windowFlags() & Qt::Tool)) {
 			continue;
 		}
-		if (child->width() <= 80 && child->height() <= 80) {
+		if (child->width() <= maxButtonSide
+			&& child->height() <= maxButtonSide) {
 			child->hide();
 		}
 	}
@@ -4614,6 +4616,7 @@ void Panel::restore() {
 		}
 		if (_backVisible && _fullscreen.current()) {
 			const auto centerX = _widget->geometry().center().x();
+			const auto maxButtonSide = style::ConvertScale(80);
 			for (const auto child : _widget->findChildren<QWidget*>(
 					QString(),
 					Qt::FindDirectChildrenOnly)) {
@@ -4622,8 +4625,8 @@ void Panel::restore() {
 					&& child != _capsuleMenu.get()
 					&& child->isWindow()
 					&& (child->windowFlags() & Qt::Tool)
-					&& child->width() <= 80
-					&& child->height() <= 80
+					&& child->width() <= maxButtonSide
+					&& child->height() <= maxButtonSide
 					&& child->geometry().left() < centerX) {
 					child->show();
 					child->raise();

@@ -78,25 +78,28 @@ public:
 
 	rpl::lifetime &lifetime();
 
-	virtual ~AbstractDedicatedLoader() = default;
+	virtual ~AbstractDedicatedLoader();
 
 protected:
 	void threadSafeFailed();
 	void threadSafeProgress(Progress progress);
 	void threadSafeReady();
 
-	// Single threaded.
+	// Single threaded (writer thread only).
 	void writeChunk(bytes::const_span data, int64 totalSize);
+	[[nodiscard]] bool resetOutput();
+	void closeOutput();
 
 private:
 	virtual void startLoading() = 0;
 
 	bool validateOutput();
+	bool ensureOutputOpen();
 
 	QString _filepath;
 	int _chunkSize = 0;
 
-	QFile _output;
+	std::unique_ptr<QFile> _output;
 	int64 _alreadySize = 0;
 	int64 _totalSize = 0;
 	bool _preferPercent = false;

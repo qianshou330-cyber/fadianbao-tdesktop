@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.17)'
+        description: 'Release semver (e.g. 4.0.18)'
         required: false
-        default: '4.0.17'
+        default: '4.0.18'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.17"
+              VER="4.0.18"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -511,6 +511,15 @@ jobs:
 
           if (-not (Test-Path "$installDir\FaDianBao.exe")) { throw "Missing installed FaDianBao.exe" }
           if (-not (Test-Path "$installDir\Updater.exe")) { throw "Missing installed Updater.exe" }
+          $appVer = (Get-Item "$installDir\FaDianBao.exe").VersionInfo
+          $updVer = (Get-Item "$installDir\Updater.exe").VersionInfo
+          if ($appVer.OriginalFilename -ne "FaDianBao.exe" -or $appVer.InternalName -ne "FaDianBao") {
+            throw "RC METADATA GATE FAILED: FaDianBao.exe has OriginalFilename='$($appVer.OriginalFilename)' InternalName='$($appVer.InternalName)'"
+          }
+          if ($updVer.OriginalFilename -ne "Updater.exe" -or $updVer.InternalName -ne "Updater") {
+            throw "RC METADATA GATE FAILED: Updater.exe has OriginalFilename='$($updVer.OriginalFilename)' InternalName='$($updVer.InternalName)'"
+          }
+          Write-Host "Verified RC metadata: FaDianBao.exe ($($appVer.FileVersion)), Updater.exe ($($updVer.FileVersion))"
           if (Test-Path "$installDir\modules\x64\TelegramWidgetHelper.exe") {
             throw "BRAND GATE FAILED: Legacy TelegramWidgetHelper.exe found in install directory!"
           }
@@ -528,10 +537,41 @@ jobs:
           Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
 
+          # Seed runtime artifacts to verify clean uninstall removes all state, dumps, and fdb:// protocol registration
+          $localStateDir = "$env:LOCALAPPDATA\FaDianBao"
+          New-Item -ItemType Directory -Force -Path "$installDir\dumps", "$localStateDir\dumps" | Out-Null
+          Set-Content -Path "$installDir\fdb_routes_state.json" -Value '{"revision":1}' -Encoding utf8
+          Set-Content -Path "$localStateDir\fdb_routes_state.json" -Value '{"revision":1}' -Encoding utf8
+          Set-Content -Path "$localStateDir\fdb_routes_state.json.tmp" -Value '{"revision":1}' -Encoding utf8
+          Set-Content -Path "$installDir\dumps\ci_smoke.dmp" -Value 'dump' -Encoding ascii
+          Set-Content -Path "$localStateDir\dumps\ci_smoke.dmp" -Value 'dump' -Encoding ascii
+          $hadFdbScheme = Test-Path "HKCU:\Software\Classes\fdb"
+          Write-Host "Pre-uninstall HKCU:\Software\Classes\fdb present: $hadFdbScheme"
+
           Write-Host "Running silent uninstall..."
           $unins = Start-Process -FilePath "$installDir\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
           if ($unins.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($unins.ExitCode)" }
-          Write-Host "Windows E2E installer & launch smoke test PASSED!"
+
+          $leftovers = @()
+          foreach ($probe in @(
+            "$installDir\fdb_routes_state.json",
+            "$localStateDir\fdb_routes_state.json",
+            "$localStateDir\fdb_routes_state.json.tmp",
+            "$installDir\dumps",
+            "$localStateDir\dumps",
+            "HKCU:\Software\Classes\fdb",
+            "HKCU:\Software\Classes\fadianbao.fdb",
+            "HKCU:\Software\FaDianBao\Capabilities"
+          )) {
+            if (Test-Path $probe) { $leftovers += $probe }
+          }
+          if ($null -ne (Get-ItemProperty -Path "HKCU:\Software\RegisteredApplications" -Name "FaDianBao" -ErrorAction SilentlyContinue)) {
+            $leftovers += "HKCU:\Software\RegisteredApplications\FaDianBao"
+          }
+          if ($leftovers.Count -gt 0) {
+            throw "CLEAN UNINSTALL GATE FAILED: Leftover artifact(s) remain after uninstall: $($leftovers -join ', ')"
+          }
+          Write-Host "Windows E2E installer, launch & clean uninstall smoke test PASSED (0 fdb_routes_state/dumps/HKCU fdb leftovers)!"
 
       - name: Upload Windows Release Binaries Artifact
         uses: actions/upload-artifact@v4
@@ -599,10 +639,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.17：
-          - 动态（Stories）商用化全面激活：支持自有域名动态深链 `/u/<user>/s/<id>` 与相册 `/u/<user>/a/<id>` 应用内直达；彻底解除 6/12/24/48 小时时效、链接贴纸、2048 字富文本说明、自定义表情与非受保护动态保存的 11 处会员硬门槛；默认开启防保存/防转发（`noForwards=true`）并严格接入后台 `fdb_allow_stories` / `fdb_allow_forward_messages` / `fdb_allow_reactions` / `fdb_allow_media_download` / `fdb_global_protect_content` / `fdb_story_max_video_sec`（默认 30s）策略开关；彻底隐藏天气机器人、隐身模式、Boost 助力与直播星币入口，并补全约 95 条动态全链路简体中文化
-          - 高 DPI 与深浅色主题全面适配（WIN-2）：登录欢迎页弧形顶栏/发光层/徽标、短信 `+86` 前缀与注册表单、全屏小程序右上角胶囊与悬浮球全面接入 `style::ConvertScale`（150%/200%/300% 无裁切）并适配浅色/深色主题自动切换
-          - 设置净化、品牌清理与更新器断点重试（WIN-1 / WIN-3）：隐藏未实现的「导出数据」「清除付款与收货信息」与英文 Web Proxy 项；全量清理残留 `t.me`/`Telegram Desktop`/`@SpamBot`/`@botfather` 品牌泄露并将沙箱辅助程序重命名为 `FaDianBaoWidgetHelper.exe`；自动更新下载器新增瞬断指数退避重试（最多 3 次，1s/2s/4s）及脱敏诊断日志
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.18：
+          - 自动更新引擎深度加固（P0-WIN-1/2 + P1-WIN-1）：根除主线程延迟进度回写 `_alreadySize` 竞态与跨线程 `QFile` 亲和性冲突，补齐 `QNetworkReply::finished` 兜底收尾；断点续传严格校验 HTTP `200`/`206`（`Content-Range` 与偏移/总长对齐）及 `416`（匹配即校验收尾、不匹配清残从 0 重下）；看门狗拆分为元数据检查 `20s` 与安装包下载停滞 `45s` 并在重试退避时自动续期
+          - 隐私防截屏与截屏提醒闭环（P1-WIN-2 + P1-WIN-11）：Windows 10 2004+（Build ≥ 19041）主聊天窗口自动启用 `WDA_EXCLUDEFROMCAPTURE` 并联动全局防转发保护开关 `fdb_global_protect_content`；内置「截取了屏幕截图」中文兜底文案且禁止普通用户删除截屏提醒灰条
+          - 高 DPI、体验净化与彻底卸载（P1-WIN-3 ~ P1-WIN-10）：补全全屏小程序悬浮球/兜底按钮 `style::ConvertScale` 适配；隐藏无效礼物主题 QR 按钮并静默私有服 `setShareTheme` 错误提示；移除「聊天机器人」「你的名称颜色」死入口；完善 `fdb://u/<user>/s/<id>` 与 `/a/<id>` 动态/相册深链解析；修复动态上传缓存内存泄漏、MTProxy 模式下 CDN 直连旁路、登录 Logo 严格 HTTPS + `.aiwl2027.com` 白名单、中文 IME 输入法提示、以及卸载彻底清理 `fdb_routes_state.json*`/`dumps\`/`HKCU\Software\Classes\fdb` 与完整 `.rc` 元数据
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

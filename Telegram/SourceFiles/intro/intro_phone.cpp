@@ -113,6 +113,15 @@ PhoneWidget::PhoneWidget(
 	_smsPhone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
 
+	_username->setInputMethodHints(
+		Qt::ImhPreferLatin | Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText);
+	_smsPhone->setInputMethodHints(
+		Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText);
+	_smsCode->setInputMethodHints(
+		Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText);
+	_smsInvite->setInputMethodHints(
+		Qt::ImhPreferLatin | Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText);
+
 	_username->setAccessibleName(u"账号 / 用户名 / 手机号"_q);
 	_password->setAccessibleName(u"密码"_q);
 	_smsPhone->setAccessibleName(u"+86 手机号"_q);

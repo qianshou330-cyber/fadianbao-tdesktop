@@ -430,6 +430,7 @@ void Uploader::rememberForRetry(
 		const std::shared_ptr<FilePrepareResult> &file) {
 	if (!file
 		|| !itemId
+		|| !file->to.peer
 		|| file->to.replaceMediaOf
 		|| !file->album.expired()
 		|| (file->type != SendMediaType::Photo
@@ -439,17 +440,31 @@ void Uploader::rememberForRetry(
 			&& file->type != SendMediaType::Round)) {
 		return;
 	}
-	ensureRetryCleanupSubscribed();
-	const auto already = _retryFiles.contains(itemId);
-	_retryFiles.emplace_or_assign(itemId, file);
-	if (!already) {
-		_retryOrder.push_back(itemId);
-		constexpr auto kMaxRetryFiles = size_t(64);
-		while (_retryOrder.size() > kMaxRetryFiles) {
-			const auto oldest = _retryOrder.front();
-			_retryOrder.pop_front();
-			_retryFiles.remove(oldest);
+	const auto store = [=] {
+		if (!session().data().message(itemId)) {
+			return;
 		}
+		ensureRetryCleanupSubscribed();
+		const auto already = _retryFiles.contains(itemId);
+		_retryFiles.emplace_or_assign(itemId, file);
+		if (!already) {
+			_retryOrder.push_back(itemId);
+			constexpr auto kMaxRetryFiles = size_t(64);
+			while (_retryOrder.size() > kMaxRetryFiles) {
+				const auto oldest = _retryOrder.front();
+				_retryOrder.pop_front();
+				_retryFiles.remove(oldest);
+			}
+		}
+	};
+	if (session().data().message(itemId)) {
+		store();
+	} else {
+		// SendConfirmedFile inserts the local HistoryItem placeholder right
+		// after Uploader::upload(); verify on the next main-loop turn so chat
+		// messages remain retryable while Stories/non-message uploads never
+		// leak buffers in _retryFiles.
+		crl::on_main(this, store);
 	}
 }
 

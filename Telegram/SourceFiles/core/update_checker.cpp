@@ -71,7 +71,8 @@ extern "C" {
 namespace Core {
 namespace {
 
-constexpr auto kUpdaterTimeout = 10 * crl::time(1000);
+constexpr auto kCheckTimeout = 20 * crl::time(1000);
+constexpr auto kLoadStallTimeout = 45 * crl::time(1000);
 constexpr auto kMaxResponseSize = 1024 * 1024;
 
 // Alpha and canary builds are published far more often than the eight hours
@@ -219,15 +220,33 @@ public:
 private:
 	static constexpr auto kMaxChunkRetries = 3;
 
+	struct ContentRangeInfo {
+		bool hasRange = false;
+		bool isUnsatisfied = false;
+		qint64 start = 0;
+		qint64 end = 0;
+		qint64 total = 0;
+	};
+
 	void start();
 	void sendRequest();
+	void detachReply(bool abortReply);
+	void failLoader();
 	void scheduleRetry(
 		const QString &reason,
 		const QString &requestUrl,
 		const QString &errorDetail);
+	[[nodiscard]] ContentRangeInfo parseContentRange(
+		not_null<QNetworkReply*> reply) const;
+	[[nodiscard]] bool validateResponseMetaData(
+		not_null<QNetworkReply*> reply);
+	void handleRangeNotSatisfiable(
+		not_null<QNetworkReply*> reply,
+		const QString &requestUrl);
 
 	void gotMetaData();
 	void partFinished(qint64 got, qint64 total);
+	void replyFinished();
 	void partFailed(QNetworkReply::NetworkError e);
 
 	not_null<HttpLoader*> _parent;
@@ -237,6 +256,10 @@ private:
 	QTimer _retryTimer;
 	int _retryCount = 0;
 	qint64 _lastProgressBytes = 0;
+	qint64 _requestStartOffset = 0;
+	qint64 _expectedTotalSize = 0;
+	bool _responseMetaValidated = false;
+	bool _terminalEmitted = false;
 
 };
 
@@ -1061,18 +1084,20 @@ void HttpLoader::startLoading() {
 
 	_thread = std::make_unique<QThread>();
 	_actor = new HttpLoaderActor(this, _thread.get(), _url);
+	QObject::connect(
+		_thread.get(),
+		&QThread::finished,
+		_actor,
+		[actor = _actor] {
+			delete actor;
+		},
+		Qt::DirectConnection);
 	_thread->start();
 }
 
 HttpLoader::~HttpLoader() {
 	if (const auto thread = base::take(_thread)) {
-		if (const auto actor = base::take(_actor)) {
-			QObject::connect(
-				thread.get(),
-				&QThread::finished,
-				actor,
-				&QObject::deleteLater);
-		}
+		_actor = nullptr;
 		thread->quit();
 		thread->wait();
 	}
@@ -1098,20 +1123,48 @@ HttpLoaderActor::~HttpLoaderActor() {
 	if (_reply) {
 		_reply->disconnect(this);
 		_reply->abort();
-		_reply.release()->deleteLater();
+		_reply.reset();
 	}
+	_parent->closeOutput();
 }
 
 void HttpLoaderActor::start() {
 	_retryCount = 0;
 	_lastProgressBytes = _parent->alreadySize();
+	_expectedTotalSize = _parent->totalSize();
+	_terminalEmitted = false;
 	sendRequest();
+}
+
+void HttpLoaderActor::detachReply(bool abortReply) {
+	if (!_reply) {
+		return;
+	}
+	_reply->disconnect(this);
+	if (abortReply) {
+		_reply->abort();
+	}
+	_reply.release()->deleteLater();
+}
+
+void HttpLoaderActor::failLoader() {
+	if (_terminalEmitted) {
+		return;
+	}
+	_terminalEmitted = true;
+	_retryTimer.stop();
+	detachReply(true);
+	_parent->closeOutput();
+	_parent->threadSafeFailed();
 }
 
 void HttpLoaderActor::scheduleRetry(
 		const QString &reason,
 		const QString &requestUrl,
 		const QString &errorDetail) {
+	if (_terminalEmitted) {
+		return;
+	}
 	const auto delayMs = 1000 * (1 << _retryCount); // 1s, 2s, 4s
 	++_retryCount;
 	LOG(("Update Warning: Transient chunk error after %1 bytes "
@@ -1123,18 +1176,261 @@ void HttpLoaderActor::scheduleRetry(
 		).arg(_retryCount
 		).arg(kMaxChunkRetries
 		).arg(delayMs));
+	// Refresh Updater's stall watchdog so slow networks are not killed during
+	// exponential backoff and locked out for 8 hours.
+	_parent->threadSafeProgress({
+		_parent->alreadySize(),
+		_parent->totalSize(),
+		_parent->preferPercent(),
+	});
 	_retryTimer.start(delayMs);
 }
 
+auto HttpLoaderActor::parseContentRange(
+		not_null<QNetworkReply*> reply) const -> ContentRangeInfo {
+	auto result = ContentRangeInfo();
+	const auto pairs = reply->rawHeaderPairs();
+	for (const auto &pair : pairs) {
+		if (QString::fromUtf8(pair.first).trimmed().toLower()
+				!= u"content-range"_q) {
+			continue;
+		}
+		const auto value = QString::fromUtf8(pair.second).trimmed();
+		static const auto kRangeRe = QRegularExpression(
+			u"^bytes\\s+(\\d+)-(\\d+)/(\\d+)$"_q,
+			QRegularExpression::CaseInsensitiveOption);
+		if (const auto m = kRangeRe.match(value); m.hasMatch()) {
+			auto okStart = false;
+			auto okEnd = false;
+			auto okTotal = false;
+			const auto start = m.captured(1).toLongLong(&okStart);
+			const auto end = m.captured(2).toLongLong(&okEnd);
+			const auto total = m.captured(3).toLongLong(&okTotal);
+			if (okStart && okEnd && okTotal
+				&& start >= 0
+				&& end >= start
+				&& total > 0
+				&& end < total
+				&& total <= Loader::kMaxFileSize) {
+				result.hasRange = true;
+				result.start = start;
+				result.end = end;
+				result.total = total;
+				return result;
+			}
+		}
+		static const auto kUnsatisfiedRe = QRegularExpression(
+			u"^bytes\\s+\\*/(\\d+)$"_q,
+			QRegularExpression::CaseInsensitiveOption);
+		if (const auto m = kUnsatisfiedRe.match(value); m.hasMatch()) {
+			auto okTotal = false;
+			const auto total = m.captured(1).toLongLong(&okTotal);
+			if (okTotal && total > 0 && total <= Loader::kMaxFileSize) {
+				result.isUnsatisfied = true;
+				result.total = total;
+				return result;
+			}
+		}
+	}
+	return result;
+}
+
+void HttpLoaderActor::handleRangeNotSatisfiable(
+		not_null<QNetworkReply*> reply,
+		const QString &requestUrl) {
+	const auto range = parseContentRange(reply);
+	const auto already = _parent->alreadySize();
+	detachReply(true);
+	if (range.isUnsatisfied && range.total > 0 && already == range.total) {
+		LOG(("Update Info: HTTP 416 confirmed local file already complete "
+			"(%1 bytes, url='%2'); finalizing."
+			).arg(already
+			).arg(requestUrl));
+		_expectedTotalSize = range.total;
+		_terminalEmitted = true;
+		_parent->writeChunk({}, range.total);
+		return;
+	}
+	LOG(("Update Warning: HTTP 416 mismatch (local=%1, remote=%2, url='%3'); "
+		"deleting partial file and restarting from byte 0."
+		).arg(already
+		).arg(range.isUnsatisfied ? range.total : qint64(-1)
+		).arg(requestUrl));
+	if (!_parent->resetOutput()) {
+		LOG(("Update Error: Failed to reset partial output after HTTP 416."));
+		failLoader();
+		return;
+	}
+	_requestStartOffset = 0;
+	_lastProgressBytes = 0;
+	_expectedTotalSize = 0;
+	if (_retryCount < kMaxChunkRetries) {
+		scheduleRetry(
+			u"http_416_reset"_q,
+			requestUrl,
+			QString());
+	} else {
+		failLoader();
+	}
+}
+
+bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
+	if (_terminalEmitted) {
+		return false;
+	}
+	const auto statusCode = reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute);
+	if (!statusCode.isValid()) {
+		return false;
+	}
+	const auto status = statusCode.toInt();
+	if (status >= 300 && status < 400) {
+		_responseMetaValidated = false;
+		return false;
+	}
+	if (_responseMetaValidated) {
+		return true;
+	}
+	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
+		reply->url().toString());
+	if (status == 416) {
+		handleRangeNotSatisfiable(reply, requestUrl);
+		return false;
+	}
+	if (status == 200) {
+		if (_requestStartOffset > 0) {
+			LOG(("Update Warning: Server replied HTTP 200 OK to Range "
+				"offset %1 (url='%2'); truncating partial file to restart "
+				"from byte 0."
+				).arg(_requestStartOffset
+				).arg(requestUrl));
+			if (!_parent->resetOutput()) {
+				LOG(("Update Error: Failed to truncate partial file on HTTP 200."));
+				failLoader();
+				return false;
+			}
+			_requestStartOffset = 0;
+			_lastProgressBytes = 0;
+			_expectedTotalSize = 0;
+		}
+		const auto contentLengthHeader = reply->header(
+			QNetworkRequest::ContentLengthHeader);
+		if (contentLengthHeader.isValid()) {
+			auto okLen = false;
+			const auto contentLength = contentLengthHeader.toLongLong(&okLen);
+			if (!okLen
+				|| contentLength <= 0
+				|| contentLength > Loader::kMaxFileSize) {
+				LOG(("Update Error: Invalid HTTP 200 Content-Length %1 (url='%2')."
+					).arg(contentLength
+					).arg(requestUrl));
+				failLoader();
+				return false;
+			}
+			_expectedTotalSize = contentLength;
+			_parent->writeChunk({}, _expectedTotalSize);
+		}
+		_responseMetaValidated = true;
+		return true;
+	}
+	if (status == 206) {
+		const auto range = parseContentRange(reply);
+		if (!range.hasRange || range.start != _requestStartOffset) {
+			LOG(("Update Error: Invalid or mismatched HTTP 206 Content-Range "
+				"(expected_offset=%1, has_range=%2, start=%3, total=%4, url='%5')."
+				).arg(_requestStartOffset
+				).arg(range.hasRange ? 1 : 0
+				).arg(range.start
+				).arg(range.total
+				).arg(requestUrl));
+			failLoader();
+			return false;
+		}
+		const auto expectedRangeLength = range.end - range.start + 1;
+		const auto contentLengthHeader = reply->header(
+			QNetworkRequest::ContentLengthHeader);
+		if (contentLengthHeader.isValid()) {
+			auto okLen = false;
+			const auto contentLength = contentLengthHeader.toLongLong(&okLen);
+			if (!okLen || contentLength != expectedRangeLength) {
+				LOG(("Update Error: HTTP 206 Content-Length %1 mismatches "
+					"Content-Range span %2 (url='%3')."
+					).arg(contentLength
+					).arg(expectedRangeLength
+					).arg(requestUrl));
+				failLoader();
+				return false;
+			}
+		}
+		const auto parentTotal = _parent->totalSize();
+		if ((_expectedTotalSize > 0 && _expectedTotalSize != range.total)
+			|| (parentTotal > 0 && parentTotal != range.total)) {
+			LOG(("Update Warning: Remote update file size changed mid-download "
+				"(expected=%1, cached=%2, remote=%3, url='%4'); resetting partial file."
+				).arg(_expectedTotalSize
+				).arg(parentTotal
+				).arg(range.total
+				).arg(requestUrl));
+			detachReply(true);
+			if (!_parent->resetOutput()) {
+				failLoader();
+				return false;
+			}
+			_requestStartOffset = 0;
+			_lastProgressBytes = 0;
+			_expectedTotalSize = 0;
+			if (_retryCount < kMaxChunkRetries) {
+				scheduleRetry(
+					u"remote_size_changed"_q,
+					requestUrl,
+					QString());
+			} else {
+				failLoader();
+			}
+			return false;
+		}
+		_expectedTotalSize = range.total;
+		_parent->writeChunk({}, _expectedTotalSize);
+		_responseMetaValidated = true;
+		return true;
+	}
+
+	const auto isTransient = (status == 408)
+		|| (status == 429)
+		|| (status >= 500 && status < 600);
+	detachReply(true);
+	if (isTransient && _retryCount < kMaxChunkRetries) {
+		scheduleRetry(
+			u"http_status=%1"_q.arg(status),
+			requestUrl,
+			QString());
+		return false;
+	}
+	LOG(("Update Error: "
+		"Bad HTTP status received: %1 (url='%2', retries=%3)"
+		).arg(status
+		).arg(requestUrl
+		).arg(_retryCount));
+	failLoader();
+	return false;
+}
+
 void HttpLoaderActor::sendRequest() {
+	if (_terminalEmitted) {
+		return;
+	}
 	_retryTimer.stop();
+	detachReply(true);
+	_requestStartOffset = _parent->alreadySize();
+	_responseMetaValidated = false;
+
 	auto request = QNetworkRequest(_url);
 	request.setTransferTimeout(30000);
 	request.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
 		QNetworkRequest::NoLessSafeRedirectPolicy);
 	const auto rangeHeaderValue = "bytes="
-		+ QByteArray::number(_parent->alreadySize())
+		+ QByteArray::number(_requestStartOffset)
 		+ "-";
 	request.setRawHeader("Range", rangeHeaderValue);
 	request.setAttribute(
@@ -1156,66 +1452,133 @@ void HttpLoaderActor::sendRequest() {
 		&QNetworkReply::metaDataChanged,
 		this,
 		&HttpLoaderActor::gotMetaData);
+	connect(
+		_reply.get(),
+		&QNetworkReply::finished,
+		this,
+		&HttpLoaderActor::replyFinished);
 }
 
 void HttpLoaderActor::gotMetaData() {
-	const auto pairs = _reply->rawHeaderPairs();
-	for (const auto &pair : pairs) {
-		if (QString::fromUtf8(pair.first).toLower() == "content-range") {
-			const auto m = QRegularExpression(u"/(\\d+)([^\\d]|$)"_q).match(QString::fromUtf8(pair.second));
-			if (m.hasMatch()) {
-				_parent->writeChunk({}, m.captured(1).toLongLong());
-			}
-		}
+	if (!_reply || _terminalEmitted) {
+		return;
 	}
+	validateResponseMetaData(_reply.get());
 }
 
 void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
-	if (!_reply) return;
-
-	const auto statusCode = _reply->attribute(
-		QNetworkRequest::HttpStatusCodeAttribute);
-	if (statusCode.isValid()) {
-		const auto status = statusCode.toInt();
-		if (status != 200 && status != 206 && status != 416) {
-			const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
-				_reply->url().toString());
-			const auto isTransient = (status == 408)
-				|| (status == 429)
-				|| (status >= 500 && status < 600);
-			_reply->disconnect(this);
-			_reply->abort();
-			_reply.release()->deleteLater();
-			if (isTransient && _retryCount < kMaxChunkRetries) {
-				scheduleRetry(
-					u"http_status=%1"_q.arg(status),
-					requestUrl,
-					QString());
-				return;
-			}
-			LOG(("Update Error: "
-				"Bad HTTP status received in partFinished(): %1 (url='%2', retries=%3)"
-				).arg(status
-				).arg(requestUrl
-				).arg(_retryCount));
-			_parent->threadSafeFailed();
-			return;
-		}
+	if (!_reply || _terminalEmitted) {
+		return;
+	}
+	if (!validateResponseMetaData(_reply.get())) {
+		return;
 	}
 
 	DEBUG_LOG(("Update Info: part %1 of %2").arg(got).arg(total));
 
 	const auto data = _reply->readAll();
-	_parent->writeChunk(bytes::make_span(data), total);
+	if (data.isEmpty()) {
+		return;
+	}
+	if (_expectedTotalSize > 0
+		&& (_parent->alreadySize() + int64(data.size()) > _expectedTotalSize)) {
+		LOG(("Update Error: Received bytes (%1) exceed expected total (%2)."
+			).arg(_parent->alreadySize() + int64(data.size())
+			).arg(_expectedTotalSize));
+		failLoader();
+		return;
+	}
+	const auto passTotal = (_expectedTotalSize > 0)
+		? _expectedTotalSize
+		: ((_requestStartOffset == 0 && total > 0) ? total : qint64(0));
+	_parent->writeChunk(bytes::make_span(data), passTotal);
 	const auto currentBytes = _parent->alreadySize();
+	if (passTotal > 0 && currentBytes >= passTotal) {
+		_terminalEmitted = true;
+		detachReply(false);
+		return;
+	}
 	if (currentBytes > _lastProgressBytes) {
 		_lastProgressBytes = currentBytes;
 		_retryCount = 0;
 	}
 }
 
+void HttpLoaderActor::replyFinished() {
+	if (!_reply || _terminalEmitted) {
+		return;
+	}
+	if (_reply->error() != QNetworkReply::NoError) {
+		return;
+	}
+	if (!validateResponseMetaData(_reply.get())) {
+		return;
+	}
+	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
+		_reply->url().toString());
+	const auto status = _reply->attribute(
+		QNetworkRequest::HttpStatusCodeAttribute).toInt();
+	const auto remaining = _reply->readAll();
+	detachReply(false);
+
+	if (!remaining.isEmpty()) {
+		if (_expectedTotalSize > 0
+			&& (_parent->alreadySize() + int64(remaining.size()) > _expectedTotalSize)) {
+			LOG(("Update Error: Final received bytes (%1) exceed expected total (%2)."
+				).arg(_parent->alreadySize() + int64(remaining.size())
+				).arg(_expectedTotalSize));
+			failLoader();
+			return;
+		}
+		const auto passTotal = (_expectedTotalSize > 0)
+			? _expectedTotalSize
+			: ((status == 200)
+				? (_parent->alreadySize() + int64(remaining.size()))
+				: qint64(0));
+		_parent->writeChunk(bytes::make_span(remaining), passTotal);
+		if (passTotal > 0 && _parent->alreadySize() >= passTotal) {
+			_terminalEmitted = true;
+			return;
+		}
+	}
+
+	const auto already = _parent->alreadySize();
+	const auto total = (_expectedTotalSize > 0)
+		? _expectedTotalSize
+		: _parent->totalSize();
+	if (total > 0 && already >= total) {
+		_terminalEmitted = true;
+		_parent->writeChunk({}, total);
+		return;
+	}
+	if (total == 0 && status == 200 && already > 0) {
+		_terminalEmitted = true;
+		_parent->writeChunk({}, already);
+		return;
+	}
+
+	if (already > _lastProgressBytes) {
+		_lastProgressBytes = already;
+		_retryCount = 0;
+	}
+	if (_retryCount < kMaxChunkRetries) {
+		scheduleRetry(
+			u"premature_eof (%1/%2)"_q.arg(already).arg(total),
+			requestUrl,
+			QString());
+		return;
+	}
+	LOG(("Update Error: Download finished prematurely at %1/%2 bytes (url='%3')."
+		).arg(already
+		).arg(total
+		).arg(requestUrl));
+	failLoader();
+}
+
 void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
-	if (!_reply) return;
+	if (!_reply || _terminalEmitted) {
+		return;
+	}
 
 	const auto statusCode = _reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute);
@@ -1225,17 +1588,20 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 	const auto errorDetail = FdbDiagnostics::RedactSensitiveText(
 		_reply->errorString(),
 		true);
-	_reply->disconnect(this);
-	_reply.release()->deleteLater();
-	if (httpStatus == 416) { // Requested range not satisfiable
-		_parent->writeChunk({}, _parent->alreadySize());
+	if (httpStatus == 416) {
+		handleRangeNotSatisfiable(_reply.get(), requestUrl);
 		return;
 	}
+	detachReply(false);
 	const auto isPermanentClientError = (httpStatus >= 400
 		&& httpStatus < 500
 		&& httpStatus != 408
 		&& httpStatus != 429);
-	const auto isRetryable = (e != QNetworkReply::OperationCanceledError)
+	const auto isTransferTimeout = (e == QNetworkReply::OperationCanceledError)
+		&& (errorDetail.contains(u"timeout"_q, Qt::CaseInsensitive)
+			|| errorDetail.contains(u"timed out"_q, Qt::CaseInsensitive));
+	const auto isRetryable = ((e != QNetworkReply::OperationCanceledError)
+			|| isTransferTimeout)
 		&& !isPermanentClientError;
 	if (isRetryable && _retryCount < kMaxChunkRetries) {
 		scheduleRetry(
@@ -1252,7 +1618,7 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 		).arg(_retryCount
 		).arg(requestUrl
 		).arg(errorDetail));
-	_parent->threadSafeFailed();
+	failLoader();
 }
 
 MtpChecker::MtpChecker(
@@ -1933,11 +2299,11 @@ void Updater::handleLatest() {
 
 void Updater::handleChecking() {
 	_action = Action::Checking;
-	_retryTimer.callOnce(kUpdaterTimeout);
+	_retryTimer.callOnce(kCheckTimeout);
 }
 
 void Updater::handleProgress() {
-	_retryTimer.callOnce(kUpdaterTimeout);
+	_retryTimer.callOnce(kLoadStallTimeout);
 }
 
 void Updater::scheduleNext() {
@@ -2115,7 +2481,7 @@ void Updater::handleTimeout() {
 		reset(_mtpImplementation);
 		if (!tryLoaders()) {
 			cSetLastUpdateCheck(0);
-			_timer.callOnce(kUpdaterTimeout);
+			_timer.callOnce(kCheckTimeout);
 		}
 	} else if (_action == Action::Loading) {
 		LOG(("Update Error: Update package download timed out."));
@@ -2146,7 +2512,7 @@ bool Updater::tryLoaders() {
 				_failed.fire({});
 			}, loader->lifetime());
 
-			_retryTimer.callOnce(kUpdaterTimeout);
+			_retryTimer.callOnce(kLoadStallTimeout);
 			loader->wipeFolder();
 			loader->start();
 		} else {

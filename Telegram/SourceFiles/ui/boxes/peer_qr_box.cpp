@@ -1108,16 +1108,6 @@ void ChooseEmoji(
 	ApplyEmojiPicks(surface, appearance);
 }
 
-void ChooseGift(
-		not_null<PeerQrSurface*> surface,
-		not_null<AppearanceState*> appearance,
-		const PeerQrSwatch &swatch) {
-	SetEmojiPicks(appearance, {});
-	appearance->chosen = swatch;
-	appearance->pending = std::nullopt;
-	ShowSwatch(surface, appearance, swatch, anim::type::normal);
-}
-
 void SaveAppearance(
 		not_null<GenericBox*> box,
 		not_null<PeerQrSurface*> surface,
@@ -1143,7 +1133,6 @@ void SaveAppearance(
 		}
 	};
 	const auto reset = crl::guard(box, clear);
-	const auto show = box->uiShow();
 	const auto send = [=](Fn<void()> done, Fn<void(QString)> fail) {
 		if (key.type == PeerQrThemeKey::Type::Gift && appearance->saveGift) {
 			appearance->saveGift(key, std::move(done), std::move(fail));
@@ -1166,8 +1155,10 @@ void SaveAppearance(
 		}
 	}), [=](QString error) {
 		reset();
+		// FaDianBao: private server does not persist Telegram share themes
+		// (messages.setShareTheme); suppress raw English RPC error toasts.
 		if (!error.isEmpty()) {
-			show->showToast(error);
+			DEBUG_LOG(("PeerQrBox: SaveQrTheme ignored error '%1'.").arg(error));
 		}
 	});
 }
@@ -1243,82 +1234,6 @@ void SetupEmojiPanel(
 	});
 }
 
-[[nodiscard]] Fn<void()> SetupGiftList(
-		not_null<GenericBox*> box,
-		not_null<PeerQrSurface*> surface,
-		not_null<AppearanceState*> appearance,
-		not_null<PeerData*> peer,
-		Window::SessionController *controller) {
-	const auto gifts = appearance->gifts;
-	auto list = Info::Profile::CreateQrGiftList(
-		peer,
-		controller,
-		box->lifetime());
-	std::move(
-		list.slices
-	) | rpl::on_next([=](Info::Profile::QrGiftsSlice &&slice) {
-		gifts->setGifts(std::move(slice.gifts), slice.complete);
-	}, box->lifetime());
-	std::move(list.browseShown) | rpl::on_next([=](bool shown) {
-		gifts->setBrowseShown(shown);
-	}, box->lifetime());
-	gifts->loadMoreRequests(
-	) | rpl::on_next(std::move(list.loadMore), box->lifetime());
-	gifts->browseRequests(
-	) | rpl::on_next(std::move(list.browse), box->lifetime());
-	gifts->picks() | rpl::on_next([=](const PeerQrSwatch &swatch) {
-		ChooseGift(surface, appearance, swatch);
-	}, box->lifetime());
-	appearance->saveGift = std::move(list.save);
-	return std::move(list.refresh);
-}
-
-void SetupGiftsPanel(
-		not_null<GenericBox*> box,
-		not_null<PeerQrSurface*> surface,
-		not_null<AppearanceState*> appearance,
-		not_null<PeerData*> peer,
-		Window::SessionController *controller,
-		not_null<PeerQrButton*> button,
-		Fn<void(not_null<PeerQrPanel*>)> openPanel) {
-	const auto container = AddPanel(surface);
-	const auto gifts = CreateChild<PeerQrGiftsPanel>(
-		container,
-		(peer->isSelf()
-			? tr::lng_qr_box_gifts_empty_about()
-			: tr::lng_qr_box_gifts_empty_about_chat()));
-	container->setContent(gifts, PeerQrPanelContent::Masked);
-	appearance->giftsPanel = container;
-	appearance->gifts = gifts;
-
-	surface->colorsValue() | rpl::on_next([=](const PeerQrColors &colors) {
-		container->setColors(colors.control, colors.glass);
-		gifts->setColors(colors);
-	}, container->lifetime());
-	Info::Profile::QrGiftSourceValue(
-		&peer->session()
-	) | rpl::on_next([=](PeerQrGiftSource &&source) {
-		gifts->setSource(std::move(source));
-	}, gifts->lifetime());
-
-	const auto refresh = box->lifetime().make_state<Fn<void()>>();
-	Info::Profile::QrThemeCanSaveValue(
-		peer
-	) | rpl::filter([](bool can) {
-		return can;
-	}) | rpl::take(1) | rpl::on_next([=] {
-		*refresh = SetupGiftList(box, surface, appearance, peer, controller);
-	}, box->lifetime());
-
-	button->setClickedCallback([=] {
-		if (*refresh) {
-			(*refresh)();
-		}
-		openPanel(container);
-		gifts->scrollToSelected();
-	});
-}
-
 void SetupAppearance(
 		not_null<GenericBox*> box,
 		not_null<PeerQrSurface*> surface,
@@ -1334,7 +1249,9 @@ void SetupAppearance(
 	}
 	const auto withEmoji = controller
 		&& (&controller->session() == &peer->session());
-	const auto island = AddIsland(surface, appearance, withEmoji ? 3 : 2);
+	// FaDianBao: hide the 3rd Star Gift theme button and avoid firing
+	// unsupported payments.getSavedStarGifts RPCs on private servers.
+	const auto island = AddIsland(surface, appearance, withEmoji ? 2 : 1);
 	const auto colorsButton = AddIslandButton(
 		island,
 		appearance,
@@ -1413,20 +1330,6 @@ void SetupAppearance(
 				tr::lng_qr_box_emoji(tr::now)),
 			openPanel);
 	}
-	SetupGiftsPanel(
-		box,
-		surface,
-		appearance,
-		peer,
-		withEmoji ? controller : nullptr,
-		AddIslandButton(
-			island,
-			appearance,
-			surface,
-			withEmoji ? 2 : 1,
-			st::peerQrGift,
-			tr::lng_qr_box_gifts(tr::now)),
-		openPanel);
 	surface->setCovered([=] { return CoveredByPanels(appearance); });
 
 	// the controls fade above the panels' glass, never under it

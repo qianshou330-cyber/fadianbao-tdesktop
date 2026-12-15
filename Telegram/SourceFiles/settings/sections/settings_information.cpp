@@ -493,42 +493,6 @@ void SetupBirthday(
 			tr::marked)));
 }
 
-void SetupChatAutomation(
-		not_null<Ui::VerticalLayout*> container,
-		not_null<Window::SessionController*> controller,
-		not_null<UserData*> self,
-		InformationHighlightTargets *targets) {
-	const auto session = &self->session();
-	session->data().chatbots().preload();
-
-	auto label = session->data().chatbots().value(
-	) | rpl::map([](const Data::ChatbotsSettings &value) {
-		if (!value.bot) {
-			return tr::lng_settings_chat_automation_off(tr::now);
-		}
-		const auto username = value.bot->username();
-		return username.isEmpty()
-			? value.bot->name()
-			: ('@' + username);
-	});
-
-	const auto &st = st::settingsButton;
-	const auto button = AddButtonWithLabel(
-		container,
-		tr::lng_settings_chat_automation_label(),
-		std::move(label),
-		st,
-		{ &st::settingsIconChatAutomation });
-
-	button->setClickedCallback([=] {
-		controller->showSettings(Settings::ChatbotsId());
-	});
-
-	if (targets) {
-		targets->chatAutomation = button;
-	}
-}
-
 void SetupPersonalChannel(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller,
@@ -557,16 +521,8 @@ void SetupPersonalChannel(
 		edit,
 		{ &st::menuIconChannel });
 
-	SetupChatAutomation(container, controller, self, targets);
-
-	const auto colorButton = AddPeerColorButton(
-		container,
-		controller->uiShow(),
-		self,
-		st::settingsColorButton);
 	if (targets) {
 		targets->channelButton = channelButton;
-		targets->colorButton = colorButton;
 	}
 
 	Ui::AddSkip(container);

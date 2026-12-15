@@ -88,6 +88,15 @@ SignupWidget::SignupWidget(
 	_phone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
 
+	_phone->setInputMethodHints(
+		Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText);
+	_smsCode->setInputMethodHints(
+		Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText);
+	_username->setInputMethodHints(
+		Qt::ImhPreferLatin | Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText);
+	_inviteCode->setInputMethodHints(
+		Qt::ImhPreferLatin | Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText);
+
 	_phone->setAccessibleName(u"+86 手机号（11位）"_q);
 	_smsCode->setAccessibleName(u"6位短信验证码"_q);
 	_sendSmsBtn->setAccessibleName(u"获取验证码"_q);

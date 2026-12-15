@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/version.h"
 
 #include <QtCore/QOperatingSystemVersion>
+#include <QtCore/QStandardPaths>
 #include <QtWidgets/QApplication>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QWindow>
@@ -259,6 +260,58 @@ QString psAppDataPathOld() {
 	return QString();
 }
 
+namespace {
+
+void DeleteMyUrlScheme() {
+	RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\fdb");
+	RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\fadianbao.fdb");
+	RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\FaDianBao\\Capabilities");
+	RegDeleteKeyW(HKEY_CURRENT_USER, L"Software\\FaDianBao");
+	HKEY regApps = nullptr;
+	if (RegOpenKeyExW(
+			HKEY_CURRENT_USER,
+			L"Software\\RegisteredApplications",
+			0,
+			KEY_SET_VALUE,
+			&regApps) == ERROR_SUCCESS) {
+		RegDeleteValueW(regApps, L"FaDianBao");
+		RegCloseKey(regApps);
+	}
+}
+
+void DeleteMyRuntimeState() {
+	auto roots = QStringList();
+	const auto pushDir = [&](const QString &raw) {
+		const auto cleaned = QDir::cleanPath(raw.trimmed());
+		if (!cleaned.isEmpty() && !roots.contains(cleaned, Qt::CaseInsensitive)) {
+			roots.push_back(cleaned);
+		}
+	};
+	pushDir(cWorkingDir());
+	pushDir(cExeDir());
+	pushDir(psAppDataPath());
+	pushDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+
+	for (const auto &root : roots) {
+		QDir dir(root);
+		if (!dir.exists()) {
+			continue;
+		}
+		const auto stateFiles = dir.entryList(
+			{ u"fdb_routes_state.json*"_q },
+			QDir::Files | QDir::Hidden | QDir::System);
+		for (const auto &name : stateFiles) {
+			QFile::remove(dir.filePath(name));
+		}
+		const auto dumpsDir = dir.filePath(u"dumps"_q);
+		if (QFileInfo::exists(dumpsDir)) {
+			QDir(dumpsDir).removeRecursively();
+		}
+	}
+}
+
+} // namespace
+
 void psDoCleanup() {
 	try {
 		Platform::AutostartToggle(false);
@@ -266,6 +319,8 @@ void psDoCleanup() {
 		AppUserModelId::CleanupShortcut();
 		DeleteMyModules();
 		DeleteMyStartLogs();
+		DeleteMyRuntimeState();
+		DeleteMyUrlScheme();
 	} catch (...) {
 	}
 }
@@ -523,8 +578,18 @@ bool ScreenshotProtectionSupported() {
 }
 
 bool AmbientScreenshotProtectionSupported() {
-	// Display affinity hides the window from the viewer, not just captures.
-	return false;
+	// Windows 10 version 2004 (Build 19041) introduced WDA_EXCLUDEFROMCAPTURE,
+	// excluding the window from screen captures without hiding it from the user.
+	static const auto kSupported = [] {
+		const auto current = QOperatingSystemVersion::current();
+		const auto minSupported = QOperatingSystemVersion(
+			QOperatingSystemVersion::Windows,
+			10,
+			0,
+			19041);
+		return (current >= minSupported);
+	}();
+	return kSupported;
 }
 
 void SetWindowScreenshotProtection(not_null<QWidget*> window, bool enabled) {
