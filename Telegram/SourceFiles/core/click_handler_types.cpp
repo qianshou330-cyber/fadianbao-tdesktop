@@ -137,15 +137,7 @@ constexpr auto kReminderSetToastDuration = 4 * crl::time(1000);
 
 [[nodiscard]] std::vector<QString> DefaultWhitelistedDomains() {
 	return {
-		u"telegram.dog"_q,
-		u"telegram.me"_q,
-		u"telegram.org"_q,
-		u"t.me"_q,
-		u"telegra.ph"_q,
-		u"te.legra.ph"_q,
-		u"graph.org"_q,
-		u"telesco.pe"_q,
-		u"fragment.com"_q,
+		u"aiwl2027.com"_q,
 	};
 }
 

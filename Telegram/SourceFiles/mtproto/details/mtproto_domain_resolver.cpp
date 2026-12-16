@@ -294,8 +294,22 @@ void DomainResolver::requestFinished(
 		const AttemptKey &key,
 		not_null<QNetworkReply*> reply) {
 	const auto result = finalizeRequest(key, reply);
-	const auto response = ParseDnsResponse(result);
+	const auto response = ParseDnsResponse(result, key.ipv6 ? 28 : 1);
 	if (response.empty()) {
+		const auto attemptsIt = _attempts.find(key);
+		const auto attemptsEmpty = (attemptsIt == end(_attempts))
+			|| attemptsIt->second.list.empty();
+		const auto requestsIt = _requests.find(key);
+		const auto requestsEmpty = (requestsIt == end(_requests))
+			|| requestsIt->second.empty();
+		if (attemptsEmpty && requestsEmpty) {
+			if (attemptsIt != end(_attempts)) {
+				_attempts.erase(attemptsIt);
+			}
+			if (requestsIt != end(_requests)) {
+				_requests.erase(requestsIt);
+			}
+		}
 		return;
 	}
 	_requests.erase(key);

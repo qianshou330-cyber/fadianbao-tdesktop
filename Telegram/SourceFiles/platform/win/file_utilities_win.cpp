@@ -114,7 +114,14 @@ HBITMAP IconToBitmap(LPWSTR icon, int iconindex) {
 
 	DestroyIcon(ico);
 
-	return (HBITMAP)CopyImage(result, IMAGE_BITMAP, 0, 0, LR_DEFAULTSIZE | LR_CREATEDIBSECTION);
+	HBITMAP dib = (HBITMAP)CopyImage(
+		result,
+		IMAGE_BITMAP,
+		0,
+		0,
+		LR_DEFAULTSIZE | LR_CREATEDIBSECTION);
+	DeleteObject(result);
+	return dib;
 }
 
 bool ShouldSaveZoneInformation() {

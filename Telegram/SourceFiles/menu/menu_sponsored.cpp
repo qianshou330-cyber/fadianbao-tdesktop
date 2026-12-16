@@ -44,8 +44,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Menu {
 namespace {
 
-constexpr auto kUrl = "https://promote.telegram.org"_cs;
-
 [[nodiscard]] SponsoredPhrases PhrasesForMessage(FullMsgId fullId) {
 	return peerIsChannel(fullId.peer)
 		? SponsoredPhrases::Channel
@@ -251,9 +249,7 @@ void AboutBox(
 							lt_emoji,
 							rpl::single(arrow),
 							tr::rich
-						) | rpl::map([=](TextWithEntities t) {
-							return tr::link(std::move(t), kUrl.utf16());
-						}),
+						),
 						tr::rich),
 				st::channelEarnLearnDescription))->resizeToWidth(available);
 	}
@@ -371,7 +367,6 @@ void TelegramAdsBox(not_null<Ui::GenericBox*> box) {
 		- st.buttonPadding.right());
 	button->setClickedCallback([=] {
 		box->closeBox();
-		UrlClickHandler::Open(kUrl.utf16());
 	});
 	box->addButton(std::move(button));
 	box->addTopButton(st::boxTitleClose, [=] { box->closeBox(); });
@@ -380,9 +375,9 @@ void TelegramAdsBox(not_null<Ui::GenericBox*> box) {
 void ShowReportSponsoredBox(
 		std::shared_ptr<ChatHelpers::Show> show,
 		Data::SponsoredReportAction report) {
-	const auto guideLink = tr::link(
+	const auto guideLink = TextWithEntities{
 		tr::lng_report_sponsored_reported_link(tr::now),
-		u"https://promote.telegram.org/guidelines"_q);
+	};
 
 	auto performRequest = [=](
 			const auto &repeatRequest,

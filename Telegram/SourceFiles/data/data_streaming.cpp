@@ -256,6 +256,20 @@ void Streaming::forgetFailed(
 	}
 }
 
+void Streaming::forgetFailed(
+		not_null<PhotoData*> photo,
+		not_null<const Document*> shared,
+		not_null<const Reader*> reader) {
+	const auto i = _photoDocuments.find(photo);
+	if (i != end(_photoDocuments) && i->second.lock().get() == shared) {
+		_photoDocuments.erase(i);
+	}
+	const auto j = _photoReaders.find(photo);
+	if (j != end(_photoReaders) && j->second.lock().get() == reader) {
+		_photoReaders.erase(j);
+	}
+}
+
 std::shared_ptr<Streaming::Reader> Streaming::takeFailedReader(
 		not_null<DocumentData*> document) {
 	const auto weak = _failedReaders.take(document);

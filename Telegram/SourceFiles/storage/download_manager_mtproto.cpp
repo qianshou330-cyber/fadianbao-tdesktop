@@ -163,6 +163,31 @@ constexpr auto kFdbCdnMaxInFlightPerTask = 4;
 	return raw;
 }
 
+[[nodiscard]] bool IsTrustedFdbCdnUrl(
+		const QUrl &url,
+		const std::vector<QString> &allowedBases) {
+	if (!url.isValid()
+		|| url.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
+		return false;
+	}
+	const auto host = FdbConfig::NormalizeHost(url.host()).toLower();
+	if (host.isEmpty()) {
+		return false;
+	}
+	if (FdbConfig::HostMatchesDomain(host, u"aiwl2027.com"_q)) {
+		return true;
+	}
+	for (const auto &base : allowedBases) {
+		const auto parsed = QUrl(base);
+		const auto allowedHost = FdbConfig::NormalizeHost(
+			parsed.host()).toLower();
+		if (!allowedHost.isEmpty() && host == allowedHost) {
+			return true;
+		}
+	}
+	return false;
+}
+
 constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
 constexpr auto kStartWaitedInSession = 4 * kDownloadPartSize;
 constexpr auto kMaxWaitedInSession = 16 * kDownloadPartSize;
@@ -912,16 +937,46 @@ DownloadMtprotoTask::FdbCdnTarget DownloadMtprotoTask::resolveFdbCdnTarget() con
 		}
 		const auto thumb = qs(
 			tl.c_inputPhotoFileLocation().vthumb_size()).trimmed().toLower();
-		// Skip video avatars ("u"/"p") unless explicitly signed for them.
-		if (thumb == u"u"_q || thumb == u"p"_q) {
-			if (refVariant != u"u"_q
-				&& refVariant != u"p"_q
-				&& refVariant != u"video"_q) {
+		const auto isVideoThumb = (thumb == u"u"_q)
+			|| (thumb == u"p"_q)
+			|| (thumb == u"v"_q);
+		const auto isVideoRefVariant = (refVariant == u"u"_q)
+			|| (refVariant == u"p"_q)
+			|| (refVariant == u"v"_q)
+			|| (refVariant == u"video"_q);
+		const auto isStaticThumb = thumb.isEmpty()
+			|| (thumb == u"y"_q)
+			|| (thumb == u"w"_q)
+			|| (thumb == u"z"_q)
+			|| (thumb == u"m"_q)
+			|| (thumb == u"x"_q)
+			|| (thumb == u"a"_q)
+			|| (thumb == u"b"_q)
+			|| (thumb == u"c"_q);
+		if (isVideoThumb) {
+			// Only allow CDN for video avatar streams when refVariant matches
+			// the requested thumb size exactly; otherwise fall back to MTProto.
+			if (refVariant != thumb) {
 				return {};
 			}
+			variant = refVariant;
+		} else if (isStaticThumb && isVideoRefVariant) {
+			// Never fetch a static photo/avatar thumb using a video-signed
+			// file_reference (prevents JPEG/MP4 mismatch and circuit-breaker trips).
+			return {};
 		} else if (thumb == u"m"_q) {
+			if (!refVariant.isEmpty()
+				&& refVariant != u"orig"_q
+				&& refVariant != u"m"_q) {
+				return {};
+			}
 			variant = u"m"_q;
 		} else if (thumb == u"x"_q) {
+			if (!refVariant.isEmpty()
+				&& refVariant != u"orig"_q
+				&& refVariant != u"x"_q) {
+				return {};
+			}
 			if (_fdbCdnPhotoXFallbackOrig
 				&& (refVariant.isEmpty() || refVariant == u"orig"_q)) {
 				variant = u"orig"_q;
@@ -1059,6 +1114,30 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 		.expTs = target.expTs,
 	});
 	_owner->changeFdbCdnInFlight(1);
+	QObject::connect(
+		reply,
+		&QNetworkReply::redirected,
+		reply,
+		[weak, id](const QUrl &redirectUrl) {
+			if (const auto strong = weak.get()) {
+				const auto reqIt = strong->_fdbCdnRequests.find(id);
+				if (reqIt == end(strong->_fdbCdnRequests)
+					|| !reqIt->second.reply) {
+					return;
+				}
+				const auto resolved = reqIt->second.reply->url().resolved(
+					redirectUrl);
+				if (!IsTrustedFdbCdnUrl(
+						resolved,
+						strong->resolveFdbCdnBaseUrls())) {
+					strong->fdbCdnPartFallback(
+						id,
+						u"untrusted-redirect-host"_q,
+						true,
+						true);
+				}
+			}
+		});
 	QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [weak, id] {
 		if (const auto strong = weak.get()) {
 			strong->fdbCdnPartMetaDataChanged(id);
@@ -1087,9 +1166,33 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 		return;
 	}
 	auto *reply = i->second.reply;
+	const auto allowedBases = resolveFdbCdnBaseUrls();
+	if (!IsTrustedFdbCdnUrl(reply->url(), allowedBases)) {
+		fdbCdnPartFallback(
+			requestId,
+			u"meta-untrusted-host"_q,
+			true,
+			true);
+		return;
+	}
 	const auto status = reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	if (status == 0 || (status >= 300 && status < 400)) {
+	if (status >= 300 && status < 400) {
+		const auto redirectTarget = reply->attribute(
+			QNetworkRequest::RedirectionTargetAttribute).toUrl();
+		if (redirectTarget.isValid()) {
+			const auto resolved = reply->url().resolved(redirectTarget);
+			if (!IsTrustedFdbCdnUrl(resolved, allowedBases)) {
+				fdbCdnPartFallback(
+					requestId,
+					u"meta-untrusted-redirect-host"_q,
+					true,
+					true);
+			}
+		}
+		return;
+	}
+	if (status == 0) {
 		return;
 	}
 
@@ -1189,6 +1292,16 @@ void DownloadMtprotoTask::fdbCdnPartReadyRead(mtpRequestId requestId) {
 	if (i == end(_fdbCdnRequests) || !i->second.reply) {
 		return;
 	}
+	if (!IsTrustedFdbCdnUrl(
+			i->second.reply->url(),
+			resolveFdbCdnBaseUrls())) {
+		fdbCdnPartFallback(
+			requestId,
+			u"readyread-untrusted-host"_q,
+			true,
+			true);
+		return;
+	}
 	const auto fullSize = fdbFullSize();
 	const auto cap = (fullSize > 0)
 		? std::min<int64>(Storage::kDownloadPartSize, fullSize)
@@ -1240,6 +1353,14 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 			!isPerFile4xx,
 			false,
 			(status == 403));
+		return;
+	}
+	if (!IsTrustedFdbCdnUrl(reply->url(), resolveFdbCdnBaseUrls())) {
+		fdbCdnPartFallback(
+			requestId,
+			u"finished-untrusted-host"_q,
+			true,
+			true);
 		return;
 	}
 	const auto contentType = ReplyContentType(reply);

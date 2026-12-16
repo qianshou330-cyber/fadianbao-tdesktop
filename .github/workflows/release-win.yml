@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.18)'
+        description: 'Release semver (e.g. 4.0.19)'
         required: false
-        default: '4.0.18'
+        default: '4.0.19'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.18"
+              VER="4.0.19"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -639,10 +639,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.18：
-          - 自动更新引擎深度加固（P0-WIN-1/2 + P1-WIN-1）：根除主线程延迟进度回写 `_alreadySize` 竞态与跨线程 `QFile` 亲和性冲突，补齐 `QNetworkReply::finished` 兜底收尾；断点续传严格校验 HTTP `200`/`206`（`Content-Range` 与偏移/总长对齐）及 `416`（匹配即校验收尾、不匹配清残从 0 重下）；看门狗拆分为元数据检查 `20s` 与安装包下载停滞 `45s` 并在重试退避时自动续期
-          - 隐私防截屏与截屏提醒闭环（P1-WIN-2 + P1-WIN-11）：Windows 10 2004+（Build ≥ 19041）主聊天窗口自动启用 `WDA_EXCLUDEFROMCAPTURE` 并联动全局防转发保护开关 `fdb_global_protect_content`；内置「截取了屏幕截图」中文兜底文案且禁止普通用户删除截屏提醒灰条
-          - 高 DPI、体验净化与彻底卸载（P1-WIN-3 ~ P1-WIN-10）：补全全屏小程序悬浮球/兜底按钮 `style::ConvertScale` 适配；隐藏无效礼物主题 QR 按钮并静默私有服 `setShareTheme` 错误提示；移除「聊天机器人」「你的名称颜色」死入口；完善 `fdb://u/<user>/s/<id>` 与 `/a/<id>` 动态/相册深链解析；修复动态上传缓存内存泄漏、MTProxy 模式下 CDN 直连旁路、登录 Logo 严格 HTTPS + `.aiwl2027.com` 白名单、中文 IME 输入法提示、以及卸载彻底清理 `fdb_routes_state.json*`/`dumps\`/`HKCU\Software\Classes\fdb` 与完整 `.rc` 元数据
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.19：
+          - 动态头像点开全屏播放彻底根治（P1-AV-D1 ~ D4）：解除瞬态 `Error::LoadFailed` 永久锁死 `playbackFailed=true` 缺陷并补齐 `PhotoData` 坏 Reader 清理与元数据复位；同步刷新视频头像 `_videoSizes` `file_reference`、防止部分回包清空 `_videoSizes`；修复上传后设置页头像停留在静态预览、群/频道头像刷新来源与外部查看器退化静态图
+          - 休眠唤醒秒连、DNS/CDN 与自动更新信任边界加固（P1-WIN-1 ~ P1-WIN-5）：订阅 Windows `PBT_APMRESUME*` 休眠唤醒事件立即重建僵死 TCP；修复 DoH DNS 解析失败永久锁死与 CNAME 误插 IP；自动更新与媒体 CDN 严格校验信任前缀/白名单并拦截跨站 302 劫持；反序列化过滤官方 Telegram DC 网段并优先内置私有节点；修复视频头像 `"u"/"p"/"v"` 与静态封面 CDN 变体错配
+          - WebView2 证书指纹固定、凭证脱敏与资源治理（P1-WIN-6 ~ P1-WIN-7 + P2）：移除无指纹任意自签证书放行（仅显式配置 SHA-256 指纹允许）；外部浏览器打开链接前自动剥离 `#tgWebAppData`/`token`/`sig` 等敏感凭证；Release 日志默认脱敏手机号、4/5 段 `fdb1|` 媒体签名与 OTP 参数；清理 Passkeys/官域白名单残留并修复「打开方式」菜单 GDI `HBITMAP` 句柄泄漏
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

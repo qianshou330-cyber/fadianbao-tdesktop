@@ -48,6 +48,27 @@ constexpr auto kRefreshTimeout = 3600 * crl::time(1000);
 	return value.trimmed().toLower();
 }
 
+[[nodiscard]] QString NormalizeSha256Pin(QString value) {
+	value = value.trimmed().toLower();
+	if (value.startsWith(u"sha256/"_q) || value.startsWith(u"sha256:"_q)) {
+		value = value.mid(7);
+	}
+	value.remove(QLatin1Char(':'));
+	value.remove(QLatin1Char(' '));
+	if (value.size() != 64) {
+		return QString();
+	}
+	for (const auto &ch : value) {
+		const auto u = ch.unicode();
+		const auto isHex = (u >= '0' && u <= '9')
+			|| (u >= 'a' && u <= 'f');
+		if (!isHex) {
+			return QString();
+		}
+	}
+	return value;
+}
+
 [[nodiscard]] GiftResaleFilterMode ParseGiftResaleFilterMode(
 		const QString &value) {
 	if (value == u"visible"_q) {
@@ -876,7 +897,15 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
 			info.routeMode = u"enterprise_first"_q;
 		}
-		info.allowInsecureSsl = obj.value(u"allow_insecure_ssl"_q).toBool(false);
+		auto rawPin = obj.value(u"pinned_ssl_sha256"_q).toString();
+		if (rawPin.trimmed().isEmpty()) {
+			rawPin = obj.value(u"ssl_pin_sha256"_q).toString();
+		}
+		if (rawPin.trimmed().isEmpty()) {
+			rawPin = obj.value(u"cert_sha256"_q).toString();
+		}
+		info.pinnedSslSha256 = NormalizeSha256Pin(rawPin);
+		info.allowInsecureSsl = !info.pinnedSslSha256.isEmpty();
 		return info;
 	};
 
@@ -888,8 +917,8 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 		QString entryUrl;
 		QString fallbackUrl;
 		QString routeMode;
+		QString pinnedSslSha256;
 		uint64 entryId = 0;
-		bool allowInsecure = false;
 		for (const auto &field : obj.vvalue().v) {
 			const auto &d = field.data();
 			const auto k = qs(d.vkey());
@@ -906,16 +935,18 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 					fallbackUrl = s;
 				} else if (k == u"route_mode"_q) {
 					routeMode = s.toLower();
+				} else if (k == u"pinned_ssl_sha256"_q
+					|| k == u"ssl_pin_sha256"_q
+					|| k == u"cert_sha256"_q) {
+					if (pinnedSslSha256.isEmpty()) {
+						pinnedSslSha256 = s;
+					}
 				} else if (k == u"bot_id"_q) {
 					entryId = s.toULongLong();
 				}
 			} else if (v.type() == mtpc_jsonNumber) {
 				if (k == u"bot_id"_q) {
 					entryId = static_cast<uint64>(v.c_jsonNumber().vvalue().v);
-				}
-			} else if (v.type() == mtpc_jsonBool) {
-				if (k == u"allow_insecure_ssl"_q) {
-					allowInsecure = mtpIsTrue(v.c_jsonBool().vvalue());
 				}
 			}
 		}
@@ -940,7 +971,8 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
 			info.routeMode = u"enterprise_first"_q;
 		}
-		info.allowInsecureSsl = allowInsecure;
+		info.pinnedSslSha256 = NormalizeSha256Pin(pinnedSslSha256);
+		info.allowInsecureSsl = !info.pinnedSslSha256.isEmpty();
 		return info;
 	};
 

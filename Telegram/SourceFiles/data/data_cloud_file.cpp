@@ -199,6 +199,17 @@ void UpdateCloudFile(
 				|| (file.location.height() < data.location.height())
 				|| needStickerThumbnailUpdate()));
 	if (!update) {
+		if (const auto refreshed = data.location.fileReference();
+				!refreshed.isEmpty()
+				&& file.location.refreshFileReference(refreshed)) {
+			file.flags &= ~CloudFile::Flag::Failed;
+		}
+		if (data.bytesCount > 0
+			&& file.byteSize <= 0
+			&& data.location.file().cacheKey()
+				== file.location.file().cacheKey()) {
+			file.byteSize = data.bytesCount;
+		}
 		return;
 	}
 	auto cacheBytes = !data.bytes.isEmpty()

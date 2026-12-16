@@ -307,6 +307,10 @@ void PhotoData::refreshFileReference(const QByteArray &value) {
 	for (auto &image : _images) {
 		image.location.refreshFileReference(value);
 	}
+	if (_videoSizes) {
+		_videoSizes->large.location.refreshFileReference(value);
+		_videoSizes->small.location.refreshFileReference(value);
+	}
 }
 
 void PhotoData::collectLocalData(not_null<PhotoData*> local) {
@@ -453,11 +457,15 @@ void PhotoData::updateImages(
 	update(PhotoSize::Large, large);
 
 	if (!videoLarge.location.valid()) {
-		_videoSizes = nullptr;
+		if (_videoSizes && !_fileReference.isEmpty()) {
+			_videoSizes->large.location.refreshFileReference(_fileReference);
+			_videoSizes->small.location.refreshFileReference(_fileReference);
+		}
 	} else {
 		if (!_videoSizes) {
 			_videoSizes = std::make_unique<VideoSizes>();
 		}
+		_videoSizes->playbackFailed = false;
 		_videoSizes->startTime = videoStartTime;
 		constexpr auto large = PhotoSize::Large;
 		constexpr auto small = PhotoSize::Small;

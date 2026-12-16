@@ -344,6 +344,11 @@ Instance::Private::Private(
 		restart();
 	}, _lifetime);
 
+	Core::App().systemWakeEvents(
+	) | rpl::on_next([=] {
+		restart();
+	}, _lifetime);
+
 	_deviceModelDefault = std::move(fields.deviceModel);
 	_systemVersion = std::move(fields.systemVersion);
 

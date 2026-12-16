@@ -30,17 +30,23 @@ inline QString RedactSensitiveText(
 	}
 	const auto hasSensitiveHint = redactPhones
 		|| input.contains(QStringLiteral("tgWebAppData"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("tgWebAuth"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("initData"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("fdb1|"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("sig="), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("signature"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("token"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("autologin_token"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("password"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("passwd"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("pwd="), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("secret"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("bearer "), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("authorization"), Qt::CaseInsensitive)
-		|| input.contains(QStringLiteral("jwt"), Qt::CaseInsensitive);
+		|| input.contains(QStringLiteral("jwt"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("phone_code"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("code"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("otp"), Qt::CaseInsensitive);
 	if (!hasSensitiveHint) {
 		return input;
 	}
@@ -58,7 +64,7 @@ inline QString RedactSensitiveText(
 	out.replace(kWebAppParamRe, QStringLiteral("\\1\\2=[REDACTED]"));
 
 	static const QRegularExpression kFdbMediaRefRe(
-		QStringLiteral("(fdb1\\|[^|\\s\"'<>]+\\|[^|\\s\"'<>]+\\|[^|\\s\"'<>]+\\|)([^\\s\"'&<>]+)"),
+		QStringLiteral("(fdb1\\|[^|\\s\"'<>]+\\|(?:[^|\\s\"'<>]+\\|)?[^|\\s\"'<>]+\\|)([^|\\s\"'&<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kFdbMediaRefRe, QStringLiteral("\\1[REDACTED]"));
 
@@ -66,8 +72,9 @@ inline QString RedactSensitiveText(
 		QStringLiteral(
 			"([?&#;,\\s\"'{\\[\\(]|^)"
 			"(sig|signature|signature_b64|token|access_token|refresh_token|"
-			"auth_token|id_token|session_token|bot_token|password|passwd|"
-			"pwd|secret|jwt|authorization)"
+			"auth_token|id_token|session_token|bot_token|autologin_token|"
+			"password|passwd|pwd|secret|jwt|authorization|"
+			"code|phone_code|otp|initData|tgWebAuth)"
 			"(\\s*[:=]\\s*\"?)"
 			"([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);

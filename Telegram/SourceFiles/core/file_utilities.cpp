@@ -137,14 +137,10 @@ bool IsUrlSchemeAllowed(const QString &scheme) {
 	static const auto kSchemes = std::array{
 		u"http"_q,
 		u"https"_q,
-		u"ftp"_q,
-		u"itmss"_q,
 		u"mailto"_q,
 		u"tel"_q,
 		u"tg"_q,
 		u"fdb"_q,
-		u"ton"_q,
-		u"tonsite"_q,
 	};
 	if (ranges::contains(kSchemes, scheme)) {
 		return true;

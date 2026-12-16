@@ -376,6 +376,8 @@ public:
 	[[nodiscard]] rpl::producer<bool> screenIsLockedValue() const;
 	void notifySystemSleep();
 	[[nodiscard]] rpl::producer<> systemSleepEvents() const;
+	void notifySystemWake();
+	[[nodiscard]] rpl::producer<> systemWakeEvents() const;
 
 	static void RegisterUrlScheme();
 
@@ -494,6 +496,7 @@ private:
 	rpl::variable<bool> _setupEmailLock;
 	rpl::variable<bool> _screenIsLocked = false;
 	rpl::event_stream<> _systemSleep;
+	rpl::event_stream<> _systemWake;
 
 	crl::time _shouldLockAt = 0;
 	base::Timer _autoLockTimer;

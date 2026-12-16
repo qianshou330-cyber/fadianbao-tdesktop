@@ -753,6 +753,21 @@ bool ParseCommonMap(
 	return true;
 }
 
+[[nodiscard]] bool IsTrustedUpdateReplyUrl(const QUrl &url) {
+	if (!url.isValid()
+		|| url.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0
+		|| url.host().isEmpty()
+		|| !url.userInfo().isEmpty()
+		|| url.path().contains(u".."_q)
+		|| url.path().contains(QLatin1Char('\\'))) {
+		return false;
+	}
+	auto baseForTrustCheck = url;
+	baseForTrustCheck.setQuery(QString());
+	baseForTrustCheck.setFragment(QString());
+	return FdbConfig::IsTrustedAutoupdatePrefix(baseForTrustCheck.toString());
+}
+
 Checker::Checker(bool testing) : _testing(testing) {
 }
 
@@ -829,6 +844,18 @@ void HttpChecker::start() {
 	_manager = std::make_unique<QNetworkAccessManager>();
 	_reply = _manager->get(request);
 	_reply->setReadBufferSize(kMaxResponseSize);
+	_reply->connect(_reply, &QNetworkReply::redirected, [=](const QUrl &target) {
+		if (!_reply) {
+			return;
+		}
+		const auto resolved = _reply->url().resolved(target);
+		if (!IsTrustedUpdateReplyUrl(resolved)) {
+			LOG(("Update Error: Rejecting untrusted update check redirect to '%1'."
+				).arg(FdbDiagnostics::RedactUrlForLog(resolved.toString())));
+			clearSentRequest();
+			fail();
+		}
+	});
 	_reply->connect(_reply, &QNetworkReply::readyRead, [=, queued = false]() mutable {
 		if (!_reply
 			|| queued
@@ -860,13 +887,21 @@ void HttpChecker::gotResponse() {
 	const auto httpStatus = statusAttr.isValid() ? statusAttr.toInt() : 0;
 	const auto contentType = _reply->header(
 		QNetworkRequest::ContentTypeHeader).toString();
+	const auto finalUrl = _reply->url();
 	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
-		_reply->url().toString());
+		finalUrl.toString());
 	const auto response = _reply->read(kMaxResponseSize);
 	if (!weak) {
 		return;
 	}
 	clearSentRequest();
+
+	if (!IsTrustedUpdateReplyUrl(finalUrl)) {
+		LOG(("Update Error: Rejecting untrusted update check final URL '%1'."
+			).arg(requestUrl));
+		fail();
+		return;
+	}
 
 	if (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300)) {
 		LOG(("Update Error: Unexpected HTTP status %1 for '%2' "
@@ -915,6 +950,7 @@ void HttpChecker::clearSentRequest() {
 	if (!reply) {
 		return;
 	}
+	reply->disconnect(reply, &QNetworkReply::redirected, nullptr, nullptr);
 	reply->disconnect(reply, &QNetworkReply::finished, nullptr, nullptr);
 	reply->disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
 	reply->abort();
@@ -1285,6 +1321,18 @@ bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
 	}
 	const auto status = statusCode.toInt();
 	if (status >= 300 && status < 400) {
+		const auto redirectTarget = reply->attribute(
+			QNetworkRequest::RedirectionTargetAttribute).toUrl();
+		if (redirectTarget.isValid()) {
+			const auto resolved = reply->url().resolved(redirectTarget);
+			if (!IsTrustedUpdateReplyUrl(resolved)) {
+				LOG(("Update Error: Rejecting untrusted update download redirect to '%1'."
+					).arg(FdbDiagnostics::RedactUrlForLog(resolved.toString())));
+				detachReply(true);
+				failLoader();
+				return false;
+			}
+		}
 		_responseMetaValidated = false;
 		return false;
 	}
@@ -1293,6 +1341,13 @@ bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
 	}
 	const auto requestUrl = FdbDiagnostics::RedactUrlForLog(
 		reply->url().toString());
+	if (!IsTrustedUpdateReplyUrl(reply->url())) {
+		LOG(("Update Error: Rejecting untrusted update download URL '%1'."
+			).arg(requestUrl));
+		detachReply(true);
+		failLoader();
+		return false;
+	}
 	if (status == 416) {
 		handleRangeNotSatisfiable(reply, requestUrl);
 		return false;
@@ -1437,6 +1492,22 @@ void HttpLoaderActor::sendRequest() {
 		QNetworkRequest::HttpPipeliningAllowedAttribute,
 		true);
 	_reply.reset(_manager.get(request));
+	connect(
+		_reply.get(),
+		&QNetworkReply::redirected,
+		this,
+		[this](const QUrl &target) {
+			if (!_reply || _terminalEmitted) {
+				return;
+			}
+			const auto resolved = _reply->url().resolved(target);
+			if (!IsTrustedUpdateReplyUrl(resolved)) {
+				LOG(("Update Error: Rejecting untrusted update download redirect to '%1'."
+					).arg(FdbDiagnostics::RedactUrlForLog(resolved.toString())));
+				detachReply(true);
+				failLoader();
+			}
+		});
 	connect(
 		_reply.get(),
 		&QNetworkReply::downloadProgress,

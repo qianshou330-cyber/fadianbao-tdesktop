@@ -61,6 +61,10 @@ public:
 		not_null<const Document*> shared,
 		not_null<const Reader*> reader,
 		bool keepForSave);
+	void forgetFailed(
+		not_null<PhotoData*> photo,
+		not_null<const Document*> shared,
+		not_null<const Reader*> reader);
 	[[nodiscard]] std::shared_ptr<Reader> takeFailedReader(
 		not_null<DocumentData*> document);
 

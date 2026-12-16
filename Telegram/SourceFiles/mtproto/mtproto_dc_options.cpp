@@ -68,6 +68,45 @@ const char *kPublicRSAKeys[] = { FdbConfig::kRsaPublicKeyPem };
 	return flags;
 }
 
+[[nodiscard]] bool IsOfficialTelegramDcIp(const std::string &ip) {
+	const auto raw = QString::fromStdString(ip).trimmed().toLower();
+	if (raw.isEmpty()) {
+		return false;
+	}
+	if (raw.startsWith(u"149.154."_q)
+		|| raw.startsWith(u"91.108."_q)
+		|| raw.startsWith(u"2001:b28:"_q)
+		|| raw.startsWith(u"2001:67c:4e8:"_q)) {
+		return true;
+	}
+	auto address = QHostAddress();
+	if (!address.setAddress(raw)) {
+		return false;
+	}
+	auto okV4 = false;
+	const auto v4 = address.toIPv4Address(&okV4);
+	if (okV4) {
+		const auto prefix16 = (v4 >> 16) & 0xFFFFu;
+		if (prefix16 == ((149u << 8) | 154u)
+			|| prefix16 == ((91u << 8) | 108u)) {
+			return true;
+		}
+	}
+	if (address.protocol() == QAbstractSocket::IPv6Protocol) {
+		const auto v6 = address.toIPv6Address();
+		if (v6.c[0] == 0x20 && v6.c[1] == 0x01
+			&& v6.c[2] == 0x0b && v6.c[3] == 0x28) {
+			return true;
+		}
+		if (v6.c[0] == 0x20 && v6.c[1] == 0x01
+			&& v6.c[2] == 0x06 && v6.c[3] == 0x7c
+			&& v6.c[4] == 0x04 && v6.c[5] == 0xe8) {
+			return true;
+		}
+	}
+	return false;
+}
+
 } // namespace
 
 class DcOptions::WriteLocker {
@@ -578,6 +617,14 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 			return false;
 		}
 
+		if (IsOfficialTelegramDcIp(ip)) {
+			DEBUG_LOG(("MTP Info: ignoring serialized official Telegram DC %1 endpoint %2:%3"
+				).arg(id
+				).arg(QString::fromStdString(ip)
+				).arg(port));
+			continue;
+		}
+
 		applyOneGuarded(
 			DcId(id),
 			Flags::from_raw(flags),
@@ -613,6 +660,24 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 			}
 		}
 	}
+	const auto prioritizeEndpoint = [&](
+			DcId dcId,
+			Flags flags,
+			const std::string &host,
+			int port) {
+		auto &list = _data[dcId];
+		for (auto it = begin(list); it != end(list); ++it) {
+			if (it->ip == host && it->port == port) {
+				if (it != begin(list)) {
+					auto existing = std::move(*it);
+					list.erase(it);
+					list.emplace(begin(list), std::move(existing));
+				}
+				return;
+			}
+		}
+		list.emplace(begin(list), dcId, flags, host, port, bytes::vector());
+	};
 	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
 	const auto effectiveHost = overrideCfg.mtprotoHost.empty()
 		? std::string(FdbConfig::kMtprotoHost)
@@ -620,36 +685,30 @@ bool DcOptions::constructFromSerialized(const QByteArray &serialized) {
 	const auto effectivePort = (overrideCfg.mtprotoPort > 0)
 		? overrideCfg.mtprotoPort
 		: FdbConfig::kMtprotoPort;
-	if (!effectiveHost.empty() && effectivePort > 0) {
+	if (!effectiveHost.empty()
+		&& effectivePort > 0
+		&& !IsOfficialTelegramDcIp(effectiveHost)) {
 		const auto seedFlags = FdbEndpointFlags(effectiveHost);
 		if (overrideCfg.active) {
 			_data.clear();
 		}
 		for (int dcId = 1; dcId <= 5; ++dcId) {
-			const auto it = _data.find(dcId);
-			if (it == end(_data) || it->second.empty()) {
-				applyOneGuarded(
-					dcId,
-					seedFlags,
-					effectiveHost,
-					effectivePort,
-					{});
-			}
+			prioritizeEndpoint(dcId, seedFlags, effectiveHost, effectivePort);
 		}
 	}
 	if (!overrideCfg.active) {
 		const auto failover = FdbConfig::LoadRouteFailoverState();
 		if (!failover.activeMtprotoHost.empty()
-			&& failover.activeMtprotoPort > 0) {
+			&& failover.activeMtprotoPort > 0
+			&& !IsOfficialTelegramDcIp(failover.activeMtprotoHost)) {
 			const auto failoverFlags = FdbEndpointFlags(
 				failover.activeMtprotoHost);
 			for (int dcId = 1; dcId <= 5; ++dcId) {
-				applyOneGuarded(
+				prioritizeEndpoint(
 					dcId,
 					failoverFlags,
 					failover.activeMtprotoHost,
-					failover.activeMtprotoPort,
-					{});
+					failover.activeMtprotoPort);
 			}
 		}
 	}

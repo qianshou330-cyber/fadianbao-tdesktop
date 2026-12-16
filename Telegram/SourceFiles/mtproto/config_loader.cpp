@@ -290,7 +290,7 @@ void ConfigLoader::specialConfigLoaded(const MTPConfig &result) {
 		}
 		if (const auto prefix = data.vautoupdate_url_prefix()) {
 			const auto upd = qs(*prefix).trimmed();
-			if (!upd.isEmpty() && FdbConfig::IsValidUpdateUrlPrefix(upd)) {
+			if (!upd.isEmpty() && FdbConfig::IsTrustedAutoupdatePrefix(upd)) {
 				nextState.activeUpdateUrlPrefix = upd;
 				shouldSave = true;
 			}

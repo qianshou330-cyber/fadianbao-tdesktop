@@ -226,11 +226,18 @@ bool WindowsIntegration::processEvent(
 				|| _powerState == PowerState::UserResumeNotified) {
 				Core::App().notifySystemSleep();
 			}
+			if (_powerState != PowerState::AutomaticResumeNotified) {
+				Core::App().notifySystemWake();
+			}
 			_powerState = PowerState::AutomaticResumeNotified;
 			_powerBroadcastTimer.callOnce(kPowerBroadcastDebounce);
 		} else if (wParam == PBT_APMRESUMESUSPEND) {
 			if (_powerState == PowerState::Awake) {
 				Core::App().notifySystemSleep();
+			}
+			if (_powerState != PowerState::AutomaticResumeNotified
+				&& _powerState != PowerState::UserResumeNotified) {
+				Core::App().notifySystemWake();
 			}
 			_powerState = PowerState::UserResumeNotified;
 			_powerBroadcastTimer.callOnce(kPowerBroadcastDebounce);

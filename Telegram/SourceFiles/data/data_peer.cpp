@@ -568,9 +568,12 @@ Data::FileOrigin PeerData::userpicOrigin() const {
 }
 
 Data::FileOrigin PeerData::userpicPhotoOrigin() const {
-	return (isUser() && userpicPhotoId())
-		? Data::FileOriginFullUser(peerToUser(id))
-		: Data::FileOrigin();
+	if (!userpicPhotoId()) {
+		return Data::FileOrigin();
+	}
+	return isUser()
+		? Data::FileOrigin(Data::FileOriginFullUser(peerToUser(id)))
+		: Data::FileOrigin(Data::FileOriginPeerPhoto(id));
 }
 
 void PeerData::updateUserpic(
@@ -606,8 +609,16 @@ void PeerData::setUserpicChecked(
 		const auto known = !userpicPhotoUnknown();
 		setUserpic(photoId, location, hasVideo);
 		session().changes().peerUpdated(this, UpdateFlag::Photo);
-		if (known && (hasVideo || isPremium()) && userpicPhotoUnknown()) {
-			updateFull();
+		if (known && (hasVideo || isPremium())) {
+			const auto photo = (photoId && !userpicPhotoUnknown())
+				? owner().photo(photoId).get()
+				: nullptr;
+			if (userpicPhotoUnknown()
+				|| (photo
+					&& (!photo->date()
+						|| (hasVideo && !photo->hasVideo())))) {
+				updateFull();
+			}
 		}
 	}
 }

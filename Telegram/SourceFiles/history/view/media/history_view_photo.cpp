@@ -1218,7 +1218,10 @@ void Photo::handleStreamingUpdate(::Media::Streaming::Update &&update) {
 }
 
 void Photo::handleStreamingError(::Media::Streaming::Error &&error) {
-	_data->setVideoPlaybackFailed();
+	using namespace ::Media::Streaming;
+	if (error == Error::NotStreamable || error == Error::OpenFailed) {
+		_data->setVideoPlaybackFailed();
+	}
 	stopAnimation();
 }
 

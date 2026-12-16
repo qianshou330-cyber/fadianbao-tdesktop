@@ -592,6 +592,7 @@ void UserpicButton::setupPeerViewers() {
 		_peer->session().changes().peerUpdates(
 			_peer,
 			Data::PeerUpdate::Flag::Photo
+				| Data::PeerUpdate::Flag::FullInfo
 		) | rpl::on_next([=] {
 			processNewPeerPhoto();
 			update();
@@ -917,7 +918,10 @@ void UserpicButton::handleStreamingUpdate(Media::Streaming::Update &&update) {
 void UserpicButton::handleStreamingError(Media::Streaming::Error &&error) {
 	Expects(_peer != nullptr);
 
-	_streamedPhoto->setVideoPlaybackFailed();
+	using namespace Media::Streaming;
+	if (error == Error::NotStreamable || error == Error::OpenFailed) {
+		_streamedPhoto->setVideoPlaybackFailed();
+	}
 	_streamedPhoto = nullptr;
 	_streamed = nullptr;
 }
@@ -1215,6 +1219,7 @@ void UserpicButton::showUploadProgress() {
 				_uploadOverlay->stop([=] {
 					_uploadLifetime.destroy();
 					_uploadOverlay = nullptr;
+					showSource(Source::PeerPhoto);
 				});
 			},
 			.failed = [=] {

@@ -170,7 +170,10 @@ void VideoUserpicPlayer::handleUpdate(
 }
 
 void VideoUserpicPlayer::handleError(::Media::Streaming::Error &&error) {
-	_streamedPhoto->setVideoPlaybackFailed();
+	using namespace ::Media::Streaming;
+	if (error == Error::NotStreamable || error == Error::OpenFailed) {
+		_streamedPhoto->setVideoPlaybackFailed();
+	}
 	clear();
 	if (_repaint) {
 		_repaint();

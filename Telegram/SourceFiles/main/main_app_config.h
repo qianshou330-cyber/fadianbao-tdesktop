@@ -168,6 +168,7 @@ public:
 		QString routeMode;
 		QString primaryUrl;
 		QString fallbackUrl;
+		QString pinnedSslSha256;
 		bool allowInsecureSsl = false;
 	};
 

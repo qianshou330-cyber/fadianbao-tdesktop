@@ -442,7 +442,10 @@ void start() {
 	LOG(("Executable dir: %1, name: %2").arg(cExeDir(), cExeName()));
 	LOG(("Initial working dir: %1").arg(launcher.initialWorkingDir()));
 	LOG(("Working dir: %1").arg(cWorkingDir()));
-	LOG(("Command line: %1").arg(launcher.arguments().join(' ')));
+	LOG(("Command line: %1").arg(
+		FdbDiagnostics::RedactSensitiveText(
+			launcher.arguments().join(' '),
+			true)));
 	if (!crashCatchingWarning.isEmpty()) {
 		LOG((crashCatchingWarning));
 	}
@@ -549,7 +552,7 @@ void WriteDebugSanitized(const QString &sanitized) {
 } // namespace
 
 void writeMain(const QString &v) {
-	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v, true);
 	FdbDiagnostics::RecordRecentEvent(sanitized);
 
 	time_t t = time(NULL);
@@ -570,13 +573,13 @@ void writeMain(const QString &v) {
 }
 
 void writeDebug(const QString &v) {
-	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v, true);
 	FdbDiagnostics::RecordRecentEvent(sanitized);
 	WriteDebugSanitized(sanitized);
 }
 
 void writeMtp(int32 dc, const QString &v) {
-	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v);
+	const auto sanitized = FdbDiagnostics::RedactSensitiveText(v, true);
 	const auto expanded = [&] {
 		const auto bare = MTP::isTemporaryDcId(dc)
 			? MTP::getRealIdFromTemporaryDcId(dc)

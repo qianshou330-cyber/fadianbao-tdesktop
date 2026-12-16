@@ -1528,28 +1528,36 @@ void WebViewInstance::show(ShowArgs &&args) {
 		_bot->username(),
 		args.result.url,
 		botBareId);
-	const auto collectInsecureHosts = [&](const QString &primary, const QString &fallback, bool routeInsecure) {
-		QStringList hosts;
-		const auto addHost = [&](const QString &rawUrl) {
+	const auto collectPinnedSslSpecs = [&](
+			const QString &primary,
+			const QString &fallback,
+			const QString &pinnedSha256) {
+		QStringList specs;
+		const auto pin = pinnedSha256.trimmed().toLower();
+		if (pin.size() != 64) {
+			return specs;
+		}
+		const auto addHostPin = [&](const QString &rawUrl) {
 			if (rawUrl.isEmpty()) {
 				return;
 			}
-			if (routeInsecure || _session->appConfig().isMiniAppInsecureHost(rawUrl)) {
-				const auto h = QUrl(rawUrl).host().trimmed().toLower();
-				if (!h.isEmpty() && !hosts.contains(h)) {
-					hosts.push_back(h);
+			const auto h = QUrl(rawUrl).host().trimmed().toLower();
+			if (!h.isEmpty()) {
+				const auto spec = h + QChar('=') + pin;
+				if (!specs.contains(spec)) {
+					specs.push_back(spec);
 				}
 			}
 		};
-		addHost(primary);
-		addHost(fallback);
-		return hosts;
+		addHostPin(primary);
+		addHostPin(fallback);
+		return specs;
 	};
-	const auto insecureHosts = collectInsecureHosts(
+	const auto pinnedSslSpecs = collectPinnedSslSpecs(
 		args.result.url,
 		routeInfo.fallbackUrl,
-		routeInfo.allowInsecureSsl);
-	const auto allowInsecureSsl = !insecureHosts.isEmpty();
+		routeInfo.pinnedSslSha256);
+	const auto allowInsecureSsl = !pinnedSslSpecs.isEmpty();
 	const auto defaultFullscreen = _context.fullscreen
 		|| v::is<WebViewSourceMainMenu>(_source)
 		|| v::is<WebViewSourceAttachMenu>(_source);
@@ -1574,7 +1582,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
 		.allowInsecureSsl = allowInsecureSsl,
-		.allowInsecureSslHost = insecureHosts.join(QChar(',')),
+		.allowInsecureSslHost = pinnedSslSpecs.join(QChar(',')),
 	});
 	started(args.result.queryId);
 
@@ -1600,21 +1608,22 @@ void WebViewInstance::showGame() {
 		_bot->username(),
 		_panelUrl,
 		peerToUser(_bot->id).bare);
-	QStringList gameInsecureHosts;
-	const auto addGameHost = [&](const QString &rawUrl) {
-		if (rawUrl.isEmpty()) {
+	QStringList gamePinnedSslSpecs;
+	const auto gamePin = routeInfo.pinnedSslSha256.trimmed().toLower();
+	const auto addGameHostPin = [&](const QString &rawUrl) {
+		if (rawUrl.isEmpty() || gamePin.size() != 64) {
 			return;
 		}
-		if (routeInfo.allowInsecureSsl
-			|| _session->appConfig().isMiniAppInsecureHost(rawUrl)) {
-			const auto h = QUrl(rawUrl).host().trimmed().toLower();
-			if (!h.isEmpty() && !gameInsecureHosts.contains(h)) {
-				gameInsecureHosts.push_back(h);
+		const auto h = QUrl(rawUrl).host().trimmed().toLower();
+		if (!h.isEmpty()) {
+			const auto spec = h + QChar('=') + gamePin;
+			if (!gamePinnedSslSpecs.contains(spec)) {
+				gamePinnedSslSpecs.push_back(spec);
 			}
 		}
 	};
-	addGameHost(_panelUrl);
-	addGameHost(routeInfo.fallbackUrl);
+	addGameHostPin(_panelUrl);
+	addGameHostPin(routeInfo.fallbackUrl);
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
 		.fallbackUrl = routeInfo.fallbackUrl,
@@ -1624,8 +1633,8 @@ void WebViewInstance::showGame() {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
-		.allowInsecureSsl = !gameInsecureHosts.isEmpty(),
-		.allowInsecureSslHost = gameInsecureHosts.join(QChar(',')),
+		.allowInsecureSsl = !gamePinnedSslSpecs.isEmpty(),
+		.allowInsecureSslHost = gamePinnedSslSpecs.join(QChar(',')),
 	});
 }
 

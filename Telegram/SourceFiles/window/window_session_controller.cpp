@@ -3686,6 +3686,7 @@ bool SessionController::openPhotoExternal(
 		Data::FileOrigin origin,
 		HistoryItem *item) {
 	if (!OptionExternalMediaViewer.value()
+		|| photo->hasVideo()
 		|| HasSavingRestriction(&session(), item)) {
 		return false;
 	}

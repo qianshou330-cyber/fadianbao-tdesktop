@@ -231,37 +231,11 @@ Result ShowLogOutMenu(const Context &ctx) {
 }
 
 Result ShowPasskeys(const Context &ctx, bool highlightCreate) {
+	Q_UNUSED(highlightCreate);
 	if (!ctx.controller) {
 		return Result::NeedsAuth;
 	}
-	const auto controller = ctx.controller;
-	const auto session = &controller->session();
-	const auto showBox = [=] {
-		if (highlightCreate) {
-			controller->setHighlightControlId(u"passkeys/create"_q);
-		}
-		if (session->passkeys().list().empty()) {
-			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-				::Settings::PasskeysNoneBox(box, session);
-				box->boxClosing() | rpl::on_next([=] {
-					if (!session->passkeys().list().empty()) {
-						controller->showSettings(::Settings::PasskeysId());
-					}
-				}, box->lifetime());
-			}));
-		} else {
-			controller->showSettings(::Settings::PasskeysId());
-		}
-	};
-	if (session->passkeys().listKnown()) {
-		showBox();
-	} else {
-		session->passkeys().requestList(
-		) | rpl::take(1) | rpl::on_next([=] {
-			showBox();
-		}, controller->lifetime());
-	}
-	return Result::Handled;
+	return Result::Unsupported;
 }
 
 Result ShowAutoDeleteSetCustom(const Context &ctx) {

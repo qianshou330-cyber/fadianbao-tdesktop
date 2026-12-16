@@ -1051,6 +1051,14 @@ rpl::producer<> Application::systemSleepEvents() const {
 	return _systemSleep.events();
 }
 
+void Application::notifySystemWake() {
+	_systemWake.fire({});
+}
+
+rpl::producer<> Application::systemWakeEvents() const {
+	return _systemWake.events();
+}
+
 void Application::floatPlayerToggleGifsPaused(bool paused) {
 	_floatPlayerGifsPaused = paused;
 	if (_lastActiveWindow) {

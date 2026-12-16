@@ -54,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
 #include <QtCore/QUrl>
+#include <QtCore/QUrlQuery>
 #include <QtCore/QtMath>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
@@ -163,6 +164,83 @@ void NavigateToExternalShellTop(not_null<Webview::Window*> window) {
 	}
 	const auto scheme = parsed.scheme().toLower();
 	return (scheme == u"https"_q || scheme == u"http"_q);
+}
+
+[[nodiscard]] bool IsSensitiveWebAppParamKey(const QString &key) {
+	const auto lower = key.trimmed().toLower();
+	return (lower == u"tgwebappdata"_q)
+		|| (lower == u"tgwebappplatform"_q)
+		|| (lower == u"tgwebappversion"_q)
+		|| (lower == u"tgwebappthemeparams"_q)
+		|| (lower == u"initdata"_q)
+		|| (lower == u"init_data"_q)
+		|| (lower == u"token"_q)
+		|| (lower == u"access_token"_q)
+		|| (lower == u"auth_token"_q)
+		|| (lower == u"session_token"_q)
+		|| (lower == u"sig"_q)
+		|| (lower == u"signature"_q);
+}
+
+[[nodiscard]] QString SanitizeExternalBrowserUrl(const QString &rawUrl) {
+	const auto trimmed = rawUrl.trimmed();
+	auto url = QUrl(trimmed);
+	if (!url.isValid()) {
+		return trimmed;
+	}
+	if (url.hasQuery()) {
+		const auto query = QUrlQuery(url);
+		auto cleanItems = decltype(query.queryItems(QUrl::FullyEncoded))();
+		for (const auto &item : query.queryItems(QUrl::FullyEncoded)) {
+			const auto decodedKey = QUrl::fromPercentEncoding(
+				item.first.toUtf8());
+			if (!IsSensitiveWebAppParamKey(decodedKey)) {
+				cleanItems.push_back(item);
+			}
+		}
+		if (cleanItems.isEmpty()) {
+			url.setQuery(QString());
+		} else {
+			auto cleanQuery = QUrlQuery();
+			cleanQuery.setQueryItems(cleanItems);
+			url.setQuery(cleanQuery);
+		}
+	}
+	if (url.hasFragment()) {
+		const auto fragment = url.fragment(QUrl::FullyEncoded);
+		const auto filterParams = [](const QString &rawParams) {
+			auto cleanParts = QStringList();
+			for (const auto &part : rawParams.split(
+					QLatin1Char('&'),
+					Qt::SkipEmptyParts)) {
+				const auto eq = part.indexOf(QLatin1Char('='));
+				const auto key = (eq >= 0) ? part.left(eq) : part;
+				const auto decodedKey = QUrl::fromPercentEncoding(
+					key.toUtf8());
+				if (!IsSensitiveWebAppParamKey(decodedKey)) {
+					cleanParts.push_back(part);
+				}
+			}
+			return cleanParts.join(QLatin1Char('&'));
+		};
+		const auto qPos = fragment.indexOf(QLatin1Char('?'));
+		if (qPos >= 0) {
+			const auto routePart = fragment.left(qPos);
+			const auto cleanParams = filterParams(fragment.mid(qPos + 1));
+			const auto rebuilt = cleanParams.isEmpty()
+				? routePart
+				: (routePart + QLatin1Char('?') + cleanParams);
+			url.setFragment(
+				rebuilt.isEmpty() ? QString() : rebuilt,
+				QUrl::TolerantMode);
+		} else if (fragment.contains(QLatin1Char('='))) {
+			const auto cleanParams = filterParams(fragment);
+			url.setFragment(
+				cleanParams.isEmpty() ? QString() : cleanParams,
+				QUrl::TolerantMode);
+		}
+	}
+	return url.toString();
 }
 
 [[nodiscard]] QString OriginFromUrl(const QString &url) {
@@ -1570,7 +1648,7 @@ Panel::Panel(Args &&args)
 })
 , _allowClipboardRead(args.allowClipboardRead)
 , _sameOrigin(args.sameOrigin)
-, _allowInsecureSsl(args.allowInsecureSsl) {
+, _allowInsecureSsl(args.allowInsecureSsl && !_allowInsecureSslHost.isEmpty()) {
 	if (_externalShell) {
 		_widget->setAttribute(Qt::WA_DontShowOnScreen);
 		_externalLayer->boxAdded(
@@ -2074,7 +2152,7 @@ void Panel::fillNativePanelMenu(const Ui::Menu::MenuCallback &callback) {
 		},
 		.openInBrowser = [=] {
 			if (IsHttpUrl(_externalUrl)) {
-				File::OpenUrl(_externalUrl.trimmed());
+				File::OpenUrl(SanitizeExternalBrowserUrl(_externalUrl));
 			}
 		},
 		.terms = [=] {
@@ -2121,18 +2199,16 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	if (!args.routeMode.trimmed().isEmpty()) {
 		_routeMode = args.routeMode.trimmed().toLower();
 	}
-	if (!args.allowInsecureSslHost.trimmed().isEmpty()) {
-		_allowInsecureSslHost = args.allowInsecureSslHost.trimmed();
-	}
+	_allowInsecureSslHost = args.allowInsecureSslHost.trimmed();
+	_allowInsecureSsl = args.allowInsecureSsl && !_allowInsecureSslHost.isEmpty();
 	_sameOrigin = args.sameOrigin;
 	_initialOrigin = OriginFromUrl(args.url);
 	_enterpriseFailoverTriggered = false;
 	_primaryNavigationDone = false;
 	_enterpriseFailoverTimer.cancel();
 	if (_allowInsecureSsl) {
-		DEBUG_LOG(("BotWebView: whitelisted insecure SSL host for %1 (%2)."
-			).arg(_initialOrigin
-			).arg(_allowInsecureSslHost));
+		DEBUG_LOG(("BotWebView: pinned SSL certificate override enabled for %1."
+			).arg(_initialOrigin));
 	}
 	if (_externalShell && !_webview) {
 		resetExternalShellIdentity();
@@ -2488,7 +2564,7 @@ void Panel::handleExternalShellMenuAction(const QString &id) {
 		},
 		.openInBrowser = [=] {
 			if (IsHttpUrl(_externalUrl)) {
-				File::OpenUrl(_externalUrl.trimmed());
+				File::OpenUrl(SanitizeExternalBrowserUrl(_externalUrl));
 			}
 		},
 		.terms = [=] {
@@ -2557,7 +2633,7 @@ void Panel::showExternalShellError(TextWithEntities text) {
 			panel->requestClose();
 		}
 	};
-	const auto fallbackUrl = _externalUrl.trimmed();
+	const auto fallbackUrl = SanitizeExternalBrowserUrl(_externalUrl);
 	auto box = IsHttpUrl(fallbackUrl)
 		? Ui::MakeConfirmBox({
 			.text = std::move(text),
@@ -2703,19 +2779,19 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		container->show();
 	}
 	_externalWindowCloseRequested = false;
-	const auto insecureHost = !_allowInsecureSsl
-		? QString()
-		: !_allowInsecureSslHost.isEmpty()
+	const auto pinnedSslSpec = (_allowInsecureSsl
+		&& !_allowInsecureSslHost.isEmpty())
 		? _allowInsecureSslHost
-		: QUrl(_externalUrl).host().trimmed().toLower();
+		: QString();
+	const auto allowPinnedSsl = !pinnedSslSpec.isEmpty();
 	_webview = std::make_unique<WebviewWithLifetime>(
 		container,
 		Webview::WindowConfig{
 			.opaqueBg = params.bodyBg,
 			.storageId = _storageId,
 			.allowThirdPartyCookies = _externalShell,
-			.allowInsecureSsl = _allowInsecureSsl,
-			.allowInsecureSslHost = insecureHost,
+			.allowInsecureSsl = allowPinnedSsl,
+			.allowInsecureSslHost = pinnedSslSpec,
 			.mode = _externalShell
 				? Webview::WindowMode::External
 				: Webview::WindowMode::Embedded,
@@ -4322,7 +4398,7 @@ void Panel::showCriticalError(const TextWithEntities &text) {
 		return false;
 	});
 
-	const auto fallbackUrl = _externalUrl.trimmed();
+	const auto fallbackUrl = SanitizeExternalBrowserUrl(_externalUrl);
 	const auto openButton = IsHttpUrl(fallbackUrl)
 		? CreateChild<RoundButton>(
 			raw,

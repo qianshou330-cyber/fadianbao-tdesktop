@@ -1,24 +1,28 @@
 diff --git a/webview/platform/win/webview_windows_edge_chromium.cpp b/webview/platform/win/webview_windows_edge_chromium.cpp
-index 17bc509..1cad42d 100644
+index 17bc509..8e2a4f1 100644
 --- a/webview/platform/win/webview_windows_edge_chromium.cpp
 +++ b/webview/platform/win/webview_windows_edge_chromium.cpp
-@@ -27,6 +27,7 @@
+@@ -27,6 +27,9 @@
  
  #include <wrl/event.h>
  
++#include <QtCore/QByteArray>
++#include <QtCore/QCryptographicHash>
 +#include <QtCore/QStringList>
  #include <QtCore/QUrl>
  #include <QtGui/QDesktopServices>
  #include <QtGui/QWindow>
-@@ -348,6 +349,7 @@ private:
+@@ -348,6 +351,9 @@ private:
  		ICoreWebView2PermissionRequestedEventArgs *args,
  		COREWEBVIEW2_PERMISSION_KIND kind);
  	void processPermissionRequests();
-+	[[nodiscard]] bool isAllowedInsecureSslHost(const QString &host) const;
++	[[nodiscard]] bool isAllowedPinnedSslCert(
++		const QString &host,
++		const QString &certSha256) const;
  
  	// Keeps the folder unclaimable until every runtime object below is gone.
  	winrt::file_handle _userDataPin;
-@@ -376,6 +378,8 @@ private:
+@@ -376,6 +382,8 @@ private:
  
  	QColor _opaqueBg;
  	std::string _restrictedOrigin;
@@ -27,7 +31,7 @@ index 17bc509..1cad42d 100644
  	bool _debug = false;
  	bool _destroying = false;
  	bool _permissionAsking = false;
-@@ -403,6 +407,8 @@ Handler::Handler(
+@@ -403,6 +411,8 @@ Handler::Handler(
  , _readyHandler(std::move(readyHandler))
  , _opaqueBg(config.opaqueBg)
  , _restrictedOrigin(std::move(config.restrictedOrigin))
@@ -36,12 +40,17 @@ index 17bc509..1cad42d 100644
  , _debug(config.debug)
  , _savedPermissionsTimer([=] { fireReady(); }) {
  	saveThis(this);
-@@ -411,6 +417,34 @@ Handler::Handler(
+@@ -411,6 +421,65 @@ Handler::Handler(
  
  Handler::~Handler() = default;
  
-+bool Handler::isAllowedInsecureSslHost(const QString &host) const {
-+	if (!_allowInsecureSsl || _allowInsecureSslHost.empty() || host.isEmpty()) {
++bool Handler::isAllowedPinnedSslCert(
++		const QString &host,
++		const QString &certSha256) const {
++	if (!_allowInsecureSsl
++		|| _allowInsecureSslHost.empty()
++		|| host.isEmpty()
++		|| certSha256.size() != 64) {
 +		return false;
 +	}
 +	auto normalized = host.trimmed().toLower();
@@ -53,15 +62,41 @@ index 17bc509..1cad42d 100644
 +	if (normalized.isEmpty()) {
 +		return false;
 +	}
++	const auto normPin = certSha256.trimmed().toLower();
 +	const auto allowed = QString::fromStdString(_allowInsecureSslHost);
 +	for (const auto &rawPart : allowed.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
-+		auto candidate = rawPart.trimmed().toLower();
-+		if (candidate.startsWith(QLatin1Char('['))
-+			&& candidate.endsWith(QLatin1Char(']'))
-+			&& candidate.size() > 2) {
-+			candidate = candidate.mid(1, candidate.size() - 2);
++		const auto eq = rawPart.indexOf(QLatin1Char('='));
++		if (eq <= 0) {
++			continue;
 +		}
-+		if (!candidate.isEmpty() && normalized == candidate) {
++		auto candidateHost = rawPart.left(eq).trimmed().toLower();
++		if (candidateHost.startsWith(QLatin1Char('['))
++			&& candidateHost.endsWith(QLatin1Char(']'))
++			&& candidateHost.size() > 2) {
++			candidateHost = candidateHost.mid(1, candidateHost.size() - 2);
++		}
++		auto candidatePin = rawPart.mid(eq + 1).trimmed().toLower();
++		if (candidatePin.startsWith(QStringLiteral("sha256/"))
++			|| candidatePin.startsWith(QStringLiteral("sha256:"))) {
++			candidatePin = candidatePin.mid(7);
++		}
++		candidatePin.remove(QLatin1Char(':'));
++		candidatePin.remove(QLatin1Char(' '));
++		if (candidatePin.size() != 64) {
++			continue;
++		}
++		auto hexOk = true;
++		for (const auto &ch : candidatePin) {
++			const auto u = ch.unicode();
++			if (!((u >= '0' && u <= '9') || (u >= 'a' && u <= 'f'))) {
++				hexOk = false;
++				break;
++			}
++		}
++		if (hexOk
++			&& !candidateHost.isEmpty()
++			&& normalized == candidateHost
++			&& normPin == candidatePin) {
 +			return true;
 +		}
 +	}
@@ -71,7 +106,7 @@ index 17bc509..1cad42d 100644
  void Handler::setOpaqueBg(QColor opaqueBg) {
  	_opaqueBg = Platform::IsWindows10OrGreater()
  		? QColor(255, 255, 255, 0)
-@@ -500,6 +534,46 @@ HRESULT STDMETHODCALLTYPE Handler::Invoke(
+@@ -500,6 +569,79 @@ HRESULT STDMETHODCALLTYPE Handler::Invoke(
  	_webview->add_NewWindowRequested(this, &token);
  	_webview->add_ScriptDialogOpening(this, &token);
  	_webview->add_WebResourceRequested(this, &token);
@@ -95,6 +130,8 @@ index 17bc509..1cad42d 100644
 +						}
 +						auto uri = base::CoTaskMemString();
 +						if (args->get_RequestUri(uri.put()) != S_OK || !uri) {
++							args->put_Action(
++								COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT);
 +							return S_OK;
 +						}
 +						const auto url = QUrl(
@@ -102,7 +139,38 @@ index 17bc509..1cad42d 100644
 +						const auto host = url.isValid()
 +							? url.host().trimmed().toLower()
 +							: QString();
-+						if (!host.isEmpty() && that->isAllowedInsecureSslHost(host)) {
++						auto certSha256 = QString();
++						winrt::com_ptr<ICoreWebView2Certificate> cert;
++						if (args->get_ServerCertificate(cert.put()) == S_OK && cert) {
++							auto pem = base::CoTaskMemString();
++							if (cert->ToPemEncoding(pem.put()) == S_OK && pem) {
++								const auto pemText = QString::fromStdString(
++									FromWide(pem));
++								auto base64Body = QByteArray();
++								for (const auto &line : pemText.split(
++										QLatin1Char('\n'),
++										Qt::SkipEmptyParts)) {
++									const auto trimmed = line.trimmed();
++									if (trimmed.isEmpty()
++										|| trimmed.startsWith(
++											QStringLiteral("-----"))) {
++										continue;
++									}
++									base64Body.append(trimmed.toLatin1());
++								}
++								const auto der = QByteArray::fromBase64(base64Body);
++								if (!der.isEmpty()) {
++									certSha256 = QString::fromLatin1(
++										QCryptographicHash::hash(
++											der,
++											QCryptographicHash::Sha256).toHex()
++									).toLower();
++								}
++							}
++						}
++						if (!host.isEmpty()
++							&& !certSha256.isEmpty()
++							&& that->isAllowedPinnedSslCert(host, certSha256)) {
 +							args->put_Action(
 +								COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
 +						} else {

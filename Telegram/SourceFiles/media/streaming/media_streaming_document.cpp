@@ -272,6 +272,15 @@ void Document::handleError(Error &&error) {
 		if (error == Error::NotStreamable || error == Error::OpenFailed) {
 			_photo->setVideoPlaybackFailed();
 		}
+		if (error == Error::LoadFailed
+			|| error == Error::NotStreamable
+			|| error == Error::OpenFailed) {
+			// The reader keeps its error, so a retry needs a new one.
+			_photo->owner().streaming().forgetFailed(
+				_photo,
+				this,
+				_reader);
+		}
 	}
 	waitingChange(false);
 }
