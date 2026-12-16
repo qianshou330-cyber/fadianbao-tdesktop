@@ -439,9 +439,13 @@ void start() {
 		).arg(Logs::b(cInstallBetaVersion())
 		).arg(canary
 		).arg(Logs::b(DebugEnabled())));
-	LOG(("Executable dir: %1, name: %2").arg(cExeDir(), cExeName()));
-	LOG(("Initial working dir: %1").arg(launcher.initialWorkingDir()));
-	LOG(("Working dir: %1").arg(cWorkingDir()));
+	LOG(("Executable dir: %1, name: %2").arg(
+		FdbDiagnostics::RedactLocalUserPaths(cExeDir()),
+		cExeName()));
+	LOG(("Initial working dir: %1").arg(
+		FdbDiagnostics::RedactLocalUserPaths(launcher.initialWorkingDir())));
+	LOG(("Working dir: %1").arg(
+		FdbDiagnostics::RedactLocalUserPaths(cWorkingDir())));
 	LOG(("Command line: %1").arg(
 		FdbDiagnostics::RedactSensitiveText(
 			launcher.arguments().join(' '),

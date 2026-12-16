@@ -1328,7 +1328,8 @@ void BuildDiagnosticsSection(SectionBuilder &builder) {
 			input.appVersionStr = QString::fromLatin1(AppVersionStr);
 			input.appVersionInt = AppVersion;
 			input.mtpTransport = session->mtp().dctransport();
-			input.endpointDisplay = FdbConfig::DisplayEndpoint();
+			input.endpointDisplay = FdbDiagnostics::RedactEndpointForDiagnostics(
+				FdbConfig::DisplayEndpoint());
 			input.proxyEnabled = proxyEnabled;
 			input.proxyType = proxyType;
 			input.failoverRevision = failover.lastRevision;

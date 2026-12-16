@@ -166,8 +166,30 @@ void NavigateToExternalShellTop(not_null<Webview::Window*> window) {
 	return (scheme == u"https"_q || scheme == u"http"_q);
 }
 
+[[nodiscard]] QString DecodeParamKeyFixedPoint(const QString &rawKey) {
+	auto current = rawKey;
+	for (auto pass = 0; pass < 4; ++pass) {
+		auto next = QUrl::fromPercentEncoding(current.toUtf8());
+		if (next == current) {
+			break;
+		}
+		current = std::move(next);
+	}
+	return current;
+}
+
 [[nodiscard]] bool IsSensitiveWebAppParamKey(const QString &key) {
-	const auto lower = key.trimmed().toLower();
+	auto lower = DecodeParamKeyFixedPoint(key).trimmed().toLower();
+	while (lower.startsWith(QLatin1Char('?'))) {
+		lower.remove(0, 1);
+		lower = lower.trimmed();
+	}
+	if (lower.isEmpty()) {
+		return false;
+	}
+	if (lower.startsWith(u"tgwebauth"_q)) {
+		return true;
+	}
 	return (lower == u"tgwebappdata"_q)
 		|| (lower == u"tgwebappplatform"_q)
 		|| (lower == u"tgwebappversion"_q)
@@ -176,10 +198,15 @@ void NavigateToExternalShellTop(not_null<Webview::Window*> window) {
 		|| (lower == u"init_data"_q)
 		|| (lower == u"token"_q)
 		|| (lower == u"access_token"_q)
+		|| (lower == u"refresh_token"_q)
 		|| (lower == u"auth_token"_q)
+		|| (lower == u"id_token"_q)
 		|| (lower == u"session_token"_q)
+		|| (lower == u"autologin_token"_q)
+		|| (lower == u"bot_token"_q)
 		|| (lower == u"sig"_q)
-		|| (lower == u"signature"_q);
+		|| (lower == u"signature"_q)
+		|| (lower == u"signature_b64"_q);
 }
 
 [[nodiscard]] QString SanitizeExternalBrowserUrl(const QString &rawUrl) {
@@ -188,56 +215,64 @@ void NavigateToExternalShellTop(not_null<Webview::Window*> window) {
 	if (!url.isValid()) {
 		return trimmed;
 	}
-	if (url.hasQuery()) {
-		const auto query = QUrlQuery(url);
-		auto cleanItems = decltype(query.queryItems(QUrl::FullyEncoded))();
-		for (const auto &item : query.queryItems(QUrl::FullyEncoded)) {
-			const auto decodedKey = QUrl::fromPercentEncoding(
-				item.first.toUtf8());
-			if (!IsSensitiveWebAppParamKey(decodedKey)) {
-				cleanItems.push_back(item);
+	const auto filterParams = [](const QString &rawParams) {
+		auto stripped = rawParams;
+		while (stripped.startsWith(QLatin1Char('?'))) {
+			stripped.remove(0, 1);
+		}
+		auto cleanParts = QStringList();
+		for (const auto &part : stripped.split(
+				QLatin1Char('&'),
+				Qt::SkipEmptyParts)) {
+			const auto eq = part.indexOf(QLatin1Char('='));
+			const auto key = (eq >= 0) ? part.left(eq) : part;
+			if (!IsSensitiveWebAppParamKey(key)) {
+				cleanParts.push_back(part);
 			}
 		}
-		if (cleanItems.isEmpty()) {
+		return cleanParts.join(QLatin1Char('&'));
+	};
+	if (url.hasQuery()) {
+		const auto cleanQuery = filterParams(url.query(QUrl::FullyEncoded));
+		if (cleanQuery.isEmpty()) {
 			url.setQuery(QString());
 		} else {
-			auto cleanQuery = QUrlQuery();
-			cleanQuery.setQueryItems(cleanItems);
-			url.setQuery(cleanQuery);
+			url.setQuery(cleanQuery, QUrl::TolerantMode);
 		}
 	}
 	if (url.hasFragment()) {
 		const auto fragment = url.fragment(QUrl::FullyEncoded);
-		const auto filterParams = [](const QString &rawParams) {
-			auto cleanParts = QStringList();
-			for (const auto &part : rawParams.split(
-					QLatin1Char('&'),
-					Qt::SkipEmptyParts)) {
-				const auto eq = part.indexOf(QLatin1Char('='));
-				const auto key = (eq >= 0) ? part.left(eq) : part;
-				const auto decodedKey = QUrl::fromPercentEncoding(
-					key.toUtf8());
-				if (!IsSensitiveWebAppParamKey(decodedKey)) {
-					cleanParts.push_back(part);
+		const auto segments = fragment.split(
+			QLatin1Char('#'),
+			Qt::KeepEmptyParts);
+		auto cleanSegments = QStringList();
+		cleanSegments.reserve(segments.size());
+		for (const auto &segment : segments) {
+			const auto qPos = segment.indexOf(QLatin1Char('?'));
+			auto rebuilt = QString();
+			if (qPos >= 0) {
+				auto routePart = segment.left(qPos);
+				if (routePart.contains(QLatin1Char('='))) {
+					routePart = filterParams(routePart);
 				}
+				const auto cleanParams = filterParams(segment.mid(qPos + 1));
+				rebuilt = cleanParams.isEmpty()
+					? routePart
+					: (routePart + QLatin1Char('?') + cleanParams);
+			} else if (segment.contains(QLatin1Char('='))) {
+				rebuilt = filterParams(segment);
+			} else {
+				rebuilt = segment;
 			}
-			return cleanParts.join(QLatin1Char('&'));
-		};
-		const auto qPos = fragment.indexOf(QLatin1Char('?'));
-		if (qPos >= 0) {
-			const auto routePart = fragment.left(qPos);
-			const auto cleanParams = filterParams(fragment.mid(qPos + 1));
-			const auto rebuilt = cleanParams.isEmpty()
-				? routePart
-				: (routePart + QLatin1Char('?') + cleanParams);
-			url.setFragment(
-				rebuilt.isEmpty() ? QString() : rebuilt,
-				QUrl::TolerantMode);
-		} else if (fragment.contains(QLatin1Char('='))) {
-			const auto cleanParams = filterParams(fragment);
-			url.setFragment(
-				cleanParams.isEmpty() ? QString() : cleanParams,
-				QUrl::TolerantMode);
+			if (!rebuilt.isEmpty()) {
+				cleanSegments.push_back(std::move(rebuilt));
+			}
+		}
+		const auto rebuiltFragment = cleanSegments.join(QLatin1Char('#'));
+		if (rebuiltFragment.isEmpty()) {
+			url.setFragment(QString());
+		} else {
+			url.setFragment(rebuiltFragment, QUrl::TolerantMode);
 		}
 	}
 	return url.toString();

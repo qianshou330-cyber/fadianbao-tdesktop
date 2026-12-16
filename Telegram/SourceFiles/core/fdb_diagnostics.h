@@ -22,6 +22,115 @@ Header-only so adding diagnostics does not require modifying PCH (stdafx.h) or C
 
 namespace FdbDiagnostics {
 
+inline bool IsPublicIpv4(int a, int b, int c, int d) {
+	if (a < 0 || a > 255
+		|| b < 0 || b > 255
+		|| c < 0 || c > 255
+		|| d < 0 || d > 255) {
+		return false;
+	}
+	if (a == 0 || a == 10 || a == 127 || a >= 224) {
+		return false;
+	}
+	if (a == 100 && b >= 64 && b <= 127) {
+		return false;
+	}
+	if (a == 169 && b == 254) {
+		return false;
+	}
+	if (a == 172 && b >= 16 && b <= 31) {
+		return false;
+	}
+	if (a == 192 && b == 168) {
+		return false;
+	}
+	if (a == 192 && b == 0 && (c == 0 || c == 2)) {
+		return false;
+	}
+	if (a == 198 && (b == 18 || b == 19)) {
+		return false;
+	}
+	if (a == 198 && b == 51 && c == 100) {
+		return false;
+	}
+	if (a == 203 && b == 0 && c == 113) {
+		return false;
+	}
+	return true;
+}
+
+inline void RedactPublicIpv4InPlace(QString &out) {
+	static const QRegularExpression kIpv4Re(
+		QStringLiteral(
+			"(?<![\\d.vV])"
+			"((?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d))\\."
+			"((?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d))\\."
+			"((?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d))\\."
+			"((?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d))"
+			"(?::(\\d{1,5}))?"
+			"(?![\\d.])"));
+	auto it = kIpv4Re.globalMatch(out);
+	if (!it.hasNext()) {
+		return;
+	}
+	QString result;
+	result.reserve(out.size());
+	qsizetype lastPos = 0;
+	while (it.hasNext()) {
+		const auto m = it.next();
+		const auto a = m.captured(1).toInt();
+		const auto b = m.captured(2).toInt();
+		const auto c = m.captured(3).toInt();
+		const auto d = m.captured(4).toInt();
+		if (!IsPublicIpv4(a, b, c, d)) {
+			continue;
+		}
+		const auto portStr = m.captured(5);
+		auto validPort = false;
+		if (!portStr.isEmpty()) {
+			auto okPort = false;
+			const auto port = portStr.toInt(&okPort);
+			validPort = okPort && (port >= 1 && port <= 65535);
+		}
+		result.append(out.mid(lastPos, m.capturedStart() - lastPos));
+		if (validPort) {
+			result.append(QStringLiteral("[REDACTED_IP]:[PORT]"));
+		} else {
+			result.append(QStringLiteral("[REDACTED_IP]"));
+			if (!portStr.isEmpty()) {
+				result.append(QLatin1Char(':'));
+				result.append(portStr);
+			}
+		}
+		lastPos = m.capturedEnd();
+	}
+	if (lastPos > 0) {
+		result.append(out.mid(lastPos));
+		out = std::move(result);
+	}
+}
+
+inline void RedactLocalUserPathsInPlace(QString &out) {
+	if (!out.contains(QStringLiteral("users"), Qt::CaseInsensitive)) {
+		return;
+	}
+	static const QRegularExpression kWinUserPathSepRe(
+		QStringLiteral("([A-Za-z]:[\\\\/]+Users[\\\\/]+)(?!\\[USER\\])([^\\\\/\"'<>:;,\\r\\n]+)(?=[\\\\/])"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kWinUserPathSepRe, QStringLiteral("\\1[USER]"));
+
+	static const QRegularExpression kWinUserPathEndRe(
+		QStringLiteral("([A-Za-z]:[\\\\/]+Users[\\\\/]+)(?!\\[USER\\])([^\\\\/\\s\"'<>:;,\\r\\n]+)"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kWinUserPathEndRe, QStringLiteral("\\1[USER]"));
+}
+
+inline QString RedactLocalUserPaths(const QString &input) {
+	auto out = input;
+	RedactLocalUserPathsInPlace(out);
+	return out;
+}
+
 inline QString RedactSensitiveText(
 		const QString &input,
 		bool redactPhones = false) {
@@ -29,6 +138,7 @@ inline QString RedactSensitiveText(
 		return input;
 	}
 	const auto hasSensitiveHint = redactPhones
+		|| input.contains(QStringLiteral("users"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("tgWebAppData"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("tgWebAuth"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("initData"), Qt::CaseInsensitive)
@@ -74,7 +184,7 @@ inline QString RedactSensitiveText(
 			"(sig|signature|signature_b64|token|access_token|refresh_token|"
 			"auth_token|id_token|session_token|bot_token|autologin_token|"
 			"password|passwd|pwd|secret|jwt|authorization|"
-			"code|phone_code|otp|initData|tgWebAuth)"
+			"code|phone_code|otp|initData|tgWebAuth\\w*)"
 			"(\\s*[:=]\\s*\"?)"
 			"([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
@@ -85,16 +195,83 @@ inline QString RedactSensitiveText(
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kBearerRe, QStringLiteral("\\1[REDACTED]"));
 
+	RedactLocalUserPathsInPlace(out);
+
 	if (redactPhones) {
-		static const QRegularExpression kIntlPhoneRe(
-			QStringLiteral("\\+\\d{7,15}"));
-		out.replace(kIntlPhoneRe, QStringLiteral("[PHONE_REDACTED]"));
+		RedactPublicIpv4InPlace(out);
 
 		static const QRegularExpression kCnPhoneRe(
-			QStringLiteral("(?<!\\d)1[3-9]\\d{9}(?!\\d)"));
+			QStringLiteral(
+				"(?<!\\d)"
+				"(?:(?:\\+|00)?86[\\s-]?)?"
+				"(?:"
+				"1[3-9]\\d{9}"
+				"|1[3-9]\\d[\\s-]\\d{4}[\\s-]\\d{4}"
+				"|1[3-9]\\d[\\s-]\\d{8}"
+				"|1[3-9]\\d{2}[\\s-]\\d{3}[\\s-]\\d{4}"
+				")"
+				"(?!\\d)"));
 		out.replace(kCnPhoneRe, QStringLiteral("[PHONE_REDACTED]"));
+
+		static const QRegularExpression kIntlPhoneRe(
+			QStringLiteral("(?<!\\d)\\+\\d{1,3}(?:[\\s-]?\\d){6,14}(?!\\d)"));
+		out.replace(kIntlPhoneRe, QStringLiteral("[PHONE_REDACTED]"));
 	}
 	return out;
+}
+
+inline QString RedactEndpointForDiagnostics(const QString &rawEndpoint) {
+	const auto ep = rawEndpoint.trimmed();
+	if (ep.isEmpty() || ep.startsWith(QStringLiteral("[REDACTED_IP]"))) {
+		return ep;
+	}
+	auto host = ep;
+	auto hasPort = false;
+	if (ep.startsWith(QLatin1Char('['))) {
+		const auto close = ep.indexOf(QLatin1Char(']'));
+		if (close > 1) {
+			const auto inside = ep.mid(1, close - 1);
+			if (inside.contains(QLatin1Char(':'))) {
+				host = inside;
+				if (close + 1 < ep.size()
+					&& ep.at(close + 1) == QLatin1Char(':')) {
+					const auto portPart = ep.mid(close + 2);
+					auto okPort = false;
+					const auto port = portPart.toInt(&okPort);
+					hasPort = okPort && (port >= 1 && port <= 65535);
+				}
+			}
+		}
+	} else {
+		const auto firstColon = ep.indexOf(QLatin1Char(':'));
+		const auto lastColon = ep.lastIndexOf(QLatin1Char(':'));
+		if (firstColon > 0 && firstColon == lastColon) {
+			const auto portPart = ep.mid(firstColon + 1);
+			auto okPort = false;
+			const auto port = portPart.toInt(&okPort);
+			if (okPort && port >= 1 && port <= 65535) {
+				host = ep.left(firstColon);
+				hasPort = true;
+			}
+		}
+	}
+	static const QRegularExpression kExactIpv4Re(
+		QStringLiteral(
+			"^(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\."
+			"(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\."
+			"(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\."
+			"(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$"));
+	const auto isIpv4 = kExactIpv4Re.match(host).hasMatch();
+	const auto isIpv6 = host.contains(QLatin1Char(':'));
+	if (isIpv4 || isIpv6) {
+		return hasPort
+			? QStringLiteral("[REDACTED_IP]:[PORT]")
+			: QStringLiteral("[REDACTED_IP]");
+	}
+	const auto cleanHost = RedactSensitiveText(host, true);
+	return hasPort
+		? (cleanHost + QStringLiteral(":[PORT]"))
+		: cleanHost;
 }
 
 inline QString RedactUrlForLog(const QString &rawUrl) {
@@ -104,7 +281,7 @@ inline QString RedactUrlForLog(const QString &rawUrl) {
 	}
 	const QUrl parsed(trimmed);
 	if (!parsed.isValid() || parsed.scheme().isEmpty() || parsed.host().isEmpty()) {
-		return RedactSensitiveText(trimmed);
+		return RedactSensitiveText(trimmed, true);
 	}
 	auto clean = QUrl();
 	clean.setScheme(parsed.scheme());
@@ -113,7 +290,7 @@ inline QString RedactUrlForLog(const QString &rawUrl) {
 		clean.setPort(parsed.port());
 	}
 	clean.setPath(parsed.path());
-	return RedactSensitiveText(clean.toString());
+	return RedactSensitiveText(clean.toString(), true);
 }
 
 struct CdnHostRecord {
@@ -282,13 +459,13 @@ inline QByteArray BuildDiagnosticsJson(const DiagnosticsInput &in) {
 		QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
 	root.insert(
 		QStringLiteral("privacy_notice"),
-		QStringLiteral("Redacted diagnostics bundle: 0 tokens, 0 signatures, 0 passwords, 0 phone numbers, 0 chat messages."));
+		QStringLiteral("Redacted diagnostics bundle: 0 tokens, 0 signatures, 0 passwords, 0 phone numbers, 0 public IPs, 0 local usernames, 0 chat messages."));
 
 	QJsonObject net;
 	net.insert(
 		QStringLiteral("mtproto_transport"),
 		in.mtpTransport.isEmpty() ? QStringLiteral("connecting") : in.mtpTransport);
-	net.insert(QStringLiteral("endpoint"), RedactSensitiveText(in.endpointDisplay, true));
+	net.insert(QStringLiteral("endpoint"), RedactEndpointForDiagnostics(in.endpointDisplay));
 	net.insert(QStringLiteral("proxy_enabled"), in.proxyEnabled);
 	net.insert(QStringLiteral("proxy_type"), in.proxyType);
 	net.insert(QStringLiteral("route_failover_revision"), static_cast<double>(in.failoverRevision));
@@ -318,7 +495,7 @@ inline QByteArray BuildDiagnosticsJson(const DiagnosticsInput &in) {
 	}
 	if (orderedArr.isEmpty()) {
 		for (const auto &h : configuredHostsCopy) {
-			orderedArr.push_back(h);
+			orderedArr.push_back(RedactSensitiveText(h, true));
 		}
 	}
 	cdn.insert(QStringLiteral("ordered_cdn_urls"), orderedArr);
@@ -326,7 +503,7 @@ inline QByteArray BuildDiagnosticsJson(const DiagnosticsInput &in) {
 	QJsonArray hostArr;
 	for (const auto &[host, rec] : hostsCopy) {
 		QJsonObject hObj;
-		hObj.insert(QStringLiteral("host"), host);
+		hObj.insert(QStringLiteral("host"), RedactSensitiveText(host, true));
 		const auto remainingMs = (std::max)(qint64(0), rec.blockedUntilMs - nowMs);
 		hObj.insert(
 			QStringLiteral("status"),

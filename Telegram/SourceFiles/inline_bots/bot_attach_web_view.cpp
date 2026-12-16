@@ -1529,6 +1529,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		args.result.url,
 		botBareId);
 	const auto collectPinnedSslSpecs = [&](
+			const QString &launchUrl,
 			const QString &primary,
 			const QString &fallback,
 			const QString &pinnedSha256) {
@@ -1541,7 +1542,15 @@ void WebViewInstance::show(ShowArgs &&args) {
 			if (rawUrl.isEmpty()) {
 				return;
 			}
-			const auto h = QUrl(rawUrl).host().trimmed().toLower();
+			const auto parsed = QUrl(rawUrl);
+			auto h = parsed.isValid()
+				? parsed.host().trimmed().toLower()
+				: QString();
+			if (h.startsWith(QLatin1Char('['))
+				&& h.endsWith(QLatin1Char(']'))
+				&& h.size() > 2) {
+				h = h.mid(1, h.size() - 2);
+			}
 			if (!h.isEmpty()) {
 				const auto spec = h + QChar('=') + pin;
 				if (!specs.contains(spec)) {
@@ -1549,15 +1558,20 @@ void WebViewInstance::show(ShowArgs &&args) {
 				}
 			}
 		};
+		addHostPin(launchUrl);
 		addHostPin(primary);
 		addHostPin(fallback);
 		return specs;
 	};
-	const auto pinnedSslSpecs = collectPinnedSslSpecs(
-		args.result.url,
-		routeInfo.fallbackUrl,
-		routeInfo.pinnedSslSha256);
-	const auto allowInsecureSsl = !pinnedSslSpecs.isEmpty();
+	const auto pinnedSslSpecs = routeInfo.allowInsecureSsl
+		? collectPinnedSslSpecs(
+			args.result.url,
+			routeInfo.primaryUrl,
+			routeInfo.fallbackUrl,
+			routeInfo.pinnedSslSha256)
+		: QStringList();
+	const auto allowInsecureSsl = routeInfo.allowInsecureSsl
+		&& !pinnedSslSpecs.isEmpty();
 	const auto defaultFullscreen = _context.fullscreen
 		|| v::is<WebViewSourceMainMenu>(_source)
 		|| v::is<WebViewSourceAttachMenu>(_source);
@@ -1609,12 +1623,22 @@ void WebViewInstance::showGame() {
 		_panelUrl,
 		peerToUser(_bot->id).bare);
 	QStringList gamePinnedSslSpecs;
-	const auto gamePin = routeInfo.pinnedSslSha256.trimmed().toLower();
+	const auto gamePin = routeInfo.allowInsecureSsl
+		? routeInfo.pinnedSslSha256.trimmed().toLower()
+		: QString();
 	const auto addGameHostPin = [&](const QString &rawUrl) {
 		if (rawUrl.isEmpty() || gamePin.size() != 64) {
 			return;
 		}
-		const auto h = QUrl(rawUrl).host().trimmed().toLower();
+		const auto parsed = QUrl(rawUrl);
+		auto h = parsed.isValid()
+			? parsed.host().trimmed().toLower()
+			: QString();
+		if (h.startsWith(QLatin1Char('['))
+			&& h.endsWith(QLatin1Char(']'))
+			&& h.size() > 2) {
+			h = h.mid(1, h.size() - 2);
+		}
 		if (!h.isEmpty()) {
 			const auto spec = h + QChar('=') + gamePin;
 			if (!gamePinnedSslSpecs.contains(spec)) {
@@ -1623,6 +1647,7 @@ void WebViewInstance::showGame() {
 		}
 	};
 	addGameHostPin(_panelUrl);
+	addGameHostPin(routeInfo.primaryUrl);
 	addGameHostPin(routeInfo.fallbackUrl);
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
@@ -1633,7 +1658,7 @@ void WebViewInstance::showGame() {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
-		.allowInsecureSsl = !gamePinnedSslSpecs.isEmpty(),
+		.allowInsecureSsl = routeInfo.allowInsecureSsl && !gamePinnedSslSpecs.isEmpty(),
 		.allowInsecureSslHost = gamePinnedSslSpecs.join(QChar(',')),
 	});
 }

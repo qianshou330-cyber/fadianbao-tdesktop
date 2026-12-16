@@ -73,6 +73,7 @@ namespace {
 
 constexpr auto kCheckTimeout = 20 * crl::time(1000);
 constexpr auto kLoadStallTimeout = 45 * crl::time(1000);
+constexpr auto kFailedRetryTimeout = 30 * 60 * crl::time(1000);
 constexpr auto kMaxResponseSize = 1024 * 1024;
 
 // Alpha and canary builds are published far more often than the eight hours
@@ -260,6 +261,7 @@ private:
 	qint64 _expectedTotalSize = 0;
 	bool _responseMetaValidated = false;
 	bool _terminalEmitted = false;
+	bool _abortedInternally = false;
 
 };
 
@@ -1157,6 +1159,7 @@ HttpLoaderActor::HttpLoaderActor(
 HttpLoaderActor::~HttpLoaderActor() {
 	_retryTimer.stop();
 	if (_reply) {
+		_abortedInternally = true;
 		_reply->disconnect(this);
 		_reply->abort();
 		_reply.reset();
@@ -1169,12 +1172,16 @@ void HttpLoaderActor::start() {
 	_lastProgressBytes = _parent->alreadySize();
 	_expectedTotalSize = _parent->totalSize();
 	_terminalEmitted = false;
+	_abortedInternally = false;
 	sendRequest();
 }
 
 void HttpLoaderActor::detachReply(bool abortReply) {
 	if (!_reply) {
 		return;
+	}
+	if (abortReply) {
+		_abortedInternally = true;
 	}
 	_reply->disconnect(this);
 	if (abortReply) {
@@ -1476,6 +1483,7 @@ void HttpLoaderActor::sendRequest() {
 	}
 	_retryTimer.stop();
 	detachReply(true);
+	_abortedInternally = false;
 	_requestStartOffset = _parent->alreadySize();
 	_responseMetaValidated = false;
 
@@ -1663,20 +1671,27 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 		handleRangeNotSatisfiable(_reply.get(), requestUrl);
 		return;
 	}
+	const auto abortedInternally = _abortedInternally;
 	detachReply(false);
+	const auto already = _parent->alreadySize();
+	if (already > _lastProgressBytes) {
+		_lastProgressBytes = already;
+		_retryCount = 0;
+	}
 	const auto isPermanentClientError = (httpStatus >= 400
 		&& httpStatus < 500
 		&& httpStatus != 408
 		&& httpStatus != 429);
 	const auto isTransferTimeout = (e == QNetworkReply::OperationCanceledError)
-		&& (errorDetail.contains(u"timeout"_q, Qt::CaseInsensitive)
-			|| errorDetail.contains(u"timed out"_q, Qt::CaseInsensitive));
+		&& !abortedInternally;
 	const auto isRetryable = ((e != QNetworkReply::OperationCanceledError)
 			|| isTransferTimeout)
 		&& !isPermanentClientError;
 	if (isRetryable && _retryCount < kMaxChunkRetries) {
 		scheduleRetry(
-			u"network_error=%1, http_status=%2"_q.arg(int(e)).arg(httpStatus),
+			isTransferTimeout
+				? u"transfer_timeout, http_status=%1"_q.arg(httpStatus)
+				: u"network_error=%1, http_status=%2"_q.arg(int(e)).arg(httpStatus),
 			requestUrl,
 			errorDetail);
 		return;
@@ -2358,7 +2373,22 @@ void Updater::handleReady() {
 }
 
 void Updater::handleFailed() {
-	scheduleNext();
+	stop();
+	_retryTimer.cancel();
+	_timer.cancel();
+	if (!Quitting()) {
+		cSetLastUpdateCheck(0);
+		Local::writeSettings();
+		if (!cExeName().isEmpty()
+			&& cAutoUpdate()
+			&& !Test::SuppressUpdateChecks()
+			&& !(cManyInstance() && !Logs::DebugEnabled())) {
+			const auto retryDelay = (cAlphaVersion() || BuildIsCanary)
+				? (kFrequentUpdateDelayConstPart * crl::time(1000))
+				: kFailedRetryTimeout;
+			_timer.callOnce(retryDelay);
+		}
+	}
 }
 
 void Updater::handleLatest() {

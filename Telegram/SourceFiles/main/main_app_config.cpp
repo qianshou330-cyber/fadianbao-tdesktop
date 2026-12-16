@@ -48,6 +48,25 @@ constexpr auto kRefreshTimeout = 3600 * crl::time(1000);
 	return value.trimmed().toLower();
 }
 
+[[nodiscard]] QString NormalizeMiniAppUrlBase(const QString &raw) {
+	const auto trimmed = raw.trimmed();
+	if (trimmed.isEmpty()) {
+		return QString();
+	}
+	auto parsed = QUrl(trimmed);
+	if (!parsed.isValid() || parsed.host().isEmpty()) {
+		return trimmed.toLower();
+	}
+	parsed.setUserInfo(QString());
+	parsed.setQuery(QString());
+	parsed.setFragment(QString());
+	auto normalized = parsed.toString().trimmed();
+	while (normalized.endsWith(QLatin1Char('/'))) {
+		normalized.chop(1);
+	}
+	return normalized.toLower();
+}
+
 [[nodiscard]] QString NormalizeSha256Pin(QString value) {
 	value = value.trimmed().toLower();
 	if (value.startsWith(u"sha256/"_q) || value.startsWith(u"sha256:"_q)) {
@@ -855,11 +874,114 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 	};
 	const auto targetUser = normalizeUser(botUsername);
 	const auto targetUrl = url.trimmed();
+	const auto targetUrlBase = NormalizeMiniAppUrlBase(targetUrl);
+	const auto targetHost = NormalizeMiniAppHost(targetUrl);
 	const auto targetIdStr = botBareId ? QString::number(botBareId) : QString();
+	constexpr auto kMiniAppBotIdBase = uint64(880000000);
+	constexpr auto kMiniAppBotIdMax = uint64(885000000);
+	const auto derivedDbId = (botBareId > kMiniAppBotIdBase
+		&& botBareId < kMiniAppBotIdMax)
+		? (botBareId - kMiniAppBotIdBase)
+		: uint64(0);
+	const auto derivedDbIdStr = derivedDbId
+		? QString::number(derivedDbId)
+		: QString();
+
+	struct RouteCandidate {
+		int priority = 0; // 3 = id/bot_id/username, 2 = url/base url, 1 = host fallback
+		MiniAppRouteInfo info;
+	};
+
+	const auto parsePositiveU64 = [](double value) -> uint64 {
+		return (value > 0.) ? static_cast<uint64>(value) : uint64(0);
+	};
+	const auto parsePositiveU64Str = [](const QString &value) -> uint64 {
+		auto ok = false;
+		const auto parsed = value.trimmed().toULongLong(&ok);
+		return ok ? parsed : uint64(0);
+	};
+	const auto urlMatches = [&](const QString &candidate) {
+		if (targetUrl.isEmpty() || candidate.isEmpty()) {
+			return false;
+		}
+		if (candidate.compare(targetUrl, Qt::CaseInsensitive) == 0) {
+			return true;
+		}
+		return !targetUrlBase.isEmpty()
+			&& (NormalizeMiniAppUrlBase(candidate) == targetUrlBase);
+	};
+	const auto hostMatches = [&](const QString &candidate) {
+		if (targetHost.isEmpty() || candidate.isEmpty()) {
+			return false;
+		}
+		return NormalizeMiniAppHost(candidate) == targetHost;
+	};
+
+	const auto evaluateEntry = [&](
+			const QString &mapKey,
+			uint64 entryDbId,
+			uint64 entryBotId,
+			const QString &entryUser,
+			const QString &entrySlug,
+			const QString &entryUrl,
+			const QString &fallbackUrl,
+			const QString &hostedUrl,
+			const QString &routeMode,
+			const QString &rawPin,
+			bool hasAllowInsecureFlag,
+			bool allowInsecureFlag) -> std::optional<RouteCandidate> {
+		const auto normKey = normalizeUser(mapKey);
+		const auto mapKeyTrimmed = mapKey.trimmed();
+		const auto mapKeyLooksLikeUrlOrHost =
+			mapKeyTrimmed.contains(u"://"_q)
+			|| mapKeyTrimmed.contains(QLatin1Char('.'));
+
+		auto priority = 0;
+		const auto identityMatch =
+			(botBareId && entryBotId && entryBotId == botBareId)
+			|| (botBareId && entryDbId
+				&& (entryDbId == botBareId
+					|| (derivedDbId && entryDbId == derivedDbId)))
+			|| (!targetIdStr.isEmpty() && normKey == targetIdStr)
+			|| (!derivedDbIdStr.isEmpty() && normKey == derivedDbIdStr)
+			|| (!targetUser.isEmpty()
+				&& (normKey == targetUser
+					|| entryUser == targetUser
+					|| entrySlug == targetUser));
+		if (identityMatch) {
+			priority = 3;
+		} else if (urlMatches(mapKeyTrimmed)
+			|| urlMatches(entryUrl)
+			|| urlMatches(fallbackUrl)
+			|| urlMatches(hostedUrl)) {
+			priority = 2;
+		} else if (hostMatches(entryUrl)
+			|| hostMatches(fallbackUrl)
+			|| hostMatches(hostedUrl)
+			|| (mapKeyLooksLikeUrlOrHost && hostMatches(mapKeyTrimmed))) {
+			priority = 1;
+		}
+		if (priority <= 0) {
+			return std::nullopt;
+		}
+
+		MiniAppRouteInfo info;
+		info.primaryUrl = entryUrl;
+		info.fallbackUrl = fallbackUrl;
+		info.routeMode = routeMode;
+		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
+			info.routeMode = u"enterprise_first"_q;
+		}
+		const auto normalizedPin = NormalizeSha256Pin(rawPin);
+		const auto allowByFlag = !hasAllowInsecureFlag || allowInsecureFlag;
+		info.pinnedSslSha256 = allowByFlag ? normalizedPin : QString();
+		info.allowInsecureSsl = !info.pinnedSslSha256.isEmpty();
+		return RouteCandidate{ priority, std::move(info) };
+	};
 
 	auto extractFromQJsonObject = [&](
 			const QJsonObject &obj,
-			const QString &mapKey) -> std::optional<MiniAppRouteInfo> {
+			const QString &mapKey) -> std::optional<RouteCandidate> {
 		const auto entryUser = normalizeUser(
 			obj.value(u"bot_username"_q).toString(
 				obj.value(u"username"_q).toString()));
@@ -868,35 +990,20 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 				obj.value(u"short_name"_q).toString()));
 		const auto entryUrl = obj.value(u"url"_q).toString(
 			obj.value(u"primary_url"_q).toString()).trimmed();
-		const auto entryIdVal = obj.value(u"bot_id"_q);
-		auto entryId = uint64(0);
-		if (entryIdVal.isDouble()) {
-			entryId = static_cast<uint64>(entryIdVal.toDouble(0.));
-		} else if (entryIdVal.isString()) {
-			entryId = entryIdVal.toString().trimmed().toULongLong();
-		}
-		const auto normKey = normalizeUser(mapKey);
-
-		const auto matched = (botBareId && entryId && entryId == botBareId)
-			|| (!targetIdStr.isEmpty() && normKey == targetIdStr)
-			|| (!targetUser.isEmpty()
-				&& (normKey == targetUser
-					|| entryUser == targetUser
-					|| entrySlug == targetUser))
-			|| (!targetUrl.isEmpty()
-				&& (mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0
-					|| (!entryUrl.isEmpty()
-						&& entryUrl.compare(targetUrl, Qt::CaseInsensitive) == 0)));
-		if (!matched) {
-			return std::nullopt;
-		}
-		MiniAppRouteInfo info;
-		info.primaryUrl = entryUrl;
-		info.fallbackUrl = obj.value(u"fallback_url"_q).toString().trimmed();
-		info.routeMode = obj.value(u"route_mode"_q).toString().trimmed().toLower();
-		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
-			info.routeMode = u"enterprise_first"_q;
-		}
+		const auto fallbackUrl = obj.value(u"fallback_url"_q).toString().trimmed();
+		const auto hostedUrl = obj.value(u"hosted_url"_q).toString().trimmed();
+		const auto routeMode = obj.value(u"route_mode"_q).toString().trimmed().toLower();
+		const auto parseJsonId = [&](const QString &key) -> uint64 {
+			const auto val = obj.value(key);
+			if (val.isDouble()) {
+				return parsePositiveU64(val.toDouble(0.));
+			} else if (val.isString()) {
+				return parsePositiveU64Str(val.toString());
+			}
+			return uint64(0);
+		};
+		const auto entryBotId = parseJsonId(u"bot_id"_q);
+		const auto entryDbId = parseJsonId(u"id"_q);
 		auto rawPin = obj.value(u"pinned_ssl_sha256"_q).toString();
 		if (rawPin.trimmed().isEmpty()) {
 			rawPin = obj.value(u"ssl_pin_sha256"_q).toString();
@@ -904,21 +1011,38 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 		if (rawPin.trimmed().isEmpty()) {
 			rawPin = obj.value(u"cert_sha256"_q).toString();
 		}
-		info.pinnedSslSha256 = NormalizeSha256Pin(rawPin);
-		info.allowInsecureSsl = !info.pinnedSslSha256.isEmpty();
-		return info;
+		const auto allowVal = obj.value(u"allow_insecure_ssl"_q);
+		const auto hasAllowFlag = allowVal.isBool();
+		const auto allowFlag = hasAllowFlag ? allowVal.toBool() : false;
+		return evaluateEntry(
+			mapKey,
+			entryDbId,
+			entryBotId,
+			entryUser,
+			entrySlug,
+			entryUrl,
+			fallbackUrl,
+			hostedUrl,
+			routeMode,
+			rawPin,
+			hasAllowFlag,
+			allowFlag);
 	};
 
 	auto extractFromMtpObject = [&](
 			const MTPDjsonObject &obj,
-			const QString &mapKey) -> std::optional<MiniAppRouteInfo> {
+			const QString &mapKey) -> std::optional<RouteCandidate> {
 		QString entryUser;
 		QString entrySlug;
 		QString entryUrl;
 		QString fallbackUrl;
+		QString hostedUrl;
 		QString routeMode;
 		QString pinnedSslSha256;
-		uint64 entryId = 0;
+		uint64 entryDbId = 0;
+		uint64 entryBotId = 0;
+		bool hasAllowFlag = false;
+		bool allowFlag = false;
 		for (const auto &field : obj.vvalue().v) {
 			const auto &d = field.data();
 			const auto k = qs(d.vkey());
@@ -933,6 +1057,8 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 					entryUrl = s;
 				} else if (k == u"fallback_url"_q) {
 					fallbackUrl = s;
+				} else if (k == u"hosted_url"_q) {
+					hostedUrl = s;
 				} else if (k == u"route_mode"_q) {
 					routeMode = s.toLower();
 				} else if (k == u"pinned_ssl_sha256"_q
@@ -942,50 +1068,82 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 						pinnedSslSha256 = s;
 					}
 				} else if (k == u"bot_id"_q) {
-					entryId = s.toULongLong();
+					entryBotId = parsePositiveU64Str(s);
+				} else if (k == u"id"_q) {
+					entryDbId = parsePositiveU64Str(s);
 				}
 			} else if (v.type() == mtpc_jsonNumber) {
 				if (k == u"bot_id"_q) {
-					entryId = static_cast<uint64>(v.c_jsonNumber().vvalue().v);
+					entryBotId = parsePositiveU64(v.c_jsonNumber().vvalue().v);
+				} else if (k == u"id"_q) {
+					entryDbId = parsePositiveU64(v.c_jsonNumber().vvalue().v);
+				}
+			} else if (v.type() == mtpc_jsonBool) {
+				if (k == u"allow_insecure_ssl"_q) {
+					hasAllowFlag = true;
+					allowFlag = mtpIsTrue(v.c_jsonBool().vvalue());
 				}
 			}
 		}
-		const auto normKey = normalizeUser(mapKey);
-		const auto matched = (botBareId && entryId && entryId == botBareId)
-			|| (!targetIdStr.isEmpty() && normKey == targetIdStr)
-			|| (!targetUser.isEmpty()
-				&& (normKey == targetUser
-					|| entryUser == targetUser
-					|| entrySlug == targetUser))
-			|| (!targetUrl.isEmpty()
-				&& (mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0
-					|| (!entryUrl.isEmpty()
-						&& entryUrl.compare(targetUrl, Qt::CaseInsensitive) == 0)));
-		if (!matched) {
-			return std::nullopt;
-		}
-		MiniAppRouteInfo info;
-		info.primaryUrl = entryUrl;
-		info.fallbackUrl = fallbackUrl;
-		info.routeMode = routeMode;
-		if (info.routeMode.isEmpty() && !info.fallbackUrl.isEmpty()) {
-			info.routeMode = u"enterprise_first"_q;
-		}
-		info.pinnedSslSha256 = NormalizeSha256Pin(pinnedSslSha256);
-		info.allowInsecureSsl = !info.pinnedSslSha256.isEmpty();
-		return info;
+		return evaluateEntry(
+			mapKey,
+			entryDbId,
+			entryBotId,
+			entryUser,
+			entrySlug,
+			entryUrl,
+			fallbackUrl,
+			hostedUrl,
+			routeMode,
+			pinnedSslSha256,
+			hasAllowFlag,
+			allowFlag);
 	};
 
 	MiniAppRouteInfo result;
+	auto bestPriority = 0;
+	const auto acceptCandidate = [&](RouteCandidate &&candidate) {
+		if (candidate.priority > bestPriority
+			|| (candidate.priority == bestPriority
+				&& candidate.priority > 0
+				&& result.pinnedSslSha256.isEmpty()
+				&& !candidate.info.pinnedSslSha256.isEmpty())) {
+			bestPriority = candidate.priority;
+			result = std::move(candidate.info);
+		}
+	};
+	const auto acceptLegacyString = [&](
+			const QString &mapKey,
+			const QString &fallbackVal) {
+		const auto normKey = normalizeUser(mapKey);
+		const auto mapKeyTrimmed = mapKey.trimmed();
+		auto priority = 0;
+		if ((!targetIdStr.isEmpty() && normKey == targetIdStr)
+			|| (!derivedDbIdStr.isEmpty() && normKey == derivedDbIdStr)
+			|| (!targetUser.isEmpty() && normKey == targetUser)) {
+			priority = 3;
+		} else if (urlMatches(mapKeyTrimmed)) {
+			priority = 2;
+		}
+		if (priority <= 0) {
+			return;
+		}
+		MiniAppRouteInfo info;
+		info.fallbackUrl = fallbackVal.trimmed();
+		if (!info.fallbackUrl.isEmpty()) {
+			info.routeMode = u"enterprise_first"_q;
+		}
+		acceptCandidate(RouteCandidate{ priority, std::move(info) });
+	};
+
 	getValue(u"fdb_miniapp_routes"_q, [&](const MTPJSONValue &value) {
 		value.match([&](const MTPDjsonArray &arr) {
 			for (const auto &entry : arr.vvalue().v) {
 				if (entry.type() == mtpc_jsonObject) {
-					if (const auto found = extractFromMtpObject(
+					if (auto found = extractFromMtpObject(
 							entry.c_jsonObject(),
 							QString())) {
-						result = *found;
-						return;
+						acceptCandidate(std::move(*found));
 					}
 				}
 			}
@@ -995,25 +1153,13 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 				const auto mapKey = qs(d.vkey());
 				const auto &v = d.vvalue();
 				if (v.type() == mtpc_jsonObject) {
-					if (const auto found = extractFromMtpObject(
+					if (auto found = extractFromMtpObject(
 							v.c_jsonObject(),
 							mapKey)) {
-						result = *found;
-						return;
+						acceptCandidate(std::move(*found));
 					}
 				} else if (v.type() == mtpc_jsonString) {
-					const auto normKey = normalizeUser(mapKey);
-					const auto matched = (!targetIdStr.isEmpty() && normKey == targetIdStr)
-						|| (!targetUser.isEmpty() && normKey == targetUser)
-						|| (!targetUrl.isEmpty()
-							&& mapKey.trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0);
-					if (matched) {
-						result.fallbackUrl = qs(v.c_jsonString().vvalue()).trimmed();
-						if (!result.fallbackUrl.isEmpty()) {
-							result.routeMode = u"enterprise_first"_q;
-						}
-						return;
-					}
+					acceptLegacyString(mapKey, qs(v.c_jsonString().vvalue()));
 				}
 			}
 		}, [&](const MTPDjsonString &str) {
@@ -1025,11 +1171,10 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 			if (doc.isArray()) {
 				for (const auto &item : doc.array()) {
 					if (item.isObject()) {
-						if (const auto found = extractFromQJsonObject(
+						if (auto found = extractFromQJsonObject(
 								item.toObject(),
 								QString())) {
-							result = *found;
-							return;
+							acceptCandidate(std::move(*found));
 						}
 					}
 				}
@@ -1037,25 +1182,13 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 				const auto root = doc.object();
 				for (auto it = root.begin(); it != root.end(); ++it) {
 					if (it.value().isObject()) {
-						if (const auto found = extractFromQJsonObject(
+						if (auto found = extractFromQJsonObject(
 								it.value().toObject(),
 								it.key())) {
-							result = *found;
-							return;
+							acceptCandidate(std::move(*found));
 						}
 					} else if (it.value().isString()) {
-						const auto normKey = normalizeUser(it.key());
-						const auto matched = (!targetIdStr.isEmpty() && normKey == targetIdStr)
-							|| (!targetUser.isEmpty() && normKey == targetUser)
-							|| (!targetUrl.isEmpty()
-								&& it.key().trimmed().compare(targetUrl, Qt::CaseInsensitive) == 0);
-						if (matched) {
-							result.fallbackUrl = it.value().toString().trimmed();
-							if (!result.fallbackUrl.isEmpty()) {
-								result.routeMode = u"enterprise_first"_q;
-							}
-							return;
-						}
+						acceptLegacyString(it.key(), it.value().toString());
 					}
 				}
 			}
