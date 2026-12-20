@@ -31,11 +31,12 @@ namespace Storage {
 namespace {
 
 constexpr auto kFdbCdnMinFileSize = int64(16 * 1024);
-constexpr auto kFdbCdnTransferTimeoutMs = 8000;
-constexpr auto kFdbCdnHardTimeoutMs = crl::time(15000);
+constexpr auto kFdbCdnTransferTimeoutMs = 10000;
+constexpr auto kFdbCdnHardTimeoutMs = crl::time(20000);
 constexpr auto kFdbCdnCircuitBreakerMs = crl::time(60 * 1000);
-constexpr auto kFdbCdnMaxInFlightGlobal = 6;
-constexpr auto kFdbCdnMaxInFlightPerTask = 4;
+constexpr auto kFdbCdnMaxInFlightGlobal = 12;
+constexpr auto kFdbCdnMaxInFlightPerTask = 6;
+constexpr auto kFdbCdnMaxSliceParts = 4; // 4 x 128 KB = 512 KB HTTP Range slice
 
 [[nodiscard]] bool IsSafeCdnToken(const QString &value, bool allowEquals = false) {
 	if (value.isEmpty() || value.size() > 256) {
@@ -113,7 +114,8 @@ constexpr auto kFdbCdnMaxInFlightPerTask = 4;
 		const QByteArray &header,
 		int64 expectedOffset,
 		int64 bodySize,
-		int64 fullSize) {
+		int64 fullSize,
+		int64 maxRangeLen = Storage::kDownloadPartSize) {
 	// Expected format: "bytes <start>-<end>/<total|*>"
 	const auto trimmed = header.trimmed();
 	if (!trimmed.startsWith("bytes ")) {
@@ -133,7 +135,7 @@ constexpr auto kFdbCdnMaxInFlightPerTask = 4;
 		return false;
 	}
 	const auto rangeLen = (end - start + 1);
-	if (rangeLen <= 0 || rangeLen > Storage::kDownloadPartSize) {
+	if (rangeLen <= 0 || rangeLen > maxRangeLen) {
 		return false;
 	}
 	if (bodySize >= 0 && rangeLen != bodySize) {
@@ -765,6 +767,9 @@ bool DownloadMtprotoTask::willUseFdbCdn() const {
 }
 
 bool DownloadMtprotoTask::readyToLoadPart() const {
+	if (_feedingCoalescedParts) {
+		return false;
+	}
 	const auto parts = int(_sentRequests.size())
 		- (_cdnHashesRequestId ? 1 : 0)
 		+ int(_cdnUncheckedParts.size());
@@ -1049,21 +1054,59 @@ auto DownloadMtprotoTask::takeFdbCdnRequest(mtpRequestId requestId)
 }
 
 mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
-		const RequestData &requestData) {
+		RequestData &requestData) {
 	const auto target = resolveFdbCdnTarget();
 	if (target.url.isEmpty()) {
 		return 0;
 	}
 	const auto fullSize = fdbFullSize();
 	const auto offset = requestData.offset;
-	const auto limit = int64(Storage::kDownloadPartSize);
 	if (offset < 0 || (fullSize > 0 && offset >= fullSize)) {
 		return 0;
 	}
-	const auto rangeEnd = (fullSize > 0)
-		? (std::min(offset + limit, fullSize) - 1)
-		: (offset + limit - 1);
-	if (rangeEnd < offset) {
+
+	// Coalesce up to kFdbCdnMaxSliceParts (4 x 128 KB = 512 KB) contiguous
+	// offsets into a single HTTP Range GET while preserving exact 128 KB
+	// part delivery into feedPart() for both mtpFileLoader and LoaderMtproto.
+	auto offsets = std::vector<int64>();
+	offsets.reserve(kFdbCdnMaxSliceParts);
+	offsets.push_back(offset);
+	if (fullSize > Storage::kDownloadPartSize) {
+		auto expectedNext = offset + Storage::kDownloadPartSize;
+		while (int(offsets.size()) < kFdbCdnMaxSliceParts
+			&& expectedNext < fullSize
+			&& !haveSentRequestForOffset(expectedNext)) {
+			if (_resendOffsets.contains(expectedNext)) {
+				_resendOffsets.remove(expectedNext);
+				offsets.push_back(expectedNext);
+				expectedNext += Storage::kDownloadPartSize;
+				continue;
+			}
+			if (!readyToRequest()) {
+				break;
+			}
+			const auto nextOffset = takeNextRequestOffset();
+			if (nextOffset == expectedNext
+				&& !haveSentRequestForOffset(nextOffset)) {
+				offsets.push_back(nextOffset);
+				expectedNext += Storage::kDownloadPartSize;
+			} else {
+				requeueOffset(nextOffset);
+				break;
+			}
+		}
+	}
+
+	const auto sliceLimit = int64(offsets.size())
+		* int64(Storage::kDownloadPartSize);
+	const auto expectedSize = (fullSize > 0)
+		? std::min<int64>(sliceLimit, fullSize - offset)
+		: int64(Storage::kDownloadPartSize);
+	const auto rangeEnd = offset + expectedSize - 1;
+	if (expectedSize <= 0 || rangeEnd < offset) {
+		for (auto idx = size_t(1); idx != offsets.size(); ++idx) {
+			requeueOffset(offsets[idx]);
+		}
 		return 0;
 	}
 
@@ -1091,16 +1134,19 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 
 	auto *reply = _owner->fdbCdnNetwork()->get(request);
 	if (!reply) {
+		for (auto idx = size_t(1); idx != offsets.size(); ++idx) {
+			requeueOffset(offsets[idx]);
+		}
 		return 0;
 	}
-	reply->setReadBufferSize(Storage::kDownloadPartSize + 4096);
+	reply->setReadBufferSize(expectedSize + 4096);
 	const auto weak = base::make_weak(this);
 	auto timer = std::make_unique<base::Timer>([weak, id] {
 		crl::on_main(weak, [weak, id] {
 			if (const auto strong = weak.get()) {
 				strong->fdbCdnPartFallback(
 					id,
-					u"hard-timeout-15s"_q,
+					u"hard-timeout-20s"_q,
 					true);
 			}
 		});
@@ -1112,7 +1158,9 @@ mtpRequestId DownloadMtprotoTask::sendFdbCdnRequest(
 		.host = target.host,
 		.mappedPhotoXFromOrig = target.mappedPhotoXFromOrig,
 		.expTs = target.expTs,
+		.expectedSize = expectedSize,
 	});
+	requestData.fdbOffsets = std::move(offsets);
 	_owner->changeFdbCdnInFlight(1);
 	QObject::connect(
 		reply,
@@ -1230,8 +1278,11 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 
 	const auto offset = sentIt->second.offset;
 	const auto fullSize = fdbFullSize();
+	const auto sliceCap = (i->second.expectedSize > 0)
+		? i->second.expectedSize
+		: int64(Storage::kDownloadPartSize);
 	const auto expectedSize = (fullSize > 0)
-		? std::min<int64>(Storage::kDownloadPartSize, fullSize - offset)
+		? std::min<int64>(sliceCap, fullSize - offset)
 		: int64(-1);
 	const auto lenVar = reply->header(QNetworkRequest::ContentLengthHeader);
 	const auto hasLen = lenVar.isValid();
@@ -1249,7 +1300,7 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 		}
 		if (hasLen
 			&& (contentLen <= 0
-				|| contentLen > Storage::kDownloadPartSize
+				|| contentLen > sliceCap
 				|| (fullSize > 0 && contentLen != fullSize))) {
 			fdbCdnPartFallback(
 				requestId,
@@ -1261,7 +1312,7 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 	} else {
 		if (hasLen
 			&& (contentLen <= 0
-				|| contentLen > Storage::kDownloadPartSize
+				|| contentLen > sliceCap
 				|| (expectedSize > 0 && contentLen != expectedSize))) {
 			fdbCdnPartFallback(
 				requestId,
@@ -1276,7 +1327,8 @@ void DownloadMtprotoTask::fdbCdnPartMetaDataChanged(mtpRequestId requestId) {
 				rangeHeader,
 				offset,
 				expectedSize,
-				fullSize)) {
+				fullSize,
+				sliceCap)) {
 			fdbCdnPartFallback(
 				requestId,
 				u"meta-bad-206-range"_q,
@@ -1303,9 +1355,12 @@ void DownloadMtprotoTask::fdbCdnPartReadyRead(mtpRequestId requestId) {
 		return;
 	}
 	const auto fullSize = fdbFullSize();
-	const auto cap = (fullSize > 0)
-		? std::min<int64>(Storage::kDownloadPartSize, fullSize)
+	const auto sliceCap = (i->second.expectedSize > 0)
+		? i->second.expectedSize
 		: int64(Storage::kDownloadPartSize);
+	const auto cap = (fullSize > 0)
+		? std::min<int64>(sliceCap, fullSize)
+		: sliceCap;
 	const auto avail = int64(i->second.reply->bytesAvailable());
 	if (avail > cap) {
 		fdbCdnPartFallback(
@@ -1375,8 +1430,11 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 	}
 	const auto status = reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute).toInt();
-	const auto body = reply->read(Storage::kDownloadPartSize + 1);
-	if (int64(body.size()) > Storage::kDownloadPartSize) {
+	const auto sliceCap = (i->second.expectedSize > 0)
+		? i->second.expectedSize
+		: int64(Storage::kDownloadPartSize);
+	const auto body = reply->read(sliceCap + 1);
+	if (int64(body.size()) > sliceCap) {
 		fdbCdnPartFallback(
 			requestId,
 			u"body-exceeds-part-cap"_q,
@@ -1396,24 +1454,25 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 	const auto offset = sentIt->second.offset;
 	const auto fullSize = fdbFullSize();
 	const auto expectedSize = (fullSize > 0)
-		? std::min<int64>(Storage::kDownloadPartSize, fullSize - offset)
+		? std::min<int64>(sliceCap, fullSize - offset)
 		: int64(-1);
 
 	auto valid = false;
 	if (status == 206) {
 		const auto rangeHeader = reply->rawHeader("Content-Range");
 		valid = !body.isEmpty()
-			&& int64(body.size()) <= Storage::kDownloadPartSize
+			&& int64(body.size()) <= sliceCap
 			&& (expectedSize < 0 || int64(body.size()) == expectedSize)
 			&& ValidateCdnContentRange(
 				rangeHeader,
 				offset,
 				int64(body.size()),
-				fullSize);
+				fullSize,
+				sliceCap);
 	} else if (status == 200) {
 		valid = (offset == 0)
 			&& !body.isEmpty()
-			&& int64(body.size()) <= Storage::kDownloadPartSize
+			&& int64(body.size()) <= sliceCap
 			&& (fullSize <= 0 || int64(body.size()) == fullSize);
 	}
 	if (!valid) {
@@ -1442,8 +1501,39 @@ void DownloadMtprotoTask::fdbCdnPartFinished(mtpRequestId requestId) {
 	const auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Success);
+	const auto weak = base::make_weak(this);
 	const auto owner = _owner;
-	partLoaded(requestData.offset, body);
+	const auto activeOffsets = requestData.fdbOffsets.empty()
+		? std::vector<int64>{ requestData.offset }
+		: requestData.fdbOffsets;
+	const auto totalActive = activeOffsets.size();
+	if (totalActive > 1) {
+		_feedingCoalescedParts = true;
+	}
+	const auto resetFeeding = gsl::finally([weak] {
+		if (const auto strong = weak.get()) {
+			strong->_feedingCoalescedParts = false;
+		}
+	});
+	for (auto idx = size_t(0); idx != totalActive; ++idx) {
+		if (idx + 1 == totalActive) {
+			_feedingCoalescedParts = false;
+		}
+		const auto partOffset = activeOffsets[idx];
+		const auto rel = partOffset - requestData.offset;
+		const auto chunkLen = std::min<int64>(
+			Storage::kDownloadPartSize,
+			int64(body.size()) - rel);
+		if (rel < 0 || chunkLen <= 0) {
+			continue;
+		}
+		const auto slice = (rel == 0 && chunkLen == int64(body.size()))
+			? body
+			: body.mid(qsizetype(rel), qsizetype(chunkLen));
+		if (!partLoaded(partOffset, slice) || !weak) {
+			break;
+		}
+	}
 
 	// 'this' may be deleted at this point.
 	owner->checkSendNext();
@@ -1473,6 +1563,19 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 		return;
 	}
 
+	const auto unpackCoalesced = [&](RequestData &data) -> bool {
+		if (data.fdbOffsets.empty()) {
+			return false;
+		}
+		data.offset = data.fdbOffsets.front();
+		const auto hadExtras = (data.fdbOffsets.size() > 1);
+		for (auto idx = size_t(1); idx != data.fdbOffsets.size(); ++idx) {
+			requeueOffset(data.fdbOffsets[idx]);
+		}
+		data.fdbOffsets.clear();
+		return hadExtras;
+	};
+
 	if (allowPhotoXOrigRetry
 		&& mappedPhotoXFromOrig
 		&& !_fdbCdnPhotoXFallbackOrig) {
@@ -1480,13 +1583,18 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 		auto requestData = finishSentRequest(
 			requestId,
 			FinishRequestReason::Redirect);
+		const auto hadExtras = unpackCoalesced(requestData);
 		requestData.isFdbCdn = false;
 		requestData.sessionIndex = _owner->chooseSessionIndex(dcId());
 		DEBUG_LOG(("FdbCdn: retry photo x as orig on host=%1 offset=%2 reason=%3"
 			).arg(host
 			).arg(requestData.offset
 			).arg(reason));
+		const auto owner = _owner;
 		makeRequest(requestData);
+		if (hadExtras) {
+			owner->checkSendNext();
+		}
 		return;
 	}
 
@@ -1499,6 +1607,7 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 	auto requestData = finishSentRequest(
 		requestId,
 		FinishRequestReason::Redirect);
+	const auto hadExtras = unpackCoalesced(requestData);
 	requestData.isFdbCdn = false;
 	requestData.sessionIndex = _owner->chooseSessionIndex(dcId());
 	if (canRotate) {
@@ -1515,11 +1624,15 @@ void DownloadMtprotoTask::fdbCdnPartFallback(
 			).arg(requestData.offset
 			).arg(reason));
 	}
+	const auto owner = _owner;
 	makeRequest(requestData);
+	if (hadExtras) {
+		owner->checkSendNext();
+	}
 }
 
 mtpRequestId DownloadMtprotoTask::sendRequest(
-		const RequestData &requestData) {
+		RequestData &requestData) {
 	const auto offset = requestData.offset;
 	const auto limit = Storage::kDownloadPartSize;
 	const auto shiftedDcId = MTP::downloadDcId(
@@ -1612,6 +1725,7 @@ void DownloadMtprotoTask::requeueOffset(int64 offset) {
 
 void DownloadMtprotoTask::makeRequest(const RequestData &requestData) {
 	auto copy = requestData;
+	copy.fdbOffsets.clear();
 	const auto requestId = sendRequest(copy);
 	copy.isFdbCdn = _fdbCdnRequests.contains(requestId);
 	placeSentRequest(requestId, copy);
@@ -1836,9 +1950,16 @@ void DownloadMtprotoTask::placeSentRequest(
 			requestData.sessionIndex,
 			Storage::kDownloadPartSize);
 	const auto &[i, ok1] = _sentRequests.emplace(requestId, requestData);
-	const auto &[j, ok2] = _requestByOffset.emplace(
-		requestData.offset,
-		requestId);
+	auto ok2 = true;
+	if (requestData.isFdbCdn && !requestData.fdbOffsets.empty()) {
+		for (const auto off : requestData.fdbOffsets) {
+			if (!_requestByOffset.emplace(off, requestId).second) {
+				ok2 = false;
+			}
+		}
+	} else {
+		ok2 = _requestByOffset.emplace(requestData.offset, requestId).second;
+	}
 
 	i->second.requestedInSession = amount;
 	i->second.sent = crl::now();
@@ -1882,7 +2003,16 @@ auto DownloadMtprotoTask::finishSentRequest(
 			-Storage::kDownloadPartSize);
 	}
 	_sentRequests.erase(it);
-	const auto ok = _requestByOffset.remove(result.offset);
+	auto ok = true;
+	if (result.isFdbCdn && !result.fdbOffsets.empty()) {
+		for (const auto off : result.fdbOffsets) {
+			if (!_requestByOffset.remove(off)) {
+				ok = false;
+			}
+		}
+	} else {
+		ok = _requestByOffset.remove(result.offset);
+	}
 
 	if (_sentRequests.empty()) {
 		_nonPremiumLimitSubscription.destroy();
@@ -1901,7 +2031,8 @@ auto DownloadMtprotoTask::finishSentRequest(
 }
 
 bool DownloadMtprotoTask::haveSentRequests() const {
-	return !_sentRequests.empty()
+	return _feedingCoalescedParts
+		|| !_sentRequests.empty()
 		|| !_cdnUncheckedParts.empty()
 		|| !_resendOffsets.empty();
 }
@@ -1925,7 +2056,19 @@ void DownloadMtprotoTask::cancelAllRequests() {
 void DownloadMtprotoTask::cancelRequestForOffset(int64 offset) {
 	const auto i = _requestByOffset.find(offset);
 	if (i != end(_requestByOffset)) {
-		cancelRequest(i->second);
+		const auto requestId = i->second;
+		const auto sentIt = _sentRequests.find(requestId);
+		if (sentIt != end(_sentRequests)
+			&& sentIt->second.isFdbCdn
+			&& sentIt->second.fdbOffsets.size() > 1) {
+			_requestByOffset.erase(i);
+			auto &offsets = sentIt->second.fdbOffsets;
+			offsets.erase(
+				ranges::remove(offsets, offset),
+				end(offsets));
+		} else {
+			cancelRequest(requestId);
+		}
 	}
 	_cdnUncheckedParts.remove({ offset, 0 });
 	_resendOffsets.remove(offset);

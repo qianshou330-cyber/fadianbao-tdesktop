@@ -147,6 +147,7 @@ inline QString RedactSensitiveText(
 		|| input.contains(QStringLiteral("signature"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("token"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("autologin_token"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("x-oss-"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("password"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("passwd"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("pwd="), Qt::CaseInsensitive)
@@ -178,14 +179,21 @@ inline QString RedactSensitiveText(
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kFdbMediaRefRe, QStringLiteral("\\1[REDACTED]"));
 
+	static const QRegularExpression kMtpDirectUploadTokenRe(
+		QStringLiteral("(fdb_direct_upload_token[\"']?[^\\r\\n]{0,120}?value\\s*[:=]\\s*[\"'])([^\"'\\s,}]+)"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kMtpDirectUploadTokenRe, QStringLiteral("\\1[REDACTED]"));
+
 	static const QRegularExpression kKeyValueSecretRe(
 		QStringLiteral(
 			"([?&#;,\\s\"'{\\[\\(]|^)"
 			"(sig|signature|signature_b64|token|access_token|refresh_token|"
 			"auth_token|id_token|session_token|bot_token|autologin_token|"
+			"x-fdb-upload-token|fdb_direct_upload_token|upload_token|"
+			"x-oss-signature|x-oss-credential|x-oss-security-token|"
 			"password|passwd|pwd|secret|jwt|authorization|"
 			"code|phone_code|otp|initData|tgWebAuth\\w*)"
-			"(\\s*[:=]\\s*\"?)"
+			"([\"']?\\s*[:=]\\s*[\"']?)"
 			"([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kKeyValueSecretRe, QStringLiteral("\\1\\2\\3[REDACTED]"));
@@ -326,6 +334,7 @@ inline void RecordRecentEvent(const QString &rawLine) {
 		|| rawLine.contains(QStringLiteral("Warning"), Qt::CaseInsensitive)
 		|| rawLine.contains(QStringLiteral("Failed"), Qt::CaseInsensitive)
 		|| rawLine.contains(QStringLiteral("FdbCdn"), Qt::CaseInsensitive)
+		|| rawLine.contains(QStringLiteral("FdbDirectUpload"), Qt::CaseInsensitive)
 		|| rawLine.contains(QStringLiteral("FdbRoutes"), Qt::CaseInsensitive)
 		|| rawLine.contains(QStringLiteral("Update "), Qt::CaseInsensitive)
 		|| rawLine.contains(QStringLiteral("BotWebView"), Qt::CaseInsensitive)

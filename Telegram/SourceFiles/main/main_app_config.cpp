@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "calls/group/ui/calls_group_stars_coloring.h"
+#include "core/fdb_server_override.h"
 #include "data/data_session.h"
 #include "intro/intro_step.h"
 #include "main/main_account.h"
@@ -22,6 +23,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QUrl>
+
+#include <algorithm>
 
 namespace Main {
 namespace {
@@ -1196,6 +1199,45 @@ AppConfig::MiniAppRouteInfo AppConfig::miniAppRouteFor(
 		});
 	});
 	return result;
+}
+
+AppConfig::DirectUploadConfig AppConfig::directUploadConfig() const {
+	DirectUploadConfig cfg;
+	cfg.enabled = get<bool>(u"fdb_direct_upload_enabled"_q, true);
+
+	auto baseUrl = FdbConfig::NormalizeHttpsBaseUrl(
+		get<QString>(u"fdb_direct_upload_base_url"_q, QString()));
+	if (baseUrl.isEmpty()) {
+		baseUrl = FdbConfig::NormalizeHttpsBaseUrl(
+			get<QString>(u"fdb_media_cdn_base_url"_q, QString()));
+	}
+	if (baseUrl.isEmpty()) {
+		baseUrl = FdbConfig::NormalizeHttpsBaseUrl(
+			FdbConfig::DefaultPrimaryMediaCdnUrl());
+	}
+	cfg.baseUrl = std::move(baseUrl);
+
+	const auto rawMinBytes = get<int64>(
+		u"fdb_direct_upload_min_bytes"_q,
+		int64(2 * 1024 * 1024));
+	cfg.minBytes = (rawMinBytes > 0)
+		? std::clamp<int64>(rawMinBytes, 64 * 1024, 64 * 1024 * 1024)
+		: int64(2 * 1024 * 1024);
+
+	const auto rawChunkBytes = get<int64>(
+		u"fdb_direct_upload_chunk_bytes"_q,
+		int64(4 * 1024 * 1024));
+	cfg.chunkBytes = (rawChunkBytes > 0)
+		? std::clamp<int64>(rawChunkBytes, 1024 * 1024, 16 * 1024 * 1024)
+		: int64(4 * 1024 * 1024);
+
+	const auto rawConcurrency = get<int>(
+		u"fdb_direct_upload_concurrency"_q,
+		4);
+	cfg.concurrency = std::clamp(rawConcurrency, 1, 8);
+
+	cfg.token = get<QString>(u"fdb_direct_upload_token"_q, QString()).trimmed();
+	return cfg;
 }
 
 } // namespace Main

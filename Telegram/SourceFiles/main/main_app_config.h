@@ -179,6 +179,16 @@ public:
 		const QString &url,
 		uint64 botBareId = 0) const;
 
+	struct DirectUploadConfig {
+		bool enabled = true;
+		QString baseUrl;
+		int64 minBytes = 2 * 1024 * 1024;
+		int64 chunkBytes = 4 * 1024 * 1024;
+		int concurrency = 4;
+		QString token;
+	};
+	[[nodiscard]] DirectUploadConfig directUploadConfig() const;
+
 	void refresh(bool force = false);
 
 private:

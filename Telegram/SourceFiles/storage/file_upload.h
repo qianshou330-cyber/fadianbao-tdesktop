@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/facade.h"
 
 class ApiWrap;
+class QNetworkAccessManager;
 struct FilePrepareResult;
 
 namespace Api {
@@ -25,8 +26,10 @@ class Session;
 
 namespace Storage {
 
-// MTP big files methods used for files greater than 30mb.
-constexpr auto kUseBigFilesFrom = 30 * 1024 * 1024;
+class FdbDirectUploader;
+
+// MTP big files methods used for files greater than 10mb.
+constexpr auto kUseBigFilesFrom = 10 * 1024 * 1024;
 
 struct UploadedMedia {
 	uint64 id = 0;
@@ -194,7 +197,16 @@ private:
 		Api::SendProgressType type,
 		int progress = 0);
 
+	[[nodiscard]] not_null<QNetworkAccessManager*> directUploadNetwork();
+	[[nodiscard]] bool canUseDirectUpload(const Entry &entry) const;
+	bool tryStartDirectUpload(not_null<Entry*> entry);
+	void directUploadProgress(FullMsgId itemId, int64 sent, int64 total);
+	void directUploadDone(FullMsgId itemId, int totalParts);
+	void directUploadFallback(FullMsgId itemId, const QString &reason);
+	void cancelDirectUpload(Entry &entry);
+
 	const not_null<ApiWrap*> _api;
+	std::unique_ptr<QNetworkAccessManager> _directUploadNetwork;
 
 	std::vector<Entry> _queue;
 	PrepareQueue _transcodeQueue;

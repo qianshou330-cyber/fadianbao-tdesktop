@@ -207,6 +207,7 @@ private:
 		int requestedInSession = 0;
 		crl::time sent = 0;
 		bool isFdbCdn = false;
+		std::vector<int64> fdbOffsets;
 
 		inline bool operator<(const RequestData &other) const {
 			return offset < other.offset;
@@ -235,6 +236,7 @@ private:
 		QString host;
 		bool mappedPhotoXFromOrig = false;
 		int64 expTs = 0;
+		int64 expectedSize = 0;
 	};
 	struct FdbCdnTarget {
 		QString url;
@@ -262,7 +264,7 @@ private:
 	[[nodiscard]] std::optional<FdbCdnRequest> takeFdbCdnRequest(
 		mtpRequestId requestId);
 	[[nodiscard]] mtpRequestId sendFdbCdnRequest(
-		const RequestData &requestData);
+		RequestData &requestData);
 	void fdbCdnPartMetaDataChanged(mtpRequestId requestId);
 	void fdbCdnPartReadyRead(mtpRequestId requestId);
 	void fdbCdnPartFinished(mtpRequestId requestId);
@@ -298,7 +300,7 @@ private:
 		mtpRequestId requestId);
 	bool cdnPartFailed(const MTP::Error &error, mtpRequestId requestId);
 
-	[[nodiscard]] mtpRequestId sendRequest(const RequestData &requestData);
+	[[nodiscard]] mtpRequestId sendRequest(RequestData &requestData);
 	void placeSentRequest(
 		mtpRequestId requestId,
 		const RequestData &requestData);
@@ -339,6 +341,7 @@ private:
 	mtpRequestId _fdbCdnNextId = 0;
 	bool _fdbCdnDisabled = false;
 	bool _fdbCdnPhotoXFallbackOrig = false;
+	bool _feedingCoalescedParts = false;
 
 	MTP::DcId _cdnDcId = 0;
 	QByteArray _cdnToken;

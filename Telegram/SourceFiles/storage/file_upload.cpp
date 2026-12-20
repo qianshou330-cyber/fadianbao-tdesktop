@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/abstract_box.h"
 #include "boxes/premium_limits_box.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "core/file_location.h"
 #include "core/mime_type.h"
 #include "data/data_document.h"
@@ -23,8 +24,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/media_video_encode.h"
+#include "storage/fdb_direct_upload.h"
 #include "storage/file_download.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_account.h"
@@ -34,32 +37,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/toast/toast.h"
 
 #include <QtCore/QFileInfo>
+#include <QtNetwork/QNetworkAccessManager>
+
+#include <algorithm>
 
 namespace Storage {
 namespace {
 
-// max 1mb uploaded at the same time in each session
-constexpr auto kMaxUploadPerSession = 1024 * 1024;
+// max 2mb (4 x 512kb) uploaded at the same time in each session
+constexpr auto kMaxUploadPerSession = 2 * 1024 * 1024;
 
 constexpr auto kDocumentMaxPartsCountDefault = 4000;
 
 // 32kb for tiny document ( < 1mb )
 constexpr auto kDocumentUploadPartSize0 = 32 * 1024;
 
-// 64kb for little document ( <= 32mb )
-constexpr auto kDocumentUploadPartSize1 = 64 * 1024;
-
-// 128kb for small document ( <= 375mb )
-constexpr auto kDocumentUploadPartSize2 = 128 * 1024;
-
-// 256kb for medium document ( <= 750mb )
+// 256kb for small/medium document ( 1mb .. < 4mb )
 constexpr auto kDocumentUploadPartSize3 = 256 * 1024;
 
-// 512kb for large document ( > 10mb or <= 1500mb )
+// 512kb for large document ( >= 4mb )
 constexpr auto kDocumentUploadPartSize4 = 512 * 1024;
-
-// One part each half second, if not uploaded faster.
-constexpr auto kUploadRequestInterval = crl::time(250);
 
 // How much time without upload causes additional session kill.
 constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
@@ -67,16 +64,45 @@ constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
 // How much wait after session kill before killing another one.
 constexpr auto kWaitForNormalizeTimeout = 8 * crl::time(1000);
 
+constexpr auto kInitialSessionsCount = 2;
 constexpr auto kMaxSessionsCount = 8;
-constexpr auto kFastRequestThreshold = 1 * crl::time(1000);
-constexpr auto kSlowRequestThreshold = 8 * crl::time(1000);
+constexpr auto kFastRequestThreshold = crl::time(2500);
+constexpr auto kSlowRequestThreshold = 10 * crl::time(1000);
 
-// Request is 'fast' if it was done in less than 1s and
-// (it-s size + queued before size) >= 512kb.
+// Request is 'fast' if it was done in less than 2.5s and
+// (its size + queued before size) >= 512kb.
 constexpr auto kAcceptAsFastIfTotalAtLeast = 512 * 1024;
 
 [[nodiscard]] const char *ThumbnailFormat(const QString &mime) {
 	return Core::IsMimeSticker(mime) ? "WEBP" : "JPG";
+}
+
+[[nodiscard]] QString ResolveDirectUploadKind(const FilePrepareResult &file) {
+	if (file.type == SendMediaType::Photo) {
+		return u"image"_q;
+	} else if (file.type == SendMediaType::Round) {
+		return u"video"_q;
+	} else if (file.type == SendMediaType::Audio) {
+		return u"voice"_q;
+	}
+	if (!file.forceFile) {
+		const auto mime = file.filemime.trimmed().toLower();
+		if (mime.startsWith(u"video/"_q)) {
+			return u"video"_q;
+		}
+		if (mime.startsWith(u"image/"_q)) {
+			return u"image"_q;
+		}
+		const auto lowerName = file.filename.trimmed().toLower();
+		if (lowerName.endsWith(u".mp4"_q)
+			|| lowerName.endsWith(u".mov"_q)
+			|| lowerName.endsWith(u".m4v"_q)
+			|| lowerName.endsWith(u".mkv"_q)
+			|| lowerName.endsWith(u".webm"_q)) {
+			return u"video"_q;
+		}
+	}
+	return u"file"_q;
 }
 
 } // namespace
@@ -108,6 +134,13 @@ struct Uploader::Entry {
 	ushort docPartsWaiting = 0;
 	bool preparing = false;
 	std::shared_ptr<std::atomic<bool>> cancelPreparing;
+
+	std::shared_ptr<FdbDirectUploader> directUploader;
+	bool directUploadAttempted = false;
+	bool directUploadActive = false;
+	bool directUploadDone = false;
+	bool directUploadFallback = false;
+	int directUploadParts = 0;
 
 };
 
@@ -148,25 +181,22 @@ Uploader::Entry::Entry(
 
 void Uploader::Entry::setDocSize(int64 size) {
 	docSize = size;
-	constexpr auto limit0 = 1024 * 1024;
-	constexpr auto limit1 = 32 * limit0;
-	constexpr auto limitBig = 10 * limit0;
-	if (docSize > limitBig) {
+	constexpr auto kSmallFileLimit = int64(1024 * 1024);
+	constexpr auto kLargeChunkFrom = int64(4 * 1024 * 1024);
+	if (docSize >= kLargeChunkFrom) {
 		setPartSize(kDocumentUploadPartSize4);
-	} else if (docSize >= limit0 || !setPartSize(kDocumentUploadPartSize0)) {
-		if (docSize > limit1 || !setPartSize(kDocumentUploadPartSize1)) {
-			if (!setPartSize(kDocumentUploadPartSize2)) {
-				if (!setPartSize(kDocumentUploadPartSize3)) {
-					setPartSize(kDocumentUploadPartSize4);
-				}
-			}
+	} else if (docSize >= kSmallFileLimit) {
+		if (!setPartSize(kDocumentUploadPartSize3)) {
+			setPartSize(kDocumentUploadPartSize4);
 		}
+	} else if (!setPartSize(kDocumentUploadPartSize0)) {
+		setPartSize(kDocumentUploadPartSize3);
 	}
 }
 
 bool Uploader::Entry::setPartSize(int partSize) {
 	docPartSize = partSize;
-	docPartsCount = (docSize + docPartSize - 1) / docPartSize;
+	docPartsCount = ushort((docSize + docPartSize - 1) / docPartSize);
 	return (docPartsCount <= kDocumentMaxPartsCountDefault);
 }
 
@@ -749,6 +779,7 @@ void Uploader::failed(FullMsgId itemId) {
 		if (i->cancelPreparing) {
 			i->cancelPreparing->store(true);
 		}
+		cancelDirectUpload(*i);
 		const auto entry = std::move(*i);
 		_queue.erase(i);
 		notifyFailed(entry);
@@ -814,6 +845,251 @@ void Uploader::stopSessions() {
 	}
 }
 
+not_null<QNetworkAccessManager*> Uploader::directUploadNetwork() {
+	if (!_directUploadNetwork) {
+		_directUploadNetwork = std::make_unique<QNetworkAccessManager>();
+		_directUploadNetwork->setRedirectPolicy(
+			QNetworkRequest::ManualRedirectPolicy);
+	}
+	return _directUploadNetwork.get();
+}
+
+bool Uploader::canUseDirectUpload(const Entry &entry) const {
+	if (entry.preparing
+		|| entry.directUploadAttempted
+		|| entry.directUploadActive
+		|| entry.directUploadDone
+		|| entry.directUploadFallback
+		|| !entry.file
+		|| !entry.file->id) {
+		return false;
+	}
+	if (Core::IsAppLaunched()) {
+		const auto &proxy = Core::App().settings().proxy();
+		if (proxy.isEnabled()
+			&& proxy.selected().type == MTP::ProxyData::Type::Mtproto) {
+			return false;
+		}
+	}
+	const auto type = entry.file->type;
+	auto fileSize = int64(0);
+	if (type == SendMediaType::Photo) {
+		if (entry.partsSent > 0
+			|| entry.partsWaiting > 0
+			|| entry.file->fileparts.empty()) {
+			return false;
+		}
+		fileSize = entry.file->partssize;
+	} else if (type == SendMediaType::File
+		|| type == SendMediaType::ThemeFile
+		|| type == SendMediaType::Audio
+		|| type == SendMediaType::Round) {
+		if (entry.docPartsSent > 0
+			|| entry.docPartsWaiting > 0
+			|| (entry.file->content.isEmpty() && entry.file->filepath.isEmpty())) {
+			return false;
+		}
+		fileSize = entry.docSize;
+	} else {
+		return false;
+	}
+	const auto cfg = session().appConfig().directUploadConfig();
+	return cfg.enabled
+		&& !cfg.baseUrl.isEmpty()
+		&& !cfg.token.isEmpty()
+		&& (fileSize >= cfg.minBytes);
+}
+
+bool Uploader::tryStartDirectUpload(not_null<Entry*> entry) {
+	if (!canUseDirectUpload(*entry)) {
+		return false;
+	}
+	const auto cfg = session().appConfig().directUploadConfig();
+	const auto &file = *entry->file;
+	const auto isPhoto = (file.type == SendMediaType::Photo);
+
+	FdbDirectUploadParams params;
+	params.baseUrl = cfg.baseUrl;
+	params.token = cfg.token;
+	params.kind = ResolveDirectUploadKind(file);
+	params.chunkBytes = cfg.chunkBytes;
+	params.concurrency = cfg.concurrency;
+	params.mtprotoFileId = file.id;
+
+	if (isPhoto) {
+		auto photoName = file.filename;
+		if (photoName.isEmpty()) {
+			photoName = u"photo.jpg"_q;
+		} else if (!photoName.endsWith(u".jpg"_q, Qt::CaseInsensitive)) {
+			photoName += u".jpg"_q;
+		}
+		params.fileName = std::move(photoName);
+		params.mimeType = file.filemime.isEmpty()
+			? u"image/jpeg"_q
+			: file.filemime;
+		params.sizeBytes = file.partssize;
+		params.slicedParts = file.fileparts;
+	} else {
+		params.fileName = file.filename.isEmpty()
+			? u"file.bin"_q
+			: file.filename;
+		params.mimeType = file.filemime.isEmpty()
+			? u"application/octet-stream"_q
+			: file.filemime;
+		params.sizeBytes = entry->docSize;
+		if (!file.content.isEmpty()) {
+			params.content = file.content;
+		} else {
+			params.filepath = file.filepath;
+		}
+		if (!file.thumbbytes.isEmpty() && !Core::IsMimeSticker(file.filemime)) {
+			params.posterBytes = file.thumbbytes;
+		}
+	}
+
+	const auto itemId = entry->itemId;
+	const auto weak = base::make_weak(this);
+	FdbDirectUploadCallbacks callbacks;
+	callbacks.onProgress = [weak, itemId](int64 sent, int64 total) {
+		if (const auto strong = weak.get()) {
+			strong->directUploadProgress(itemId, sent, total);
+		}
+	};
+	callbacks.onDone = [weak, itemId](int totalParts) {
+		if (const auto strong = weak.get()) {
+			strong->directUploadDone(itemId, totalParts);
+		}
+	};
+	callbacks.onFallback = [weak, itemId](const QString &reason) {
+		if (const auto strong = weak.get()) {
+			strong->directUploadFallback(itemId, reason);
+		}
+	};
+
+	entry->directUploadAttempted = true;
+	auto uploader = std::make_shared<FdbDirectUploader>(
+		directUploadNetwork().get(),
+		std::move(params),
+		std::move(callbacks));
+	if (!uploader->start()) {
+		entry->directUploadFallback = true;
+		return false;
+	}
+	entry->directUploadActive = true;
+	entry->directUploader = std::move(uploader);
+	return true;
+}
+
+void Uploader::directUploadProgress(
+		FullMsgId itemId,
+		int64 sent,
+		int64 total) {
+	const auto i = ranges::find(_queue, itemId, &Entry::itemId);
+	if (i == end(_queue) || !i->directUploadActive) {
+		return;
+	}
+	auto &entry = *i;
+	const auto clampedSent = std::clamp<int64>(sent, 0, total);
+	if (entry.file->type == SendMediaType::Photo) {
+		entry.sentSize = clampedSent;
+		const auto photo = session().data().photo(entry.file->id);
+		if (photo->uploading()) {
+			photo->uploadingData->size = entry.file->partssize;
+			photo->uploadingData->offset = std::min(
+				photo->uploadingData->size,
+				entry.sentSize);
+		}
+		_photoProgress.fire_copy(itemId);
+	} else if (entry.file->type == SendMediaType::File
+		|| entry.file->type == SendMediaType::ThemeFile
+		|| entry.file->type == SendMediaType::Audio
+		|| entry.file->type == SendMediaType::Round) {
+		entry.docSentSize = clampedSent;
+		const auto document = session().data().document(entry.file->id);
+		if (document->uploading()) {
+			document->uploadingData->offset = std::min(
+				document->uploadingData->size,
+				entry.docSentSize);
+		}
+		_documentProgress.fire_copy(itemId);
+	}
+}
+
+void Uploader::directUploadDone(FullMsgId itemId, int totalParts) {
+	const auto i = ranges::find(_queue, itemId, &Entry::itemId);
+	if (i == end(_queue)) {
+		return;
+	}
+	auto &entry = *i;
+	entry.directUploadActive = false;
+	entry.directUploadDone = true;
+	entry.directUploadParts = std::max(1, totalParts);
+	entry.directUploader = nullptr;
+
+	if (entry.file->type == SendMediaType::Photo) {
+		entry.sentSize = entry.file->partssize;
+		const auto photo = session().data().photo(entry.file->id);
+		if (photo->uploading()) {
+			photo->uploadingData->size = entry.file->partssize;
+			photo->uploadingData->offset = entry.file->partssize;
+		}
+		_photoProgress.fire_copy(itemId);
+	} else if (entry.file->type == SendMediaType::File
+		|| entry.file->type == SendMediaType::ThemeFile
+		|| entry.file->type == SendMediaType::Audio
+		|| entry.file->type == SendMediaType::Round) {
+		entry.docSentSize = entry.docSize;
+		const auto document = session().data().document(entry.file->id);
+		if (document->uploading()) {
+			document->uploadingData->offset = document->uploadingData->size;
+		}
+		_documentProgress.fire_copy(itemId);
+	}
+
+	if (!_queue.empty() && itemId == _queue.front().itemId) {
+		maybeFinishFront();
+	}
+	maybeSend();
+}
+
+void Uploader::directUploadFallback(
+		FullMsgId itemId,
+		const QString &reason) {
+	(void)reason;
+	const auto i = ranges::find(_queue, itemId, &Entry::itemId);
+	if (i == end(_queue)) {
+		return;
+	}
+	auto &entry = *i;
+	entry.directUploadActive = false;
+	entry.directUploadFallback = true;
+	entry.directUploader = nullptr;
+	if (entry.file->type == SendMediaType::Photo) {
+		entry.sentSize = 0;
+		const auto photo = session().data().photo(entry.file->id);
+		if (photo->uploading()) {
+			photo->uploadingData->offset = 0;
+		}
+	} else if (entry.file->type == SendMediaType::File
+		|| entry.file->type == SendMediaType::ThemeFile
+		|| entry.file->type == SendMediaType::Audio
+		|| entry.file->type == SendMediaType::Round) {
+		entry.docSentSize = 0;
+		const auto document = session().data().document(entry.file->id);
+		if (document->uploading()) {
+			document->uploadingData->offset = 0;
+		}
+	}
+	maybeSend();
+}
+
+void Uploader::cancelDirectUpload(Entry &entry) {
+	if (const auto uploader = base::take(entry.directUploader)) {
+		uploader->cancel();
+	}
+	entry.directUploadActive = false;
+}
+
 QByteArray Uploader::readDocPart(not_null<Entry*> entry) {
 	const auto checked = [&](QByteArray result) {
 		if ((entry->file->type == SendMediaType::File
@@ -833,8 +1109,8 @@ QByteArray Uploader::readDocPart(not_null<Entry*> entry) {
 	};
 	const auto &content = entry->file->content;
 	if (!content.isEmpty()) {
-		const auto offset = entry->docPartsSent * entry->docPartSize;
-		return checked(content.mid(offset, entry->docPartSize));
+		const auto offset = int64(entry->docPartsSent) * int64(entry->docPartSize);
+		return checked(content.mid(qsizetype(offset), entry->docPartSize));
 	} else if (!entry->docFile) {
 		const auto filepath = entry->file->filepath;
 		entry->docFile = std::make_unique<QFile>(filepath);
@@ -847,8 +1123,11 @@ QByteArray Uploader::readDocPart(not_null<Entry*> entry) {
 
 bool Uploader::canAddDcIndex() const {
 	const auto count = int(_sentPerDcIndex.size());
+	if (count < kInitialSessionsCount) {
+		return true;
+	}
 	return (count < kMaxSessionsCount)
-		&& (count == int(_dcIndicesWithFastRequests.size()));
+		&& (int(_dcIndicesWithFastRequests.size()) >= count);
 }
 
 std::optional<uchar> Uploader::chooseDcIndexForNextRequest(
@@ -890,8 +1169,13 @@ Uploader::Entry *Uploader::chooseEntryForNextRequest() {
 		if (i->preparing) {
 			continue;
 		}
-		if (i->partsSent < i->parts->size()
-			|| i->docPartsSent < i->docPartsCount) {
+		const auto isPhoto = (i->file->type == SendMediaType::Photo);
+		const auto skipParts = isPhoto
+			&& (i->directUploadActive || i->directUploadDone);
+		const auto skipDoc = !isPhoto
+			&& (i->directUploadActive || i->directUploadDone);
+		if ((!skipParts && i->partsSent < i->parts->size())
+			|| (!skipDoc && i->docPartsSent < i->docPartsCount)) {
 			return &*i;
 		}
 	}
@@ -900,9 +1184,12 @@ Uploader::Entry *Uploader::chooseEntryForNextRequest() {
 
 auto Uploader::sendPart(not_null<Entry*> entry, uchar dcIndex)
 -> SendResult {
+	const auto isPhoto = (entry->file->type == SendMediaType::Photo);
+	const auto skipParts = isPhoto
+		&& (entry->directUploadActive || entry->directUploadDone);
 	return !_pendingFromRemovedDcIndices.empty()
 		? sendPendingPart(entry, dcIndex)
-		: (entry->partsSent < entry->parts->size())
+		: (!skipParts && entry->partsSent < entry->parts->size())
 		? sendSlicedPart(entry, dcIndex)
 		: sendDocPart(entry, dcIndex);
 }
@@ -1040,35 +1327,50 @@ void Uploader::maybeSend() {
 		_stopSessionsTimer.cancel();
 	}
 
+	const auto hasActiveDirectUpload = ranges::any_of(
+		_queue,
+		&Entry::directUploadActive);
+	if (!hasActiveDirectUpload) {
+		for (auto &entry : _queue) {
+			if (canUseDirectUpload(entry)) {
+				if (tryStartDirectUpload(&entry)) {
+					break;
+				}
+			}
+		}
+	}
+
 	auto usedDcIndices = base::flat_set<uchar>();
 	while (true) {
+		if (!chooseEntryForNextRequest()) {
+			break;
+		}
 		const auto maybeDcIndex = chooseDcIndexForNextRequest(usedDcIndices);
 		if (!maybeDcIndex.has_value()) {
 			break;
 		}
 		const auto dcIndex = *maybeDcIndex;
+		auto dcFull = false;
 		while (true) {
 			const auto entry = chooseEntryForNextRequest();
 			if (!entry) {
+				_nextTimer.cancel();
 				return;
 			}
 			const auto result = sendPart(entry, dcIndex);
 			if (result == SendResult::DcIndexFull) {
-				return;
+				dcFull = true;
+				break;
 			} else if (result == SendResult::Success) {
 				break;
 			}
 			// If this entry failed, we try the next one.
 		}
-		if (_sentPerDcIndex[dcIndex] >= kAcceptAsFastIfTotalAtLeast) {
+		if (dcFull || _sentPerDcIndex[dcIndex] >= kMaxUploadPerSession) {
 			usedDcIndices.emplace(dcIndex);
 		}
 	}
-	if (usedDcIndices.empty()) {
-		_nextTimer.cancel();
-	} else {
-		_nextTimer.callOnce(kUploadRequestInterval);
-	}
+	_nextTimer.cancel();
 }
 
 void Uploader::cancel(FullMsgId itemId) {
@@ -1126,6 +1428,7 @@ void Uploader::clear() {
 		if (entry.cancelPreparing) {
 			entry.cancelPreparing->store(true);
 		}
+		cancelDirectUpload(entry);
 	}
 	_transcodeQueue.list.clear();
 	_archiveQueue.list.clear();
@@ -1167,8 +1470,8 @@ void Uploader::partLoaded(const MTPBool &result, mtpRequestId requestId) {
 	const auto slow = (duration >= kSlowRequestThreshold);
 
 	if (slowish) {
-		_dcIndicesWithFastRequests.clear();
 		if (slow) {
+			_dcIndicesWithFastRequests.remove(request.dcIndex);
 			const auto elapsed = (now - _latestDcIndexRemoved);
 			const auto remove = (elapsed >= kWaitForNormalizeTimeout);
 			if (remove && _sentPerDcIndex.size() > 1) {
@@ -1176,12 +1479,16 @@ void Uploader::partLoaded(const MTPBool &result, mtpRequestId requestId) {
 				removeDcIndex();
 				_latestDcIndexRemoved = now;
 			} else {
-				DEBUG_LOG(("Uploader: Slow request, clear fast records."));
+				DEBUG_LOG(("Uploader: Slow request on dc %1.").arg(request.dcIndex));
 			}
 		} else {
-			DEBUG_LOG(("Uploader: Slow-ish request, clear fast records."));
+			// Do not wipe _dcIndicesWithFastRequests on a single transient
+			// cross-border RTT spike so Windows is never pinned to 1 session.
+			DEBUG_LOG(("Uploader: Transient slow-ish request (%1ms) on dc %2."
+				).arg(duration
+				).arg(request.dcIndex));
 		}
-	} else if (request.sent > _latestDcIndexAdded
+	} else if (request.sent >= _latestDcIndexAdded
 		&& (request.queued + bytes >= kAcceptAsFastIfTotalAtLeast)) {
 		if (_dcIndicesWithFastRequests.emplace(request.dcIndex).second) {
 			DEBUG_LOG(("Uploader: Mark %1 of %2 as fast."
@@ -1264,10 +1571,16 @@ void Uploader::removeDcIndex() {
 void Uploader::maybeFinishFront() {
 	while (!_queue.empty()) {
 		const auto &entry = _queue.front();
-		if (entry.partsSent >= entry.parts->size()
-			&& entry.docPartsSent >= entry.docPartsCount
-			&& !entry.partsWaiting
-			&& !entry.docPartsWaiting) {
+		if (entry.preparing || entry.directUploadActive) {
+			break;
+		}
+		const auto isPhoto = (entry.file->type == SendMediaType::Photo);
+		const auto partsComplete = (isPhoto && entry.directUploadDone)
+			|| (entry.partsSent >= entry.parts->size() && !entry.partsWaiting);
+		const auto docComplete = (!isPhoto && entry.directUploadDone)
+			|| (entry.docPartsSent >= entry.docPartsCount
+				&& !entry.docPartsWaiting);
+		if (partsComplete && docComplete) {
 			finishFront();
 		} else {
 			break;
@@ -1298,11 +1611,16 @@ void Uploader::finishFront() {
 			photoFilename += u".jpg"_q;
 		}
 		const auto md5 = entry.file->filemd5;
-		const auto file = MTP_inputFile(
-			MTP_long(entry.file->id),
-			MTP_int(entry.parts->size()),
-			MTP_string(photoFilename),
-			MTP_bytes(md5));
+		const auto file = entry.directUploadDone
+			? MTP_inputFileBig(
+				MTP_long(entry.file->id),
+				MTP_int(std::max(1, entry.directUploadParts)),
+				MTP_string(photoFilename))
+			: MTP_inputFile(
+				MTP_long(entry.file->id),
+				MTP_int(entry.parts->size()),
+				MTP_string(photoFilename),
+				MTP_bytes(md5));
 		auto ready = UploadedMedia{
 			.id = entry.file->id,
 			.fullId = entry.itemId,
@@ -1336,19 +1654,25 @@ void Uploader::finishFront() {
 		|| entry.file->type == SendMediaType::ThemeFile
 		|| entry.file->type == SendMediaType::Audio
 		|| entry.file->type == SendMediaType::Round) {
-		QByteArray docMd5(32, Qt::Uninitialized);
-		hashMd5Hex(entry.md5Hash.result(), docMd5.data());
-
-		const auto file = (entry.docSize > kUseBigFilesFrom)
+		const auto file = entry.directUploadDone
+			? MTP_inputFileBig(
+				MTP_long(entry.file->id),
+				MTP_int(std::max(1, entry.directUploadParts)),
+				MTP_string(entry.file->filename))
+			: (entry.docSize > kUseBigFilesFrom)
 			? MTP_inputFileBig(
 				MTP_long(entry.file->id),
 				MTP_int(entry.docPartsCount),
 				MTP_string(entry.file->filename))
-			: MTP_inputFile(
-				MTP_long(entry.file->id),
-				MTP_int(entry.docPartsCount),
-				MTP_string(entry.file->filename),
-				MTP_bytes(docMd5));
+			: [&] {
+				QByteArray docMd5(32, Qt::Uninitialized);
+				hashMd5Hex(entry.md5Hash.result(), docMd5.data());
+				return MTP_inputFile(
+					MTP_long(entry.file->id),
+					MTP_int(entry.docPartsCount),
+					MTP_string(entry.file->filename),
+					MTP_bytes(docMd5));
+			}();
 		const auto thumb = [&]() -> std::optional<MTPInputFile> {
 			if (entry.parts->empty()) {
 				return std::nullopt;
