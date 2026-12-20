@@ -748,15 +748,19 @@ private:
 		}
 		QJsonArray partNums;
 		auto added = 0;
+		auto requestedHead = 0;
 		for (const auto pn : _pendingParts) {
 			if (!_presignedUrls.contains(pn)) {
+				if (requestedHead == 0) {
+					requestedHead = pn;
+				}
 				partNums.push_back(pn);
 				if (++added >= kPresignBatchSize) {
 					break;
 				}
 			}
 		}
-		if (partNums.isEmpty()) {
+		if (partNums.isEmpty() || requestedHead <= 0) {
 			return;
 		}
 		QJsonObject body;
@@ -773,14 +777,18 @@ private:
 		}
 		_presignReply = reply;
 		const auto weak = weak_from_this();
-		QObject::connect(reply, &QNetworkReply::finished, reply, [weak, reply] {
-			if (const auto strong = weak.lock()) {
-				strong->handlePresignFinished(reply);
-			}
-		});
+		QObject::connect(
+			reply,
+			&QNetworkReply::finished,
+			reply,
+			[weak, reply, requestedHead] {
+				if (const auto strong = weak.lock()) {
+					strong->handlePresignFinished(reply, requestedHead);
+				}
+			});
 	}
 
-	void handlePresignFinished(QNetworkReply *reply) {
+	void handlePresignFinished(QNetworkReply *reply, int requestedHead) {
 		if (_cancelled || _finished || reply != _presignReply) {
 			return;
 		}
@@ -792,6 +800,7 @@ private:
 		QObject::disconnect(reply, nullptr, nullptr, nullptr);
 		reply->deleteLater();
 
+		auto missingHeadPart = false;
 		if (netErr == QNetworkReply::NoError && status == 200) {
 			const auto doc = QJsonDocument::fromJson(bodyBytes);
 			if (doc.isObject()) {
@@ -811,17 +820,23 @@ private:
 						++inserted;
 					}
 				}
-				if (inserted > 0) {
+				const auto headSatisfied = _presignedUrls.contains(requestedHead);
+				if (inserted > 0 && headSatisfied) {
 					_presignRetries = 0;
 					pumpQueue();
 					return;
 				}
+				if (inserted > 0 && !headSatisfied) {
+					missingHeadPart = true;
+				}
 			}
 		}
 
-		const auto reason = QStringLiteral("presign-http-%1-err-%2")
-			.arg(status)
-			.arg(int(netErr));
+		const auto reason = missingHeadPart
+			? QStringLiteral("presign-missing-part-%1").arg(requestedHead)
+			: QStringLiteral("presign-http-%1-err-%2")
+				.arg(status)
+				.arg(int(netErr));
 		if (_ossPartsSucceeded == 0 && !_triedCdnChunked) {
 			switchToCdnChunked(reason);
 			return;

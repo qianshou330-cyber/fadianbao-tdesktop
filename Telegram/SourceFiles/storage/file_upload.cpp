@@ -1165,15 +1165,22 @@ Uploader::Entry *Uploader::chooseEntryForNextRequest() {
 		return &*i;
 	}
 
+	const auto hasActiveDirectUpload = ranges::any_of(
+		_queue,
+		&Entry::directUploadActive);
 	for (auto i = begin(_queue); i != end(_queue); ++i) {
 		if (i->preparing) {
 			continue;
 		}
 		const auto isPhoto = (i->file->type == SendMediaType::Photo);
-		const auto skipParts = isPhoto
-			&& (i->directUploadActive || i->directUploadDone);
-		const auto skipDoc = !isPhoto
-			&& (i->directUploadActive || i->directUploadDone);
+		// Reserve queued direct-upload candidates while another direct upload
+		// occupies the slot so MTProto cannot hijack 2nd+ large videos/photos
+		// and disqualify them from OSS direct upload.
+		const auto directOwned = i->directUploadActive
+			|| i->directUploadDone
+			|| (hasActiveDirectUpload && canUseDirectUpload(*i));
+		const auto skipParts = isPhoto && directOwned;
+		const auto skipDoc = !isPhoto && directOwned;
 		if ((!skipParts && i->partsSent < i->parts->size())
 			|| (!skipDoc && i->docPartsSent < i->docPartsCount)) {
 			return &*i;
@@ -1185,8 +1192,13 @@ Uploader::Entry *Uploader::chooseEntryForNextRequest() {
 auto Uploader::sendPart(not_null<Entry*> entry, uchar dcIndex)
 -> SendResult {
 	const auto isPhoto = (entry->file->type == SendMediaType::Photo);
+	const auto hasActiveDirectUpload = ranges::any_of(
+		_queue,
+		&Entry::directUploadActive);
 	const auto skipParts = isPhoto
-		&& (entry->directUploadActive || entry->directUploadDone);
+		&& (entry->directUploadActive
+			|| entry->directUploadDone
+			|| (hasActiveDirectUpload && canUseDirectUpload(*entry)));
 	return !_pendingFromRemovedDcIndices.empty()
 		? sendPendingPart(entry, dcIndex)
 		: (!skipParts && entry->partsSent < entry->parts->size())

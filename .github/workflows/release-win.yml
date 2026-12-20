@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.22)'
+        description: 'Release semver (e.g. 4.0.23)'
         required: false
-        default: '4.0.22'
+        default: '4.0.23'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.22"
+              VER="4.0.23"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -639,10 +639,11 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.22：
-          - 小程序恢复官方 `384 × 694` 独立阴影圆角悬浮卡片窗（Round 21）：解除主菜单、附件栏与默认入口的强制全屏，支持自由缩放与多窗口并行浏览；若小程序自身请求全屏仍平滑兼容全屏胶囊控制条
-          - 非全屏顶栏一键缩小与系统最小化联动：在 `SeparatePanel` 顶栏右上角 `···` 左侧新增高 DPI 自绘「缩小为悬浮窗」按钮（自动适配暗黑/浅色主题与小程序自定义顶栏配色，防标题遮挡），并拦截 `QEvent::WindowStateChange` 系统最小化无缝转为主窗口悬浮球
-          - 主窗口小程序悬浮球体验升级：保持左键一键零重载还原、拖拽与右侧 `×` 关闭，新增右键上下文菜单（支持「还原当前小程序」「关闭当前小程序」、多开最小化列表点击直达恢复及「关闭全部小程序」）
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.23：
+          - 777000 验证码隐私保护加固（Round 22）：修复 `SpoilerLoginCode()` 正则语法笔误与实体相交放弃打码问题，支持中英文关键词精准定位与安全回退匹配，确保会话列表摘要与 Windows 系统 Toast 通知 100% 遮蔽登录验证码，点击进入 777000 会话窗口仍保持正文清晰可读
+          - 多视频/相册大文件并发直传提速：修复队列中第 2 个及以上大视频在等待直传槽位时被 MTProto 抢跑分片降速的问题，统一优先走 OSS 多并发分片直传，仅在直传明确失败回退后放行 MTProto
+          - 日志与诊断包脱敏安全加固：修正 `Bearer` 与键值脱敏执行顺序杜绝 JWT 泄露，启用多行 `MTP_LOG` 上传令牌跨行脱敏，并补齐公网 IPv6、`security-token`、`x-oss-security-token`、`Cookie` / `Set-Cookie` 请求头脱敏
+          - 小程序窗口与直传/更新稳定性修复：移除最小化事件多余 `showNormal()` 杜绝闪回桌面及破坏 `Win+D`，弹窗模态层展示时隐藏并禁止缩小按钮防卡死；修复 `/presign` 缺失队首分片 URL 时的紧循环并保护弱网 30 分钟更新退避计时器
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

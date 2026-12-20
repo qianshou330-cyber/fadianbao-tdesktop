@@ -2580,10 +2580,10 @@ void Updater::handleTimeout() {
 		};
 		reset(_httpImplementation);
 		reset(_mtpImplementation);
-		if (!tryLoaders()) {
-			cSetLastUpdateCheck(0);
-			_timer.callOnce(kCheckTimeout);
-		}
+		// tryLoaders() fires _failed -> handleFailed() when all checkers fail,
+		// which clears lastUpdateCheck and arms kFailedRetryTimeout (30 min).
+		// Do not overwrite that long backoff timer with kCheckTimeout (20 s).
+		tryLoaders();
 	} else if (_action == Action::Loading) {
 		LOG(("Update Error: Update package download timed out."));
 		_failed.fire({});

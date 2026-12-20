@@ -18,6 +18,8 @@ Header-only so adding diagnostics does not require modifying PCH (stdafx.h) or C
 #include <QtCore/QUrl>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <map>
 
 namespace FdbDiagnostics {
@@ -57,6 +59,251 @@ inline bool IsPublicIpv4(int a, int b, int c, int d) {
 		return false;
 	}
 	return true;
+}
+
+inline bool ParseIpv6(QStringView raw, std::array<uint16_t, 8> &groups) {
+	groups.fill(0);
+	if (raw.size() < 2 || raw.size() > 45) {
+		return false;
+	}
+	const auto doubleColon = raw.indexOf(QStringLiteral("::"));
+	if (doubleColon >= 0
+		&& raw.indexOf(QStringLiteral("::"), doubleColon + 2) >= 0) {
+		return false;
+	}
+
+	const auto parseSegment = [](
+			QStringView seg,
+			std::array<uint16_t, 8> &out,
+			std::size_t &count,
+			bool allowTrailingIpv4) -> bool {
+		if (seg.isEmpty()) {
+			return true;
+		}
+		qsizetype pos = 0;
+		while (pos <= seg.size()) {
+			const auto nextColon = seg.indexOf(QLatin1Char(':'), pos);
+			const auto part = (nextColon < 0)
+				? seg.mid(pos)
+				: seg.mid(pos, nextColon - pos);
+			if (part.isEmpty()) {
+				return false;
+			}
+			const auto isLast = (nextColon < 0);
+			if (isLast && allowTrailingIpv4 && part.contains(QLatin1Char('.'))) {
+				if (count + 2 > 8) {
+					return false;
+				}
+				int octets[4] = {};
+				auto oIdx = 0;
+				qsizetype dPos = 0;
+				while (dPos <= part.size()) {
+					if (oIdx >= 4) {
+						return false;
+					}
+					const auto nextDot = part.indexOf(QLatin1Char('.'), dPos);
+					const auto oct = (nextDot < 0)
+						? part.mid(dPos)
+						: part.mid(dPos, nextDot - dPos);
+					if (oct.isEmpty() || oct.size() > 3) {
+						return false;
+					}
+					if (oct.size() > 1 && oct.at(0) == QLatin1Char('0')) {
+						return false;
+					}
+					auto okOct = false;
+					const auto val = oct.toInt(&okOct, 10);
+					if (!okOct || val < 0 || val > 255) {
+						return false;
+					}
+					octets[oIdx++] = val;
+					if (nextDot < 0) {
+						break;
+					}
+					dPos = nextDot + 1;
+				}
+				if (oIdx != 4) {
+					return false;
+				}
+				out[count++] = uint16_t((octets[0] << 8) | octets[1]);
+				out[count++] = uint16_t((octets[2] << 8) | octets[3]);
+				return true;
+			}
+			if (part.size() > 4 || count >= 8) {
+				return false;
+			}
+			uint16_t value = 0;
+			for (const auto ch : part) {
+				const auto u = ch.unicode();
+				uint16_t nibble = 0;
+				if (u >= u'0' && u <= u'9') {
+					nibble = uint16_t(u - u'0');
+				} else if (u >= u'a' && u <= u'f') {
+					nibble = uint16_t(10 + (u - u'a'));
+				} else if (u >= u'A' && u <= u'F') {
+					nibble = uint16_t(10 + (u - u'A'));
+				} else {
+					return false;
+				}
+				value = uint16_t((value << 4) | nibble);
+			}
+			out[count++] = value;
+			if (isLast) {
+				break;
+			}
+			pos = nextColon + 1;
+		}
+		return true;
+	};
+
+	if (doubleColon < 0) {
+		std::size_t count = 0;
+		return parseSegment(raw, groups, count, true) && (count == 8);
+	}
+
+	std::array<uint16_t, 8> head{};
+	std::array<uint16_t, 8> tail{};
+	std::size_t headCount = 0;
+	std::size_t tailCount = 0;
+	const auto left = raw.mid(0, doubleColon);
+	const auto right = raw.mid(doubleColon + 2);
+	if (!parseSegment(left, head, headCount, false)
+		|| !parseSegment(right, tail, tailCount, true)) {
+		return false;
+	}
+	if (headCount + tailCount >= 8) {
+		return false;
+	}
+	for (std::size_t i = 0; i < headCount; ++i) {
+		groups[i] = head[i];
+	}
+	const auto tailStart = std::size_t(8) - tailCount;
+	for (std::size_t i = 0; i < tailCount; ++i) {
+		groups[tailStart + i] = tail[i];
+	}
+	return true;
+}
+
+inline bool IsPublicIpv6(const std::array<uint16_t, 8> &g) {
+	// IPv4-mapped IPv6 (::ffff:a.b.c.d)
+	if (g[0] == 0 && g[1] == 0 && g[2] == 0 && g[3] == 0 && g[4] == 0
+		&& g[5] == 0xffffu) {
+		return IsPublicIpv4(
+			int((g[6] >> 8) & 0xffu),
+			int(g[6] & 0xffu),
+			int((g[7] >> 8) & 0xffu),
+			int(g[7] & 0xffu));
+	}
+	// NAT64 well-known prefix (64:ff9b::/96)
+	if (g[0] == 0x0064u && g[1] == 0xff9bu
+		&& g[2] == 0 && g[3] == 0 && g[4] == 0 && g[5] == 0) {
+		return IsPublicIpv4(
+			int((g[6] >> 8) & 0xffu),
+			int(g[6] & 0xffu),
+			int((g[7] >> 8) & 0xffu),
+			int(g[7] & 0xffu));
+	}
+	// Global Unicast 2000::/3
+	if ((g[0] & 0xe000u) != 0x2000u) {
+		return false;
+	}
+	// RFC 3849 documentation prefix 2001:db8::/32
+	if (g[0] == 0x2001u && g[1] == 0x0db8u) {
+		return false;
+	}
+	// RFC 5180 benchmarking prefix 2001:2::/48
+	if (g[0] == 0x2001u && g[1] == 0x0002u && g[2] == 0x0000u) {
+		return false;
+	}
+	// RFC 9637 documentation prefix 3fff::/20
+	if (g[0] == 0x3fffu && g[1] < 0x1000u) {
+		return false;
+	}
+	return true;
+}
+
+inline void RedactPublicIpv6InPlace(QString &out) {
+	if (!out.contains(QLatin1Char(':'))) {
+		return;
+	}
+	static const QRegularExpression kBracketedIpv6Re(
+		QStringLiteral(
+			"\\[([0-9A-Fa-f:.]{2,45})(?:%[A-Za-z0-9_.\\-]+)?\\]"
+			"(?::(\\d{1,5}))?"));
+	{
+		auto it = kBracketedIpv6Re.globalMatch(out);
+		if (it.hasNext()) {
+			QString result;
+			result.reserve(out.size());
+			qsizetype lastPos = 0;
+			while (it.hasNext()) {
+				const auto m = it.next();
+				std::array<uint16_t, 8> groups{};
+				if (!ParseIpv6(m.capturedView(1), groups)
+					|| !IsPublicIpv6(groups)) {
+					continue;
+				}
+				const auto portStr = m.captured(2);
+				auto validPort = false;
+				if (!portStr.isEmpty()) {
+					auto okPort = false;
+					const auto port = portStr.toInt(&okPort);
+					validPort = okPort && (port >= 1 && port <= 65535);
+				}
+				result.append(out.mid(lastPos, m.capturedStart() - lastPos));
+				if (validPort) {
+					result.append(QStringLiteral("[REDACTED_IP]:[PORT]"));
+				} else {
+					result.append(QStringLiteral("[REDACTED_IP]"));
+					if (!portStr.isEmpty()) {
+						result.append(QLatin1Char(':'));
+						result.append(portStr);
+					}
+				}
+				lastPos = m.capturedEnd();
+			}
+			if (lastPos > 0) {
+				result.append(out.mid(lastPos));
+				out = std::move(result);
+			}
+		}
+	}
+
+	if (!out.contains(QLatin1Char(':'))) {
+		return;
+	}
+	static const QRegularExpression kBareIpv6Re(
+		QStringLiteral(
+			"(?<![0-9A-Za-z])"
+			"("
+			"::(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6}"
+			"(?::\\d{1,3}(?:\\.\\d{1,3}){3})?|\\d{1,3}(?:\\.\\d{1,3}){3})"
+			"|[0-9A-Fa-f]{1,4}:(?:[0-9A-Fa-f]{0,4}:){1,6}"
+			"(?:[0-9A-Fa-f]{1,4}|\\d{1,3}(?:\\.\\d{1,3}){3})?"
+			")"
+			"(?:%[A-Za-z0-9_.\\-]+)?"
+			"(?![0-9A-Za-z])"));
+	auto it = kBareIpv6Re.globalMatch(out);
+	if (!it.hasNext()) {
+		return;
+	}
+	QString result;
+	result.reserve(out.size());
+	qsizetype lastPos = 0;
+	while (it.hasNext()) {
+		const auto m = it.next();
+		std::array<uint16_t, 8> groups{};
+		if (!ParseIpv6(m.capturedView(1), groups) || !IsPublicIpv6(groups)) {
+			continue;
+		}
+		result.append(out.mid(lastPos, m.capturedStart() - lastPos));
+		result.append(QStringLiteral("[REDACTED_IP]"));
+		lastPos = m.capturedEnd();
+	}
+	if (lastPos > 0) {
+		result.append(out.mid(lastPos));
+		out = std::move(result);
+	}
 }
 
 inline void RedactPublicIpv4InPlace(QString &out) {
@@ -148,11 +395,12 @@ inline QString RedactSensitiveText(
 		|| input.contains(QStringLiteral("token"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("autologin_token"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("x-oss-"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("cookie"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("password"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("passwd"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("pwd="), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("secret"), Qt::CaseInsensitive)
-		|| input.contains(QStringLiteral("bearer "), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("bearer"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("authorization"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("jwt"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("phone_code"), Qt::CaseInsensitive)
@@ -179,10 +427,38 @@ inline QString RedactSensitiveText(
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kFdbMediaRefRe, QStringLiteral("\\1[REDACTED]"));
 
+	// Enable DotMatchesEverythingOption so multi-line MTP_LOG dumps of
+	// jsonObjectValue { key: "fdb_direct_upload_token", value: { jsonString value: "..." } }
+	// are always redacted across newlines.
 	static const QRegularExpression kMtpDirectUploadTokenRe(
-		QStringLiteral("(fdb_direct_upload_token[\"']?[^\\r\\n]{0,120}?value\\s*[:=]\\s*[\"'])([^\"'\\s,}]+)"),
-		QRegularExpression::CaseInsensitiveOption);
+		QStringLiteral("(fdb_direct_upload_token[\"']?.{0,240}?value\\s*[:=]\\s*[\"']?)(?![{\\[\\s\"'])([^\"'\\s,}\\]\\r\\n]+)"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
 	out.replace(kMtpDirectUploadTokenRe, QStringLiteral("\\1[REDACTED]"));
+
+	// Run Bearer/Auth-scheme and Cookie header redaction BEFORE kKeyValueSecretRe
+	// so "Authorization: Bearer <JWT>" redacts the JWT instead of stripping only
+	// "Bearer", and multi-pair Cookie/Set-Cookie headers are redacted in full.
+	static const QRegularExpression kBearerRe(
+		QStringLiteral("(Bearer\\s+)([^\\s\"',;}\\]<>]+)"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kBearerRe, QStringLiteral("\\1[REDACTED]"));
+
+	static const QRegularExpression kAuthSchemeHeaderRe(
+		QStringLiteral("(Authorization[\"']?\\s*[:=]\\s*[\"']?(?:Basic|Digest|Token)\\s+)([^\\s\"',;}\\]<>]+)"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kAuthSchemeHeaderRe, QStringLiteral("\\1[REDACTED]"));
+
+	static const QRegularExpression kCookieQuotedRe(
+		QStringLiteral("([\"']?(?:set-)?cookie[\"']?\\s*[:=]\\s*)([\"'])([^\"'\\r\\n]*)\\2"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kCookieQuotedRe, QStringLiteral("\\1\\2[REDACTED]\\2"));
+
+	static const QRegularExpression kCookieHeaderRe(
+		QStringLiteral("((?:^|[\\s,;{\\[])(?:set-)?cookie\\s*:\\s*)(?!\\[REDACTED\\])([^\"'\\r\\n}\\]]+)"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::MultilineOption);
+	out.replace(kCookieHeaderRe, QStringLiteral("\\1[REDACTED]"));
 
 	static const QRegularExpression kKeyValueSecretRe(
 		QStringLiteral(
@@ -190,22 +466,21 @@ inline QString RedactSensitiveText(
 			"(sig|signature|signature_b64|token|access_token|refresh_token|"
 			"auth_token|id_token|session_token|bot_token|autologin_token|"
 			"x-fdb-upload-token|fdb_direct_upload_token|upload_token|"
+			"security-token|security_token|"
 			"x-oss-signature|x-oss-credential|x-oss-security-token|"
+			"cookie|set-cookie|"
 			"password|passwd|pwd|secret|jwt|authorization|"
 			"code|phone_code|otp|initData|tgWebAuth\\w*)"
 			"([\"']?\\s*[:=]\\s*[\"']?)"
+			"(?!(?:Bearer|Basic|Digest|Token)\\s+\\[REDACTED\\])"
 			"([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kKeyValueSecretRe, QStringLiteral("\\1\\2\\3[REDACTED]"));
 
-	static const QRegularExpression kBearerRe(
-		QStringLiteral("(Bearer\\s+)([^\\s\"',;}\\]<>]+)"),
-		QRegularExpression::CaseInsensitiveOption);
-	out.replace(kBearerRe, QStringLiteral("\\1[REDACTED]"));
-
 	RedactLocalUserPathsInPlace(out);
 
 	if (redactPhones) {
+		RedactPublicIpv6InPlace(out);
 		RedactPublicIpv4InPlace(out);
 
 		static const QRegularExpression kCnPhoneRe(

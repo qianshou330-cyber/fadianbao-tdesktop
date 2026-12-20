@@ -1950,6 +1950,7 @@ Panel::Panel(Args &&args)
 					&& !_fullscreen.current()
 					&& !_minimized
 					&& !_hiddenForPayment
+					&& !_layerShown
 					&& !_closeRequested
 					&& !_handlingWindowMinimize
 					&& _widget->isMinimized()) {
@@ -1968,12 +1969,14 @@ Panel::Panel(Args &&args)
 							|| self->_fullscreen.current()
 							|| self->_minimized
 							|| self->_hiddenForPayment
-							|| self->_closeRequested) {
+							|| self->_layerShown
+							|| self->_closeRequested
+							|| !widget->isMinimized()) {
 							return;
 						}
-						if (widget->isMinimized()) {
-							widget->showNormal();
-						}
+						// Do not call widget->showNormal() here: restoring before
+						// hideForStacking() flashes the window onto desktop and breaks
+						// Windows Win+D. Panel::restore() clears Qt::WindowMinimized.
 						self->minimize();
 					});
 				}
@@ -2517,10 +2520,7 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 			fullscreen);
 	});
 	updateCapsuleVisibility();
-	updateNormalMinimizeButtonGeometry();
-	if (_normalMinimizeButton) {
-		_normalMinimizeButton->raise();
-	}
+	updateNormalMinimizeButton();
 
 	return true;
 }
@@ -4565,6 +4565,7 @@ void Panel::showBox(
 	if (const auto widget = _webview ? _webview->window.widget() : nullptr) {
 		_layerShown = true;
 		updateCapsuleVisibility();
+		updateNormalMinimizeButton();
 		const auto hideNow = !widget->isHidden();
 		const auto raw = box.data();
 		_webview->boxes.push_back(raw);
@@ -4587,6 +4588,7 @@ void Panel::showBox(
 					layoutButtons();
 				}
 				updateCapsuleVisibility();
+				updateNormalMinimizeButton();
 			}
 		}, _webview->boxesLifetime);
 
@@ -4916,10 +4918,11 @@ void Panel::setupNormalMinimizeButton() {
 			const auto self = weak.get();
 			return self
 				&& !self->_fullscreen.current()
-				&& !self->_minimized;
+				&& !self->_minimized
+				&& !self->_layerShown;
 		},
 		[weak] {
-			if (const auto self = weak.get()) {
+			if (const auto self = weak.get(); self && !self->_layerShown) {
 				self->minimize();
 			}
 		});
@@ -4974,7 +4977,8 @@ void Panel::clampNormalTitleWidth() {
 		|| !_widget
 		|| !_normalMinimizeButton
 		|| _fullscreen.current()
-		|| _minimized) {
+		|| _minimized
+		|| _layerShown) {
 		return;
 	}
 	const auto title = _normalTitleWidget.data();
@@ -5021,7 +5025,9 @@ void Panel::updateNormalMinimizeButton() {
 	if (_externalShell || !_widget || !_normalMinimizeButton) {
 		return;
 	}
-	const auto shouldShow = !_fullscreen.current() && !_minimized;
+	const auto shouldShow = !_fullscreen.current()
+		&& !_minimized
+		&& !_layerShown;
 	if (shouldShow) {
 		updateNormalMinimizeButtonGeometry();
 	}
@@ -5050,7 +5056,7 @@ void Panel::openCapsuleMenu(QPoint globalPos) {
 }
 
 void Panel::minimize() {
-	if (_minimized || _closeRequested) {
+	if (_minimized || _closeRequested || _layerShown) {
 		return;
 	}
 	_minimized = true;

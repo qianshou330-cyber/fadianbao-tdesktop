@@ -167,29 +167,293 @@ template <typename T>
 	});
 }
 
+[[nodiscard]] bool IsAsciiWordChar(QChar ch) {
+	const auto u = ch.unicode();
+	return (u >= u'0' && u <= u'9')
+		|| (u >= u'A' && u <= u'Z')
+		|| (u >= u'a' && u <= u'z')
+		|| (u == u'_');
+}
+
+[[nodiscard]] bool IsCompactDateEightDigits(QStringView view) {
+	if (view.size() != 8) {
+		return false;
+	}
+	for (const auto ch : view) {
+		const auto u = ch.unicode();
+		if (u < u'0' || u > u'9') {
+			return false;
+		}
+	}
+	const auto year = view.mid(0, 4).toInt();
+	const auto month = view.mid(4, 2).toInt();
+	const auto day = view.mid(6, 2).toInt();
+	return (year >= 1970 && year <= 2099)
+		&& (month >= 1 && month <= 12)
+		&& (day >= 1 && day <= 31);
+}
+
+[[nodiscard]] bool IsLikelyLoginCodeCandidate(
+		const QString &text,
+		int start,
+		int length,
+		int minLength,
+		bool afterKeyword) {
+	const auto textSize = int(text.size());
+	if (start < 0 || length <= 0 || start + length > textSize) {
+		return false;
+	}
+	const auto end = start + length;
+	const auto view = QStringView(text).mid(start, length);
+	auto digitCount = 0;
+	auto hyphenCount = 0;
+	auto hyphenPos = -1;
+	for (auto idx = 0; idx < length; ++idx) {
+		const auto u = view.at(idx).unicode();
+		if (u >= u'0' && u <= u'9') {
+			++digitCount;
+		} else if (u == u'-') {
+			if (idx == 0 || idx + 1 == length || hyphenCount > 0) {
+				return false;
+			}
+			++hyphenCount;
+			hyphenPos = idx;
+		} else {
+			return false;
+		}
+	}
+	if (digitCount < minLength || digitCount > 8) {
+		return false;
+	}
+	if (hyphenCount == 1) {
+		// Reject year-month patterns like 2026-12 or 2025-5.
+		const auto leftLen = hyphenPos;
+		const auto rightLen = length - hyphenPos - 1;
+		if (leftLen == 4 && rightLen >= 1 && rightLen <= 2) {
+			const auto year = view.mid(0, 4).toInt();
+			const auto month = view.mid(hyphenPos + 1).toInt();
+			if (year >= 1970 && year <= 2099 && month >= 1 && month <= 12) {
+				return false;
+			}
+		}
+	}
+	if (start > 0) {
+		const auto prev = text.at(start - 1);
+		const auto pu = prev.unicode();
+		if (IsAsciiWordChar(prev)
+			|| pu == u'#'
+			|| pu == u'+'
+			|| pu == u'/'
+			|| pu == u'\\') {
+			return false;
+		}
+		if (!afterKeyword && pu == u'-') {
+			return false;
+		}
+		if (pu == u'-'
+			&& start >= 2
+			&& text.at(start - 2).unicode() >= u'0'
+			&& text.at(start - 2).unicode() <= u'9') {
+			return false;
+		}
+		if ((pu == u'.' || pu == u':')
+			&& start >= 2
+			&& text.at(start - 2).unicode() >= u'0'
+			&& text.at(start - 2).unicode() <= u'9') {
+			return false;
+		}
+	}
+	if (end < textSize) {
+		const auto next = text.at(end);
+		const auto nu = next.unicode();
+		if (IsAsciiWordChar(next)
+			|| nu == u'-'
+			|| nu == u'/'
+			|| nu == u'\\') {
+			return false;
+		}
+		if ((nu == u'.' || nu == u':')
+			&& end + 1 < textSize
+			&& text.at(end + 1).unicode() >= u'0'
+			&& text.at(end + 1).unicode() <= u'9') {
+			return false;
+		}
+	}
+	if (!afterKeyword && hyphenCount == 0 && IsCompactDateEightDigits(view)) {
+		return false;
+	}
+	return true;
+}
+
+[[nodiscard]] bool PrecededByNonCodeLabel(const QString &text, int start) {
+	if (start <= 0) {
+		return false;
+	}
+	const auto windowStart = std::max(0, start - 20);
+	const auto prefix = text.mid(windowStart, start - windowStart);
+	static const QRegularExpression kNonCodeLabelRe(
+		u"(?:订单号|单号|编号|尾号|手机号?|电话|账号|帐号|用户\\s*ID|"
+		u"\\border(?:\\s*(?:id|no\\.?|#))?|"
+		u"\\bphone(?:\\s*number)?|\\btel|\\bmobile|"
+		u"\\b(?:user|account|chat|msg|message|peer|ticket|case|ref|reference)"
+		u"[\\s_\\-]*(?:id|no\\.?|#))"
+		u"[\\s:：=\\-—#\\(\\[【「\"']*$"_q,
+		QRegularExpression::CaseInsensitiveOption);
+	return kNonCodeLabelRe.match(prefix).hasMatch();
+}
+
+[[nodiscard]] std::optional<std::pair<int, int>> FindLoginCodeRange(
+		const QString &text,
+		int minLength) {
+	if (int(text.size()) < minLength) {
+		return std::nullopt;
+	}
+	// Pass 1a: Prioritize Chinese/English verification code keywords followed
+	// by a 4-8 (or 5-8 for 777000) digit code, fixing upstream (?!\w\-) typo.
+	static const QRegularExpression kAfterKeywordRe(
+		u"(?:验证码|登录码|登陆码|校验码|确认码|安全码|动态码|"
+		u"\\b(?:login|verification|verify|confirmation|confirm|security|"
+		u"auth(?:entication)?|pass|one[\\s\\-]?time)?\\s*code\\b|\\botp\\b)"
+		u"(?:\\s*[\\(（][^\\r\\n\\)）]{1,24}[\\)）])?"
+		u"(?:\\s+for\\s+[^\\r\\n.,!?。，！？:：]{1,24})?"
+		u"(?:[\\s:：\\-—=]{0,4}(?:是|为|為|\\bis\\b))?"
+		u"[\\s:：\\-—=\\(\\)（）\\[\\]【】「」『』\"']{0,6}"
+		u"(\\d[\\d\\-]{2,7}\\d)(?![A-Za-z0-9_\\-])"_q,
+		QRegularExpression::CaseInsensitiveOption);
+	auto afterIt = kAfterKeywordRe.globalMatch(text);
+	while (afterIt.hasNext()) {
+		const auto m = afterIt.next();
+		const auto start = int(m.capturedStart(1));
+		const auto length = int(m.capturedLength(1));
+		if (IsLikelyLoginCodeCandidate(text, start, length, minLength, true)) {
+			return std::pair{ start, length };
+		}
+	}
+
+	// Pass 1b: Code placed immediately before the keyword
+	// (e.g. "12345 is your verification code" / "12345 是您的验证码").
+	static const QRegularExpression kBeforeKeywordRe(
+		u"(?<![A-Za-z0-9_\\-#])(\\d[\\d\\-]{2,7}\\d)(?![A-Za-z0-9_\\-])"
+		u"\\s*(?:is\\s+(?:your\\s+)?(?:[A-Za-z]+\\s+){0,2}(?:pass)?code\\b|"
+		u"是(?:您的|你的)?[^\\r\\n.,!?。，！？]{0,12}"
+		u"(?:验证码|登录码|登陆码|校验码|确认码|安全码|动态码))"_q,
+		QRegularExpression::CaseInsensitiveOption);
+	auto beforeIt = kBeforeKeywordRe.globalMatch(text);
+	while (beforeIt.hasNext()) {
+		const auto m = beforeIt.next();
+		const auto start = int(m.capturedStart(1));
+		const auto length = int(m.capturedLength(1));
+		if (IsLikelyLoginCodeCandidate(text, start, length, minLength, false)) {
+			return std::pair{ start, length };
+		}
+	}
+
+	// Pass 2: Safe fallback global iteration, skipping dates, phones,
+	// and order/account IDs so leading numbers never steal the spoiler.
+	static const QRegularExpression kFallbackCodeRe(
+		u"(?<![A-Za-z0-9_\\-#])(\\d[\\d\\-]{2,7}\\d)(?![A-Za-z0-9_\\-])"_q);
+	auto fallbackIt = kFallbackCodeRe.globalMatch(text);
+	while (fallbackIt.hasNext()) {
+		const auto m = fallbackIt.next();
+		const auto start = int(m.capturedStart(1));
+		const auto length = int(m.capturedLength(1));
+		if (!IsLikelyLoginCodeCandidate(text, start, length, minLength, false)) {
+			continue;
+		}
+		if (PrecededByNonCodeLabel(text, start)) {
+			continue;
+		}
+		return std::pair{ start, length };
+	}
+	return std::nullopt;
+}
+
 [[nodiscard]] TextWithEntities SpoilerLoginCode(
 		TextWithEntities text,
 		int minLength = 4) {
-	const auto innerMin = QString::number(std::max(minLength - 2, 0));
-	const auto r = QRegularExpression(
-		u"(?<![\\w\\-#])(\\d[\\d\\-]{"_q
-			+ innerMin
-			+ u",6}\\d)(?!\\w\\-)"_q);
-	const auto m = r.match(text.text);
-	if (!m.hasMatch()) {
+	const auto found = FindLoginCodeRange(text.text, minLength);
+	if (!found) {
 		return text;
 	}
-	const auto codeStart = int(m.capturedStart(1));
-	const auto codeLength = int(m.capturedLength(1));
-	auto i = text.entities.begin();
-	const auto e = text.entities.end();
-	while (i != e && i->offset() < codeStart) {
-		if (i->offset() + i->length() > codeStart) {
-			return text; // Entities should not intersect code.
+	auto spoilerStart = found->first;
+	auto spoilerEnd = spoilerStart + found->second;
+
+	// First merge any existing overlapping Spoiler entities to a fixed point
+	// so we never emit duplicate or partially overlapping Spoilers.
+	auto expanded = true;
+	while (expanded) {
+		expanded = false;
+		for (const auto &entity : text.entities) {
+			if (entity.type() != EntityType::Spoiler) {
+				continue;
+			}
+			const auto eStart = entity.offset();
+			const auto eEnd = eStart + entity.length();
+			if (eStart < spoilerEnd && eEnd > spoilerStart) {
+				if (eStart < spoilerStart) {
+					spoilerStart = eStart;
+					expanded = true;
+				}
+				if (eEnd > spoilerEnd) {
+					spoilerEnd = eEnd;
+					expanded = true;
+				}
+			}
 		}
-		++i;
 	}
-	text.entities.insert(i, { EntityType::Spoiler, codeStart, codeLength });
+
+	EntitiesInText updated;
+	updated.reserve(text.entities.size() + 2);
+	for (const auto &entity : text.entities) {
+		const auto eStart = entity.offset();
+		const auto eEnd = eStart + entity.length();
+		const auto intersects = (eStart < spoilerEnd) && (eEnd > spoilerStart);
+		if (!intersects) {
+			updated.push_back(entity);
+			continue;
+		}
+		if (entity.type() == EntityType::Spoiler) {
+			// Merged into [spoilerStart, spoilerEnd).
+			continue;
+		}
+		if (entity.type() == EntityType::Code
+			|| entity.type() == EntityType::Pre) {
+			// Code/Pre suppress nested Spoiler rendering in Ui::Text::String;
+			// split around the code range so Spoiler always masks the digits.
+			if (eStart < spoilerStart) {
+				updated.push_back(EntityInText(
+					entity.type(),
+					eStart,
+					spoilerStart - eStart,
+					entity.data()));
+			}
+			if (eEnd > spoilerEnd) {
+				updated.push_back(EntityInText(
+					entity.type(),
+					spoilerEnd,
+					eEnd - spoilerEnd,
+					entity.data()));
+			}
+			continue;
+		}
+		// Keep Bold / Italic / Underline / StrikeOut / etc.; Spoiler layers
+		// safely alongside them in both dialog previews and Toast notifications.
+		updated.push_back(entity);
+	}
+	updated.push_back(EntityInText(
+		EntityType::Spoiler,
+		spoilerStart,
+		spoilerEnd - spoilerStart));
+	std::stable_sort(
+		updated.begin(),
+		updated.end(),
+		[](const EntityInText &a, const EntityInText &b) {
+			if (a.offset() != b.offset()) {
+				return a.offset() < b.offset();
+			}
+			return a.length() > b.length();
+		});
+	text.entities = std::move(updated);
 	return text;
 }
 
