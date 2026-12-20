@@ -242,6 +242,7 @@ private:
 	};
 	class Button;
 	class FullscreenCapsule;
+	class NormalMinimizeButton;
 	struct Progress;
 	struct WebviewWithLifetime;
 
@@ -358,6 +359,10 @@ private:
 	void ensureCapsule();
 	void updateCapsuleGeometry();
 	void updateCapsuleVisibility();
+	void setupNormalMinimizeButton();
+	void updateNormalMinimizeButtonGeometry();
+	void updateNormalMinimizeButton();
+	void clampNormalTitleWidth();
 	void hideNativeTopRightFullScreenButtons();
 	void hideAllNativeFullScreenButtons();
 	void fillNativePanelMenu(const Ui::Menu::MenuCallback &callback);
@@ -389,6 +394,10 @@ private:
 	std::unique_ptr<RpWidget> _externalPanelParent;
 	std::unique_ptr<SeparatePanel> _widget;
 	std::unique_ptr<FullscreenCapsule> _capsule;
+	base::unique_qptr<NormalMinimizeButton> _normalMinimizeButton;
+	QPointer<RpWidget> _normalTitleWidget;
+	QPointer<RpWidget> _normalTitleBadge;
+	QPointer<RpWidget> _normalMenuButton;
 	base::unique_qptr<PopupMenu> _capsuleMenu;
 	std::unique_ptr<QObject> _applicationEventFilter;
 	std::unique_ptr<WebviewWithLifetime> _webview;
@@ -432,6 +441,8 @@ private:
 	bool _allowInsecureSsl : 1 = false;
 	bool _enterpriseFailoverTriggered : 1 = false;
 	bool _primaryNavigationDone : 1 = false;
+	bool _handlingWindowMinimize : 1 = false;
+	bool _clampingTitle : 1 = false;
 
 };
 

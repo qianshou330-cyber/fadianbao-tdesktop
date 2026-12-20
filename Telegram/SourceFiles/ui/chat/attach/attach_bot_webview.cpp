@@ -53,11 +53,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtCore/QUrlQuery>
 #include <QtCore/QtMath>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QEnterEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainterPath>
 #include <QtGui/QWindow>
@@ -1646,6 +1648,164 @@ void Panel::FullscreenCapsule::leaveEventHook(QEvent *e) {
 	setHovered(Segment::None);
 }
 
+class Panel::NormalMinimizeButton final : public RpWidget {
+public:
+	[[nodiscard]] static int ButtonSize() { return style::ConvertScale(36); }
+	[[nodiscard]] static int GapFromMenu() { return style::ConvertScale(6); }
+
+	NormalMinimizeButton(
+		not_null<SeparatePanel*> parent,
+		Fn<bool()> allowVisible,
+		Fn<void()> onClick);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void mouseMoveEvent(QMouseEvent *e) override;
+	void mousePressEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+	void enterEventHook(QEnterEvent *e) override;
+	void leaveEventHook(QEvent *e) override;
+	void setVisibleHook(bool visible) override;
+
+private:
+	const QPointer<SeparatePanel> _panel;
+	Fn<bool()> _allowVisible;
+	Fn<void()> _onClick;
+	bool _hovered = false;
+	bool _pressed = false;
+
+};
+
+Panel::NormalMinimizeButton::NormalMinimizeButton(
+	not_null<SeparatePanel*> parent,
+	Fn<bool()> allowVisible,
+	Fn<void()> onClick)
+: RpWidget(parent.get())
+, _panel(parent.get())
+, _allowVisible(std::move(allowVisible))
+, _onClick(std::move(onClick)) {
+	setMouseTracking(true);
+	setCursor(style::cur_pointer);
+	setToolTip(u"缩小为悬浮窗"_q);
+	setAccessibleName(u"缩小为悬浮窗"_q);
+	resize(ButtonSize(), ButtonSize());
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		update();
+	}, lifetime());
+}
+
+void Panel::NormalMinimizeButton::paintEvent(QPaintEvent *) {
+	if (_allowVisible && !_allowVisible()) {
+		return;
+	}
+	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
+
+	const auto palette = _panel ? _panel->titleOverridePalette() : nullptr;
+	if (_hovered || _pressed) {
+		const auto hoverBg = [&] {
+			if (palette) {
+				auto bg = palette->windowBgOver()->c;
+				const auto minAlpha = _pressed ? 44 : 26;
+				const auto targetAlpha = _pressed
+					? std::min(255, bg.alpha() * 2)
+					: bg.alpha();
+				bg.setAlpha(std::max(targetAlpha, minAlpha));
+				return bg;
+			}
+			return _pressed ? st::windowBgRipple->c : st::windowBgOver->c;
+		}();
+		const auto inset = style::ConvertScale(1.);
+		p.setPen(Qt::NoPen);
+		p.setBrush(hoverBg);
+		p.drawEllipse(QRectF(rect()).adjusted(inset, inset, -inset, -inset));
+	}
+
+	const auto iconFg = [&] {
+		if (palette) {
+			return (_hovered || _pressed)
+				? palette->windowFg()->c
+				: palette->boxTitleCloseFg()->c;
+		}
+		return (_hovered || _pressed)
+			? st::windowFgOver->c
+			: st::windowSubTextFg->c;
+	}();
+	const auto strokeW = style::ConvertScale(1.9);
+	auto pen = QPen(
+		iconFg,
+		strokeW,
+		Qt::SolidLine,
+		Qt::RoundCap,
+		Qt::RoundJoin);
+	p.setPen(pen);
+	p.setBrush(Qt::NoBrush);
+	const auto center = QRectF(rect()).center();
+	const auto halfLen = style::ConvertScale(6.0);
+	p.drawLine(
+		QPointF(center.x() - halfLen, center.y()),
+		QPointF(center.x() + halfLen, center.y()));
+}
+
+void Panel::NormalMinimizeButton::mouseMoveEvent(QMouseEvent *e) {
+	const auto inside = rect().contains(e->pos());
+	if (_hovered != inside) {
+		_hovered = inside;
+		update();
+	}
+	if (_pressed) {
+		e->accept();
+	}
+}
+
+void Panel::NormalMinimizeButton::mousePressEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	_pressed = true;
+	_hovered = rect().contains(e->pos());
+	e->accept();
+	update();
+}
+
+void Panel::NormalMinimizeButton::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton || !_pressed) {
+		return;
+	}
+	_pressed = false;
+	const auto inside = rect().contains(e->pos());
+	_hovered = inside;
+	e->accept();
+	update();
+	if (inside && _onClick) {
+		_onClick();
+	}
+}
+
+void Panel::NormalMinimizeButton::enterEventHook(QEnterEvent *) {
+	if (!_hovered) {
+		_hovered = true;
+		update();
+	}
+}
+
+void Panel::NormalMinimizeButton::leaveEventHook(QEvent *) {
+	if (_hovered) {
+		_hovered = false;
+		update();
+	}
+}
+
+void Panel::NormalMinimizeButton::setVisibleHook(bool visible) {
+	const auto allowed = visible && (!_allowVisible || _allowVisible());
+	if (!allowed) {
+		_hovered = false;
+		_pressed = false;
+	}
+	RpWidget::setVisibleHook(allowed);
+}
+
 Panel::WebviewWithLifetime::WebviewWithLifetime(
 	QWidget *parent,
 	Webview::WindowConfig config)
@@ -1725,8 +1885,10 @@ Panel::Panel(Args &&args)
 		}
 		layoutButtons();
 		updateCapsuleVisibility();
+		updateNormalMinimizeButton();
 		crl::on_main(_widget.get(), [=] {
 			updateCapsuleVisibility();
+			updateNormalMinimizeButton();
 		});
 		sendFullScreen();
 		sendSafeArea();
@@ -1738,6 +1900,7 @@ Panel::Panel(Args &&args)
 		if (!_externalShell && !_minimized) {
 			_fullscreen = fullscreen;
 			updateCapsuleVisibility();
+			updateNormalMinimizeButton();
 		}
 	}, _widget->lifetime());
 
@@ -1745,6 +1908,7 @@ Panel::Panel(Args &&args)
 		_widget->geometryValue(
 		) | rpl::on_next([=] {
 			updateCapsuleGeometry();
+			updateNormalMinimizeButtonGeometry();
 			if (_fullscreen.current() && !_minimized) {
 				hideNativeTopRightFullScreenButtons();
 			}
@@ -1758,8 +1922,10 @@ Panel::Panel(Args &&args)
 				}
 			}
 			updateCapsuleVisibility();
+			updateNormalMinimizeButtonGeometry();
 			crl::on_main(_widget.get(), [=] {
 				updateCapsuleVisibility();
+				updateNormalMinimizeButtonGeometry();
 			});
 		}, _widget->lifetime());
 
@@ -1780,8 +1946,40 @@ Panel::Panel(Args &&args)
 				|| type == QEvent::WindowActivate
 				|| type == QEvent::Show
 				|| type == QEvent::Hide) {
+				if (type == QEvent::WindowStateChange
+					&& !_fullscreen.current()
+					&& !_minimized
+					&& !_hiddenForPayment
+					&& !_closeRequested
+					&& !_handlingWindowMinimize
+					&& _widget->isMinimized()) {
+					_handlingWindowMinimize = true;
+					const auto weak = base::make_weak(this);
+					const auto widget = QPointer<SeparatePanel>(_widget.get());
+					QTimer::singleShot(0, _widget.get(), [weak, widget] {
+						const auto self = weak.get();
+						if (!self) {
+							return;
+						}
+						const auto resetGuard = gsl::finally([&] {
+							self->_handlingWindowMinimize = false;
+						});
+						if (!widget
+							|| self->_fullscreen.current()
+							|| self->_minimized
+							|| self->_hiddenForPayment
+							|| self->_closeRequested) {
+							return;
+						}
+						if (widget->isMinimized()) {
+							widget->showNormal();
+						}
+						self->minimize();
+					});
+				}
 				crl::on_main(_widget.get(), [=] {
 					updateCapsuleVisibility();
+					updateNormalMinimizeButtonGeometry();
 				});
 			}
 		}, _widget->lifetime());
@@ -1826,9 +2024,24 @@ Panel::Panel(Args &&args)
 		});
 	}, _widget->lifetime());
 
+	const auto childrenBeforeTitle = _widget->children().size();
 	setTitle(std::move(args.title));
+	if (!_externalShell && _widget->children().size() > childrenBeforeTitle) {
+		_normalTitleWidget = qobject_cast<RpWidget*>(
+			_widget->children().back());
+	}
 	_externalTitleBadgeVisible = (args.titleBadge.paint != nullptr);
+	const auto childrenBeforeBadge = _widget->children().size();
 	_widget->setTitleBadge(std::move(args.titleBadge));
+	if (!_externalShell
+		&& _externalTitleBadgeVisible
+		&& _widget->children().size() > childrenBeforeBadge) {
+		_normalTitleBadge = qobject_cast<RpWidget*>(
+			_widget->children().back());
+	}
+	if (!_externalShell) {
+		setupNormalMinimizeButton();
+	}
 
 	if (!showWebview(std::move(args), params)) {
 		if (_externalLayer) {
@@ -1858,6 +2071,7 @@ Panel::~Panel() {
 	closeExternalShellPopup();
 	_capsuleMenu = nullptr;
 	_capsule = nullptr;
+	_normalMinimizeButton = nullptr;
 	base::take(_webview);
 	_progress = nullptr;
 	_externalLayer = nullptr;
@@ -2032,6 +2246,10 @@ void Panel::requestActivate() {
 		}
 		return;
 	}
+	if (!_fullscreen.current() && _widget->isMinimized()) {
+		_widget->showNormal();
+	}
+	updateNormalMinimizeButton();
 	_widget->showAndActivate();
 	if (_fullscreen.current() && !_widget->isFullScreen()) {
 		_widget->toggleFullScreen(true);
@@ -2289,12 +2507,20 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	}, [=, progress = std::move(args.downloadsProgress)](
 			not_null<RpWidget*> button,
 			bool fullscreen) {
+		if (!fullscreen) {
+			_normalMenuButton = button.get();
+			updateNormalMinimizeButtonGeometry();
+		}
 		setupDownloadsProgress(
 			button,
 			rpl::duplicate(progress),
 			fullscreen);
 	});
 	updateCapsuleVisibility();
+	updateNormalMinimizeButtonGeometry();
+	if (_normalMinimizeButton) {
+		_normalMinimizeButton->raise();
+	}
 
 	return true;
 }
@@ -4067,6 +4293,9 @@ void Panel::processHeaderColor(const QJsonObject &args) {
 			sendExternalShellColors(_delegate->botThemeParams());
 		} else {
 			_widget->overrideTitleColor(color);
+			if (_normalMinimizeButton) {
+				_normalMinimizeButton->update();
+			}
 		}
 	};
 	if (const auto color = ParseColor(args["color"].toString())) {
@@ -4501,6 +4730,9 @@ void Panel::updateColorOverrides(const Webview::ThemeParams &params) {
 	}
 	if (!_headerColorReceived && params.titleBg.alpha() == 255) {
 		_widget->overrideTitleColor(params.titleBg);
+		if (_normalMinimizeButton) {
+			_normalMinimizeButton->update();
+		}
 	}
 	if (!_bodyColorReceived && params.bodyBg.alpha() == 255) {
 		overrideBodyColor(params.bodyBg);
@@ -4524,6 +4756,7 @@ void Panel::invoiceClosed(const QString &slug, const QString &status) {
 			_webview->window.setVisible(true);
 			_webview->window.focus();
 		} else {
+			updateNormalMinimizeButton();
 			_widget->showAndActivate();
 			if (_fullscreen.current() && !_widget->isFullScreen()) {
 				_widget->toggleFullScreen(true);
@@ -4672,6 +4905,133 @@ void Panel::updateCapsuleVisibility() {
 	}
 }
 
+void Panel::setupNormalMinimizeButton() {
+	if (_externalShell || !_widget || _normalMinimizeButton) {
+		return;
+	}
+	const auto weak = base::make_weak(this);
+	_normalMinimizeButton = base::make_unique_q<NormalMinimizeButton>(
+		_widget.get(),
+		[weak] {
+			const auto self = weak.get();
+			return self
+				&& !self->_fullscreen.current()
+				&& !self->_minimized;
+		},
+		[weak] {
+			if (const auto self = weak.get()) {
+				self->minimize();
+			}
+		});
+	_widget->widthValue(
+	) | rpl::on_next([weak] {
+		if (const auto self = weak.get()) {
+			self->updateNormalMinimizeButtonGeometry();
+		}
+	}, _normalMinimizeButton->lifetime());
+	if (const auto title = _normalTitleWidget.data()) {
+		title->geometryValue(
+		) | rpl::on_next([weak] {
+			if (const auto self = weak.get()) {
+				self->updateNormalMinimizeButtonGeometry();
+			}
+		}, _normalMinimizeButton->lifetime());
+	}
+	updateNormalMinimizeButton();
+}
+
+void Panel::updateNormalMinimizeButtonGeometry() {
+	if (_externalShell || !_widget || !_normalMinimizeButton) {
+		return;
+	}
+	const auto panelWidth = _widget->width();
+	if (panelWidth <= 0) {
+		return;
+	}
+	const auto padding = _widget->computePadding();
+	const auto btnSize = NormalMinimizeButton::ButtonSize();
+	if (_normalMinimizeButton->size() != QSize(btnSize, btnSize)) {
+		_normalMinimizeButton->resize(btnSize, btnSize);
+	}
+	const auto menuWidth = _normalMenuButton
+		? _normalMenuButton->width()
+		: st::separatePanelMenu.width;
+	const auto rightOffset = padding.right()
+		+ st::separatePanelClose.width
+		+ menuWidth
+		+ NormalMinimizeButton::GapFromMenu();
+	const auto menuCircleTop = padding.top()
+		+ st::separatePanelMenu.rippleAreaPosition.y();
+	const auto top = menuCircleTop
+		+ (st::separatePanelMenu.rippleAreaSize - btnSize) / 2;
+	_normalMinimizeButton->moveToRight(rightOffset, top, panelWidth);
+	clampNormalTitleWidth();
+}
+
+void Panel::clampNormalTitleWidth() {
+	if (_clampingTitle
+		|| _externalShell
+		|| !_widget
+		|| !_normalMinimizeButton
+		|| _fullscreen.current()
+		|| _minimized) {
+		return;
+	}
+	const auto title = _normalTitleWidget.data();
+	if (!title || title->isHidden()) {
+		return;
+	}
+	const auto panelWidth = _widget->width();
+	if (panelWidth <= 0) {
+		return;
+	}
+	const auto btnRect = _normalMinimizeButton->geometry();
+	const auto titleGap = style::ConvertScale(8);
+	const auto badge = _normalTitleBadge.data();
+	const auto badgeReserve = (badge && !badge->isHidden())
+		? (badge->width() + st::separatePanelTitleBadgeSkip * 2)
+		: 0;
+	const auto availableWidth = style::RightToLeft()
+		? (title->x() + title->width()
+			- (btnRect.x() + btnRect.width())
+			- titleGap
+			- badgeReserve)
+		: (btnRect.x() - titleGap - badgeReserve - title->x());
+	const auto maxWidth = std::max(style::ConvertScale(32), availableWidth);
+	if (title->width() <= maxWidth) {
+		return;
+	}
+	_clampingTitle = true;
+	const auto guard = gsl::finally([&] {
+		_clampingTitle = false;
+	});
+	title->resizeToWidth(maxWidth);
+	if (badge && !badge->isHidden()) {
+		const auto titleLeft = style::RightToLeft()
+			? (panelWidth - title->x() - title->width())
+			: title->x();
+		badge->moveToLeft(
+			titleLeft + title->width() + st::separatePanelTitleBadgeSkip,
+			title->y() + st::separatePanelTitleBadgeTop,
+			panelWidth);
+	}
+}
+
+void Panel::updateNormalMinimizeButton() {
+	if (_externalShell || !_widget || !_normalMinimizeButton) {
+		return;
+	}
+	const auto shouldShow = !_fullscreen.current() && !_minimized;
+	if (shouldShow) {
+		updateNormalMinimizeButtonGeometry();
+	}
+	_normalMinimizeButton->setVisible(shouldShow);
+	if (shouldShow) {
+		_normalMinimizeButton->raise();
+		_normalMinimizeButton->update();
+	}
+}
+
 void Panel::openCapsuleMenu(QPoint globalPos) {
 	if (!_widget || _minimized || _closeRequested) {
 		return;
@@ -4696,6 +5056,7 @@ void Panel::minimize() {
 	_minimized = true;
 	_capsuleMenu = nullptr;
 	updateCapsuleVisibility();
+	updateNormalMinimizeButton();
 	hideAllNativeFullScreenButtons();
 	postEvent("visibility_changed", QJsonObject{
 		{ u"is_visible"_q, false },
@@ -4721,6 +5082,10 @@ void Panel::restore() {
 			_webview->window.focus();
 		}
 	} else {
+		if (!_fullscreen.current() && _widget->isMinimized()) {
+			_widget->showNormal();
+		}
+		updateNormalMinimizeButton();
 		_widget->showAndActivate();
 		if (_fullscreen.current() && !_widget->isFullScreen()) {
 			_widget->toggleFullScreen(true);
@@ -4754,6 +5119,7 @@ void Panel::restore() {
 		updateCapsuleVisibility();
 		crl::on_main(_widget.get(), [=] {
 			updateCapsuleVisibility();
+			updateNormalMinimizeButtonGeometry();
 		});
 	}
 	postEvent("visibility_changed", QJsonObject{

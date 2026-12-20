@@ -33,6 +33,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/boxes/confirm_box.h"
 #include "ui/platform/ui_platform_window.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/emoji_config.h"
 #include "ui/painter.h"
 #include "ui/userpic_view.h"
@@ -44,7 +47,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 
 #include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_widgets.h"
 
+#include <QtGui/QContextMenuEvent>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainterPath>
@@ -72,7 +78,9 @@ protected:
 	void mousePressEvent(QMouseEvent *e) override;
 	void mouseMoveEvent(QMouseEvent *e) override;
 	void mouseReleaseEvent(QMouseEvent *e) override;
+	void contextMenuEvent(QContextMenuEvent *e) override;
 	void leaveEventHook(QEvent *e) override;
+	void setVisibleHook(bool visible) override;
 
 private:
 	static constexpr auto kShadowMarginBase = 4;
@@ -108,10 +116,12 @@ private:
 	[[nodiscard]] QRect pillRect() const;
 	[[nodiscard]] QRect closeRect() const;
 	void updateSizeForTitle();
+	void showContextMenu(QPoint globalPos);
 
 	const not_null<Controller*> _window;
 	const not_null<Main::Session*> _session;
 	base::weak_ptr<InlineBots::WebViewInstance> _instance;
+	base::unique_qptr<Ui::PopupMenu> _contextMenu;
 	UserData *_bot = nullptr;
 	Ui::PeerUserpicView _userpicView;
 	QString _title;
@@ -242,7 +252,7 @@ void MiniAppFloatingBubble::syncFromSession() {
 	_instance = top.instance;
 	_title = !top.title.isEmpty() ? top.title : u"小程序"_q;
 	_count = int(list.size());
-	setToolTip(u"点击恢复「%1」（可拖动）"_q.arg(_title));
+	setToolTip(u"点击恢复「%1」（可拖动，右键更多）"_q.arg(_title));
 	updateSizeForTitle();
 	clampToParent();
 	if (isBlockedByLock() || _window->isLayerShown()) {
@@ -369,12 +379,89 @@ void MiniAppFloatingBubble::paintEvent(QPaintEvent *e) {
 	p.drawLine(QPointF(c.x() + half, c.y() - half), QPointF(c.x() - half, c.y() + half));
 }
 
+void MiniAppFloatingBubble::showContextMenu(QPoint globalPos) {
+	if (isBlockedByLock() || _window->isLayerShown()) {
+		if (_contextMenu) {
+			_contextMenu->hideMenu(true);
+		}
+		hide();
+		return;
+	}
+	const auto list = _session->attachWebView().minimizedInstances();
+	if (list.empty()) {
+		_contextMenu = nullptr;
+		return;
+	}
+	const auto currentWeak = list.back().instance;
+	const auto attachWeak = base::make_weak(&_session->attachWebView());
+
+	_contextMenu = nullptr;
+	_contextMenu = base::make_unique_q<Ui::PopupMenu>(
+		this,
+		st::popupMenuWithIcons);
+	const auto addAction = Ui::Menu::CreateAddActionCallback(_contextMenu);
+	addAction(
+		u"还原当前小程序"_q,
+		[currentWeak] {
+			if (const auto strong = currentWeak.get()) {
+				strong->restore();
+			}
+		},
+		&st::menuIconExpand);
+	addAction(
+		u"关闭当前小程序"_q,
+		[currentWeak] {
+			if (const auto strong = currentWeak.get()) {
+				strong->close();
+			}
+		},
+		&st::menuIconCancel);
+	if (list.size() > 1) {
+		_contextMenu->addSeparator();
+		for (auto i = list.size(); i > 0; --i) {
+			const auto &item = list[i - 1];
+			const auto itemWeak = item.instance;
+			const auto itemTitle = !item.title.isEmpty()
+				? item.title
+				: u"小程序"_q;
+			addAction(
+				itemTitle,
+				[itemWeak] {
+					if (const auto strong = itemWeak.get()) {
+						strong->restore();
+					}
+				},
+				&st::menuIconBot);
+		}
+	}
+	_contextMenu->addSeparator();
+	addAction({
+		.text = u"关闭全部小程序"_q,
+		.handler = [attachWeak] {
+			if (const auto strong = attachWeak.get()) {
+				strong->closeAll();
+			}
+		},
+		.icon = &st::menuIconDeleteAttention,
+		.isAttention = true,
+	});
+	_contextMenu->popup(globalPos);
+}
+
 void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
 	if (isBlockedByLock() || _window->isLayerShown()) {
 		_pressed = false;
 		_pressedClose = false;
 		_dragging = false;
 		hide();
+		return;
+	}
+	if (e->button() == Qt::RightButton) {
+		_pressed = false;
+		_pressedClose = false;
+		_dragging = false;
+		e->accept();
+		showContextMenu(e->globalPos());
 		return;
 	}
 	if (e->button() != Qt::LeftButton) {
@@ -398,7 +485,7 @@ void MiniAppFloatingBubble::mouseMoveEvent(QMouseEvent *e) {
 		_hoveredClose = overClose;
 		setToolTip(_hoveredClose
 			? u"关闭小程序"_q
-			: u"点击恢复「%1」（可拖动）"_q.arg(_title));
+			: u"点击恢复「%1」（可拖动，右键更多）"_q.arg(_title));
 		update();
 	}
 	if (!_pressed) {
@@ -445,12 +532,37 @@ void MiniAppFloatingBubble::mouseReleaseEvent(QMouseEvent *e) {
 	}
 }
 
+void MiniAppFloatingBubble::contextMenuEvent(QContextMenuEvent *e) {
+	if (isBlockedByLock() || _window->isLayerShown()) {
+		hide();
+		e->accept();
+		return;
+	}
+	e->accept();
+	if (e->reason() == QContextMenuEvent::Mouse
+		&& _contextMenu
+		&& !_contextMenu->isHidden()) {
+		return;
+	}
+	showContextMenu(
+		(e->reason() == QContextMenuEvent::Mouse)
+			? e->globalPos()
+			: mapToGlobal(rect().center()));
+}
+
 void MiniAppFloatingBubble::leaveEventHook(QEvent *e) {
 	if (_hovered || _hoveredClose) {
 		_hovered = false;
 		_hoveredClose = false;
 		update();
 	}
+}
+
+void MiniAppFloatingBubble::setVisibleHook(bool visible) {
+	if (!visible && _contextMenu) {
+		_contextMenu->hideMenu(true);
+	}
+	Ui::RpWidget::setVisibleHook(visible);
 }
 
 class Show final : public Ui::Show {

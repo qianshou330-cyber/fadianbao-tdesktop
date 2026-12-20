@@ -339,7 +339,6 @@ void SetupMenuBots(
 						.bot = user,
 						.context = {
 							.controller = controller,
-							.fullscreen = true,
 						},
 						.source = InlineBots::WebViewSourceMainMenu(),
 					});

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.21)'
+        description: 'Release semver (e.g. 4.0.22)'
         required: false
-        default: '4.0.21'
+        default: '4.0.22'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.21"
+              VER="4.0.22"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -639,11 +639,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.21：
-          - 视频与大文件 OSS / ESA CDN 4 并发分片直传加速（Round 20）：新增 `FdbDirectUploader`（Qt 6 `QNetworkAccessManager` 4 并发 × `4 MiB` 分片直传阿里云 OSS V4 预签名 URL），支持后台异步计算 SHA-256 触发同账号零字节秒传、首片异常无缝切换 ESA HTTP/3 `cdn_chunked` 分片与单片 3 次重试，全链路失败自动无缝回退 MTProto 绝不阻断发送
-          - 彻底解锁 Windows MTProto 回落上传并发瓶颈：初始上传会话由 1 路提至 2 路（最高 8 路）、单会话并发上限由 `1 MiB` 翻倍至 `2 MiB`、移除 `250ms` 人工节流定时器、`kFastRequestThreshold` 放宽至 `2500ms` 且单次跨境抖动不再清空全局快会话记录、`1–10 MB` 分片升至 `256 KB / 512 KB`、`>10 MB` 统一启用 `SaveBigFilePart` 免除冗余整文件 MD5 计算
-          - CDN 视频与文件下载 512 KB 聚合 Range 提速：`DownloadMtprotoTask` 将相邻 4×128 KB 分片聚合为单次 `512 KB` HTTP Range 请求并将 CDN 并发提升至单任务 6 路 / 全局 12 路，大幅降低往返延迟
-          - 安全脱敏加固：扩展 `FdbDiagnostics::RedactSensitiveText` 覆盖 `X-Fdb-Upload-Token`、`fdb_direct_upload_token` 及 OSS V4 预签名敏感参数，确保日志与诊断包零令牌明文泄漏
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.22：
+          - 小程序恢复官方 `384 × 694` 独立阴影圆角悬浮卡片窗（Round 21）：解除主菜单、附件栏与默认入口的强制全屏，支持自由缩放与多窗口并行浏览；若小程序自身请求全屏仍平滑兼容全屏胶囊控制条
+          - 非全屏顶栏一键缩小与系统最小化联动：在 `SeparatePanel` 顶栏右上角 `···` 左侧新增高 DPI 自绘「缩小为悬浮窗」按钮（自动适配暗黑/浅色主题与小程序自定义顶栏配色，防标题遮挡），并拦截 `QEvent::WindowStateChange` 系统最小化无缝转为主窗口悬浮球
+          - 主窗口小程序悬浮球体验升级：保持左键一键零重载还原、拖拽与右侧 `×` 关闭，新增右键上下文菜单（支持「还原当前小程序」「关闭当前小程序」、多开最小化列表点击直达恢复及「关闭全部小程序」）
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

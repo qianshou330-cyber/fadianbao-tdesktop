@@ -1572,9 +1572,6 @@ void WebViewInstance::show(ShowArgs &&args) {
 		: QStringList();
 	const auto allowInsecureSsl = routeInfo.allowInsecureSsl
 		&& !pinnedSslSpecs.isEmpty();
-	const auto defaultFullscreen = _context.fullscreen
-		|| v::is<WebViewSourceMainMenu>(_source)
-		|| v::is<WebViewSourceAttachMenu>(_source);
 	_panelTitle = !args.title.isEmpty()
 		? args.title
 		: (attached != end(bots) && !attached->name.isEmpty())
@@ -1591,7 +1588,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = buttons,
-		.fullscreen = (args.result.fullscreen || defaultFullscreen),
+		.fullscreen = (args.result.fullscreen || _context.fullscreen),
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
@@ -3323,7 +3320,6 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 				.context = {
 					.controller = controller,
 					.action = actionFactory(),
-					.fullscreen = true,
 				},
 				.source = InlineBots::WebViewSourceAttachMenu(),
 			});
