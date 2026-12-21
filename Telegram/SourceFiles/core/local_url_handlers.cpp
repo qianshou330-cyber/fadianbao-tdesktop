@@ -89,7 +89,21 @@ namespace {
 using Match = qthelp::RegularExpressionMatch;
 
 constexpr auto kGetPremiumLocal = "internal:tme_getpremium"_cs;
-constexpr auto kGetPremiumRefMaxLength = 32;
+
+bool ShowUnsupportedCommercialFeature(Window::SessionController *controller) {
+	const auto text = u"当前版本暂不支持此功能"_q;
+	if (controller) {
+		controller->showToast(text);
+		controller->window().activate();
+		return true;
+	}
+	if (const auto window = Core::App().activeWindow()) {
+		window->showToast(text);
+		window->activate();
+		return true;
+	}
+	return false;
+}
 
 class PersonalChannelController final : public PeerListController {
 public:
@@ -580,17 +594,6 @@ bool SidebarRequested(const QMap<QString, QString> &params) {
 		&& value != u"0"_q;
 }
 
-bool OpenTonConnectQuery(
-		not_null<Window::SessionController*> controller,
-		const QString &query) {
-	if (const auto link = Wallet::ParseTonConnectLink(query)) {
-		Wallet::OpenTonConnectLink(controller, *link);
-	} else {
-		controller->showToast(tr::lng_wallet_send_link_invalid(tr::now));
-	}
-	return true;
-}
-
 bool ResolveContactToken(
 		Window::SessionController *controller,
 		const Match &match,
@@ -630,11 +633,7 @@ bool ResolveUsernameOrPhone(
 	if (!params.value(u"domain"_q).compare(
 			u"sendgrams"_q,
 			Qt::CaseInsensitive)) {
-		const auto query = Wallet::TonConnectStartParamQuery(
-			params.value(u"startapp"_q));
-		if (query) {
-			return OpenTonConnectQuery(controller, *query);
-		}
+		return ShowUnsupportedCommercialFeature(controller);
 	}
 
 	// Any parameter, like start or startapp, still goes to the bot.
@@ -650,17 +649,7 @@ bool ResolveUsernameOrPhone(
 	const auto myContext = context.value<ClickHandlerContext>();
 
 	if (domainParam == u"giftcode"_q && !appnameParam.isEmpty()) {
-		const auto itemId = myContext.itemId;
-		const auto item = controller->session().data().message(itemId);
-		const auto fromId = item ? item->from()->id : PeerId();
-		const auto selfId = controller->session().userPeerId();
-		const auto toId = !item
-			? PeerId()
-			: (fromId == selfId)
-			? item->history()->peer->id
-			: selfId;
-		ResolveGiftCode(controller, appnameParam, fromId, toId);
-		return true;
+		return ShowUnsupportedCommercialFeature(controller);
 	}
 	if (domainParam == u"oauth"_q) {
 		const auto token = params.value(u"startapp"_q);
@@ -721,7 +710,7 @@ bool ResolveUsernameOrPhone(
 	} else if (params.contains(u"startchannel"_q)) {
 		resolveType = ResolveType::AddToChannel;
 	} else if (params.contains(u"boost"_q)) {
-		resolveType = ResolveType::Boost;
+		return ShowUnsupportedCommercialFeature(controller);
 	}
 	auto post = ShowAtUnreadMsgId;
 	auto adminRights = ChatAdminRights();
@@ -1347,11 +1336,9 @@ bool ShowStarsExamples(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	controller->show(Dialogs::StarsExamplesBox(controller));
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ShowPopularAppsAbout(
@@ -1545,48 +1532,18 @@ bool ResolvePremiumOffer(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto params = url_parse_params(
-		match->captured(1).mid(1),
-		qthelp::UrlParamNameTransform::ToLower);
-	const auto refAddition = params.value(u"ref"_q);
-	const auto ref = "deeplink"
-		+ (refAddition.isEmpty() ? QString() : '_' + refAddition);
-	::Settings::ShowPremium(controller, ref);
-	controller->window().activate();
-	return true;
-}
-
-[[nodiscard]] QString GetPremiumSource(const QString &ref) {
-	const auto lower = ref.toLower();
-	const auto allowed = [](QChar ch) {
-		return (ch >= 'a' && ch <= 'z')
-			|| (ch >= '0' && ch <= '9')
-			|| (ch == '_');
-	};
-	const auto valid = !lower.isEmpty()
-		&& (lower.size() <= kGetPremiumRefMaxLength)
-		&& ranges::all_of(lower, allowed);
-	return valid ? (u"tme_getpremium_"_q + lower) : u"tme_getpremium"_q;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveGetPremium(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto params = url_parse_params(
-		match->captured(1).mid(1),
-		qthelp::UrlParamNameTransform::ToLower);
-	::Settings::ShowPremium(
-		controller,
-		GetPremiumSource(params.value(u"ref"_q)));
-	controller->window().activate();
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 [[nodiscard]] QString GetPremiumLocalUrl(QStringView query) {
@@ -1607,12 +1564,9 @@ bool ResolvePremiumMultigift(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	Ui::ChooseStarGiftRecipient(controller);
-	controller->window().activate();
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveLoginCode(
@@ -1639,72 +1593,18 @@ bool ResolveBoost(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto params = url_parse_params(
-		match->captured(1),
-		qthelp::UrlParamNameTransform::ToLower);
-	const auto domainParam = params.value(u"domain"_q);
-	const auto channelParam = params.contains(u"c"_q)
-		? params.value(u"c"_q)
-		: params.value(u"channel"_q);
-
-	const auto myContext = context.value<ClickHandlerContext>();
-	controller->window().activate();
-	controller->showPeerByLink(Window::PeerByLinkInfo{
-		.usernameOrId = (!domainParam.isEmpty()
-			? std::variant<QString, ChannelId>(domainParam)
-			: ChannelId(BareId(channelParam.toULongLong()))),
-		.resolveType = Window::ResolveType::Boost,
-		.clickFromMessageId = myContext.itemId,
-	});
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveTopUp(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto params = url_parse_params(
-		match->captured(1),
-		qthelp::UrlParamNameTransform::ToLower);
-	const auto amount = std::clamp(
-		params.value(u"balance"_q).toULongLong(),
-		qulonglong(1),
-		qulonglong(1'000'000));
-	const auto purpose = params.value(u"purpose"_q);
-	const auto weak = base::make_weak(controller);
-	const auto done = [=](::Settings::SmallBalanceResult result) {
-		if (result == ::Settings::SmallBalanceResult::Already) {
-			if (const auto strong = weak.get()) {
-				const auto filter = [=](const auto &...) {
-					strong->showSettings(::Settings::CreditsId());
-					return false;
-				};
-				strong->showToast(Ui::Toast::Config{
-					.text = tr::lng_credits_enough(
-						tr::now,
-						lt_link,
-						tr::link(
-							tr::bold(
-								tr::lng_credits_enough_link(tr::now))),
-						tr::rich),
-					.filter = filter,
-					.duration = 4 * crl::time(1000),
-				});
-			}
-		}
-	};
-	::Settings::MaybeRequestBalanceIncrease(
-		controller->uiShow(),
-		amount,
-		::Settings::SmallBalanceDeepLink{ .purpose = purpose },
-		done);
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 
@@ -1730,30 +1630,18 @@ bool ResolveUniqueGift(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto slug = match->captured(1);
-	if (slug.isEmpty()) {
-		return false;
-	}
-	ResolveAndShowUniqueGift(controller->uiShow(), slug);
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveGiftAuction(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto slug = match->captured(1);
-	if (slug.isEmpty()) {
-		return false;
-	}
-	controller->showStarGiftAuction(slug);
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveConferenceCall(
@@ -1777,46 +1665,27 @@ bool ResolveStarsSettings(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	controller->showSettings(::Settings::CreditsId());
-	controller->window().activate();
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveTonSettings(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	controller->showSettings(::Settings::CurrencyId());
-	controller->window().activate();
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveSendGrams(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
-	if (!controller) {
-		return false;
-	}
-	const auto params = url_parse_params(
-		match->captured(1).mid(1),
-		qthelp::UrlParamNameTransform::ToLower);
-	const auto query = Wallet::TonConnectStartParamQuery(
-		params.value(u"startapp"_q));
-	if (query) {
-		return OpenTonConnectQuery(controller, *query);
-	}
-	Wallet::OpenSendGramsLink(
-		controller,
-		params.value(u"to"_q),
-		params.value(u"amount"_q));
-	return true;
+	(void)match;
+	(void)context;
+	return ShowUnsupportedCommercialFeature(controller);
 }
 
 bool ResolveOAuth(
@@ -1960,11 +1829,11 @@ const std::vector<LocalUrlHandler> &LocalUrlHandlers() {
 			ResolveConferenceCall
 		},
 		{
-			u"^stars/?(^\\?.*)?(#|$)"_q,
+			u"^stars/?(\\?.*)?(#|$)"_q,
 			ResolveStarsSettings
 		},
 		{
-			u"^(ton|grams)/?(^\\?.*)?(#|$)"_q,
+			u"^(ton|grams)/?(\\?.*)?(#|$)"_q,
 			ResolveTonSettings
 		},
 		{

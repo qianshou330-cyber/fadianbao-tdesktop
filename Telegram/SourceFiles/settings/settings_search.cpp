@@ -395,9 +395,12 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 			}
 		});
 	}
-	const auto copyLink = !deeplink.isEmpty()
+	const auto rawCopyLink = !deeplink.isEmpty()
 		? deeplink
 		: Core::DeepLinks::SettingsDeepLink(targetSection, controlId);
+	const auto copyLink = rawCopyLink.startsWith(u"tg://"_q, Qt::CaseInsensitive)
+		? (u"fdb://"_q + rawCopyLink.mid(5))
+		: rawCopyLink;
 	if (!copyLink.isEmpty() || !controlId.isEmpty()) {
 		base::install_event_filter(button, [=](not_null<QEvent*> e) {
 			if (e->type() != QEvent::ContextMenu) {

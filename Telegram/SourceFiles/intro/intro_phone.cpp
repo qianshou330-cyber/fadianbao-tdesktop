@@ -334,7 +334,7 @@ void PhoneWidget::updateCodeDeliveryUi() {
 		setDescriptionText(rpl::single(u"请输入您的发电报账号与密码登录"_q));
 	} else if (_sentCodeByApp) {
 		setDescriptionText(rpl::single(
-			u"验证码已发送至您已登录设备的「发电报」服务通知，请打开原设备查看"_q));
+			u"验证码已发至已登录设备的「发电报」服务通知"_q));
 		const auto ph = u"6 位应用内验证码"_q;
 		_codePlaceholder = ph;
 		_smsCode->setAccessibleName(ph);
@@ -394,11 +394,19 @@ void PhoneWidget::updateControlsGeometry() {
 	const auto defaultRow1Top = contentTop()
 		+ st::introStepFieldTop
 		- style::ConvertScale(22);
-	const auto row1Top = std::max(
+	const auto compactRowGap = style::ConvertScale(4);
+	const auto nextButtonTop = contentTop() + st::introNextTop;
+	const auto errorReserve = st::introError.style.font->height
+		+ style::ConvertScale(8);
+	const auto maxRow1Top = std::max(
 		defaultRow1Top,
-		descriptionBottom() + style::ConvertScale(20));
+		nextButtonTop - errorReserve - fieldHeight * 3 - compactRowGap * 2);
+	const auto row1Top = std::clamp(
+		descriptionBottom() + style::ConvertScale(10),
+		defaultRow1Top,
+		maxRow1Top);
 	const auto rowGap = (row1Top > defaultRow1Top)
-		? style::ConvertScale(5)
+		? compactRowGap
 		: style::ConvertScale(7);
 	const auto colGap = style::ConvertScale(8);
 	const auto row2Top = row1Top + fieldHeight + rowGap;
@@ -452,18 +460,32 @@ void PhoneWidget::updateControlsGeometry() {
 
 int PhoneWidget::errorTop() const {
 	if (_smsMode.current()) {
+		const auto fieldHeight = st::introSignupField.heightMin;
 		const auto defaultRow1Top = contentTop()
 			+ st::introStepFieldTop
 			- style::ConvertScale(22);
-		const auto row1Top = std::max(
+		const auto compactRowGap = style::ConvertScale(4);
+		const auto nextButtonTop = contentTop() + st::introNextTop;
+		const auto errorReserve = st::introError.style.font->height
+			+ style::ConvertScale(8);
+		const auto maxRow1Top = std::max(
 			defaultRow1Top,
-			descriptionBottom() + style::ConvertScale(20));
-		const auto fieldHeight = st::introSignupField.heightMin;
+			nextButtonTop - errorReserve - fieldHeight * 3 - compactRowGap * 2);
+		const auto row1Top = std::clamp(
+			descriptionBottom() + style::ConvertScale(10),
+			defaultRow1Top,
+			maxRow1Top);
 		const auto rowGap = (row1Top > defaultRow1Top)
-			? style::ConvertScale(5)
+			? compactRowGap
 			: style::ConvertScale(7);
 		const auto row3Bottom = row1Top + (fieldHeight + rowGap) * 2 + fieldHeight;
-		return std::max(Step::errorTop(), row3Bottom + style::ConvertScale(4));
+		const auto desired = std::max(
+			Step::errorTop(),
+			row3Bottom + style::ConvertScale(4));
+		const auto maxErrorTop = nextButtonTop
+			- st::introError.style.font->height
+			- style::ConvertScale(4);
+		return std::min(desired, std::max(Step::errorTop(), maxErrorTop));
 	}
 	return Step::errorTop();
 }

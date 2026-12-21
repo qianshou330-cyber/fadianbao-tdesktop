@@ -63,6 +63,9 @@ struct DownloadsEntry;
 enum class DownloadsAction;
 
 [[nodiscard]] TextWithEntities ErrorText(const Webview::Available &info);
+[[nodiscard]] QString BuildEnterpriseFailoverUrl(
+	const QString &primaryUrl,
+	const QString &fallbackUrl);
 
 enum class MenuButton {
 	None               = 0x00,
@@ -174,6 +177,7 @@ struct Args {
 	bool sameOrigin = false;
 	bool allowClipboardRead = false;
 	rpl::producer<DownloadsProgress> downloadsProgress;
+	rpl::producer<bool> protectContent = nullptr;
 	bool allowInsecureSsl = false;
 	QString allowInsecureSslHost;
 };

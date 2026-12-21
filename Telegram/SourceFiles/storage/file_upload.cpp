@@ -1070,6 +1070,7 @@ void Uploader::directUploadFallback(
 		if (photo->uploading()) {
 			photo->uploadingData->offset = 0;
 		}
+		_photoProgress.fire_copy(itemId);
 	} else if (entry.file->type == SendMediaType::File
 		|| entry.file->type == SendMediaType::ThemeFile
 		|| entry.file->type == SendMediaType::Audio
@@ -1079,6 +1080,7 @@ void Uploader::directUploadFallback(
 		if (document->uploading()) {
 			document->uploadingData->offset = 0;
 		}
+		_documentProgress.fire_copy(itemId);
 	}
 	maybeSend();
 }

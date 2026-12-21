@@ -104,6 +104,7 @@ private:
 		QString requestChatName;
 		TimeId requestDate = 0;
 		bool requestChatIsBroadcast = false;
+		bool allowReports = true;
 	};
 
 	void setupState(not_null<PeerData*> peer, bool showInForum);

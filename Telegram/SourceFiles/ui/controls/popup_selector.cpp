@@ -18,7 +18,40 @@
 #include <QtGui/QWindow>
 #include <QtWidgets/QApplication>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <dwmapi.h>
+#endif // Q_OS_WIN
+
 namespace Ui {
+
+namespace {
+
+[[nodiscard]] bool PopupTransparencyAvailable() {
+	if (!Platform::TranslucentWindowsSupported()) {
+		return false;
+	}
+#ifdef Q_OS_WIN
+	BOOL enabled = FALSE;
+	if (FAILED(::DwmIsCompositionEnabled(&enabled)) || !enabled) {
+		return false;
+	}
+#endif // Q_OS_WIN
+	return true;
+}
+
+void PaintOpaqueFallbackFrame(
+		QPainter &p,
+		const QRect &outer,
+		const QMargins &margins) {
+	p.fillRect(outer, st::defaultPopupMenu.shadowFallback);
+	const auto inner = outer.marginsRemoved(margins);
+	if (!inner.isEmpty()) {
+		p.fillRect(inner, st::boxBg);
+	}
+}
+
+} // namespace
 
 PopupSelector::PopupSelector(
 	not_null<QWidget*> parent,
@@ -31,7 +64,7 @@ PopupSelector::PopupSelector(
 	st::reactionCornerShadow,
 	std::min(size.width(), size.height()))
 , _appearType(appearType) {
-	_useTransparency = Platform::TranslucentWindowsSupported();
+	_useTransparency = PopupTransparencyAvailable();
 	const auto margins = marginsForShadow();
 	resize(size + QSize(
 		margins.left() + margins.right(),
@@ -103,7 +136,7 @@ void PopupSelector::updateShowState(
 		float64 progress,
 		float64 opacity,
 		bool appearing) {
-	if (_appearing && !appearing && !_paintBuffer.isNull()) {
+	if (_useTransparency && _appearing && !appearing && !_paintBuffer.isNull()) {
 		paintBackgroundToBuffer();
 	}
 	_appearing = appearing;
@@ -138,6 +171,9 @@ void PopupSelector::setHideFinishedCallback(Fn<void()> callback) {
 }
 
 void PopupSelector::paintBackgroundToBuffer() {
+	if (!_useTransparency) {
+		return;
+	}
 	const auto factor = style::DevicePixelRatio();
 	if (_paintBuffer.size() != size() * factor) {
 		_paintBuffer = _cachedRound.PrepareImage(size());
@@ -157,6 +193,10 @@ void PopupSelector::paintBackgroundToBuffer() {
 }
 
 void PopupSelector::paintAppearing(QPainter &p) {
+	if (!_useTransparency) {
+		PaintOpaqueFallbackFrame(p, rect(), marginsForShadow());
+		return;
+	}
 	p.setOpacity(_appearOpacity);
 	const auto factor = style::DevicePixelRatio();
 	if (_paintBuffer.size() != size() * factor) {
@@ -242,10 +282,18 @@ void PopupSelector::paintAppearing(QPainter &p) {
 			1.);
 		q.end();
 
+		p.drawImage(
+			QRect(QPoint(0, 0), drawSize),
+			_paintBuffer,
+			QRect(QPoint(), drawSize * factor));
 	}
 }
 
 void PopupSelector::paintCollapsed(QPainter &p) {
+	if (!_useTransparency) {
+		PaintOpaqueFallbackFrame(p, rect(), marginsForShadow());
+		return;
+	}
 	if (_paintBuffer.isNull()) {
 		paintBackgroundToBuffer();
 	}
@@ -255,7 +303,8 @@ void PopupSelector::paintCollapsed(QPainter &p) {
 void PopupSelector::paintEvent(QPaintEvent *e) {
 	auto p = Painter(this);
 	if (!_useTransparency) {
-		p.fillRect(rect(), st::boxBg);
+		PaintOpaqueFallbackFrame(p, rect(), marginsForShadow());
+		return;
 	}
 	if (_appearing) {
 		paintAppearing(p);

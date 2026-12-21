@@ -2152,7 +2152,7 @@ void SessionController::setupScreenshotProtection() {
 			: (rpl::single(false) | rpl::type_erased);
 	}) | rpl::flatten_latest();
 
-	Core::App().screenshotProtection().addAmbientReason(
+	Core::App().screenshotProtection().addContentReason(
 		widget(),
 		rpl::combine(
 			std::move(globalProtected),

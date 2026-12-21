@@ -95,6 +95,9 @@ public static class FdbWinCapture {
     public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
 
     [DllImport("user32.dll")]
+    public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
     public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
@@ -121,6 +124,8 @@ public static class FdbWinCapture {
     private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
     private const int SW_RESTORE = 9;
     private const uint PW_RENDERFULLCONTENT = 0x00000002;
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_LAYERED = 0x00080000;
 
     public static IntPtr FindMainWindow(int pid) {
         IntPtr best = IntPtr.Zero;
@@ -250,6 +255,69 @@ public static class FdbWinCapture {
         return colors.Count;
     }
 
+    private static void StripLayeredPrintWindowBlackMargin(Bitmap pb) {
+        int w = pb.Width;
+        int h = pb.Height;
+        if (w < 4 || h < 4) return;
+        int blackCorners = 0;
+        int[,] corners = new int[,] { { 0, 0 }, { w - 1, 0 }, { 0, h - 1 }, { w - 1, h - 1 } };
+        for (int i = 0; i < 4; i++) {
+            Color c = pb.GetPixel(corners[i, 0], corners[i, 1]);
+            if (c.R <= 4 && c.G <= 4 && c.B <= 4) {
+                blackCorners++;
+            }
+        }
+        if (blackCorners < 2) return;
+
+        var rect = new Rectangle(0, 0, w, h);
+        var data = pb.LockBits(rect, ImageLockMode.ReadWrite, PixelFormat.Format32bppArgb);
+        try {
+            int stride = data.Stride;
+            byte[] buf = new byte[stride * h];
+            Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+            bool[] visited = new bool[w * h];
+            var queue = new Queue<int>();
+
+            Action<int, int> trySeed = (sx, sy) => {
+                int idx = sy * w + sx;
+                if (visited[idx]) return;
+                int off = sy * stride + sx * 4;
+                if (buf[off] <= 8 && buf[off + 1] <= 8 && buf[off + 2] <= 8) {
+                    visited[idx] = true;
+                    queue.Enqueue(idx);
+                }
+            };
+
+            for (int x = 0; x < w; x++) {
+                trySeed(x, 0);
+                trySeed(x, h - 1);
+            }
+            for (int y = 0; y < h; y++) {
+                trySeed(0, y);
+                trySeed(w - 1, y);
+            }
+
+            while (queue.Count > 0) {
+                int cur = queue.Dequeue();
+                int cx = cur % w;
+                int cy = cur / w;
+                int off = cy * stride + cx * 4;
+                buf[off] = 0;
+                buf[off + 1] = 0;
+                buf[off + 2] = 0;
+                buf[off + 3] = 0;
+
+                if (cx > 0) trySeed(cx - 1, cy);
+                if (cx + 1 < w) trySeed(cx + 1, cy);
+                if (cy > 0) trySeed(cx, cy - 1);
+                if (cy + 1 < h) trySeed(cx, cy + 1);
+            }
+            Marshal.Copy(buf, 0, data.Scan0, buf.Length);
+        } finally {
+            pb.UnlockBits(data);
+        }
+    }
+
     private static void CompositeChildPopups(IntPtr mainHwnd, RECT mainRect, Bitmap targetBmp) {
         uint mainPid;
         GetWindowThreadProcessId(mainHwnd, out mainPid);
@@ -276,6 +344,8 @@ public static class FdbWinCapture {
             if (!GetWindowRect(pw, out pr)) continue;
             int pwW = pr.Right - pr.Left;
             int pwH = pr.Bottom - pr.Top;
+            bool isLayered = (GetWindowLong(pw, GWL_EXSTYLE) & WS_EX_LAYERED) != 0;
+
             using (Bitmap pb = new Bitmap(pwW, pwH, PixelFormat.Format32bppArgb)) {
                 bool ok = false;
                 using (Graphics pg = Graphics.FromImage(pb)) {
@@ -289,8 +359,30 @@ public static class FdbWinCapture {
                     }
                 }
                 if (ok && CountUniqueNonBlackColors(pb) >= 2) {
-                    using (Graphics mg = Graphics.FromImage(targetBmp)) {
-                        mg.DrawImage(pb, pr.Left - mainRect.Left, pr.Top - mainRect.Top);
+                    bool drewFromScreen = false;
+                    if (isLayered) {
+                        try {
+                            using (Bitmap screenPb = new Bitmap(pwW, pwH, PixelFormat.Format32bppArgb)) {
+                                using (Graphics sg = Graphics.FromImage(screenPb)) {
+                                    sg.CopyFromScreen(pr.Left, pr.Top, 0, 0, new Size(pwW, pwH), CopyPixelOperation.SourceCopy);
+                                }
+                                if (CountUniqueNonBlackColors(screenPb) >= 2) {
+                                    using (Graphics mg = Graphics.FromImage(targetBmp)) {
+                                        mg.DrawImage(screenPb, pr.Left - mainRect.Left, pr.Top - mainRect.Top);
+                                    }
+                                    drewFromScreen = true;
+                                }
+                            }
+                        } catch {
+                        }
+                    }
+                    if (!drewFromScreen) {
+                        if (isLayered) {
+                            StripLayeredPrintWindowBlackMargin(pb);
+                        }
+                        using (Graphics mg = Graphics.FromImage(targetBmp)) {
+                            mg.DrawImage(pb, pr.Left - mainRect.Left, pr.Top - mainRect.Top);
+                        }
                     }
                 }
             }

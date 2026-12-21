@@ -846,34 +846,44 @@ void HttpChecker::start() {
 	_manager = std::make_unique<QNetworkAccessManager>();
 	_reply = _manager->get(request);
 	_reply->setReadBufferSize(kMaxResponseSize);
-	_reply->connect(_reply, &QNetworkReply::redirected, [=](const QUrl &target) {
-		if (!_reply) {
+	const auto weak = base::make_weak(this);
+	_reply->connect(_reply, &QNetworkReply::redirected, [weak](const QUrl &target) {
+		const auto self = weak.get();
+		if (!self || !self->_reply) {
 			return;
 		}
-		const auto resolved = _reply->url().resolved(target);
+		const auto resolved = self->_reply->url().resolved(target);
 		if (!IsTrustedUpdateReplyUrl(resolved)) {
 			LOG(("Update Error: Rejecting untrusted update check redirect to '%1'."
 				).arg(FdbDiagnostics::RedactUrlForLog(resolved.toString())));
-			clearSentRequest();
-			fail();
+			self->clearSentRequest();
+			self->fail();
 		}
 	});
-	_reply->connect(_reply, &QNetworkReply::readyRead, [=, queued = false]() mutable {
-		if (!_reply
+	_reply->connect(_reply, &QNetworkReply::readyRead, [weak, queued = false]() mutable {
+		const auto self = weak.get();
+		if (!self
+			|| !self->_reply
 			|| queued
-			|| _reply->bytesAvailable() < kMaxResponseSize) {
+			|| self->_reply->bytesAvailable() < kMaxResponseSize) {
 			return;
 		}
 		queued = true;
-		crl::on_main(this, [=] {
-			gotResponse();
+		crl::on_main(self, [weak] {
+			if (const auto strong = weak.get()) {
+				strong->gotResponse();
+			}
 		});
 	});
-	_reply->connect(_reply, &QNetworkReply::finished, [=] {
-		gotResponse();
+	_reply->connect(_reply, &QNetworkReply::finished, [weak] {
+		if (const auto self = weak.get()) {
+			self->gotResponse();
+		}
 	});
-	_reply->connect(_reply, &QNetworkReply::errorOccurred, [=](auto e) {
-		gotFailure(e);
+	_reply->connect(_reply, &QNetworkReply::errorOccurred, [weak](auto e) {
+		if (const auto self = weak.get()) {
+			self->gotFailure(e);
+		}
 	});
 }
 
@@ -953,12 +963,15 @@ void HttpChecker::clearSentRequest() {
 		return;
 	}
 	reply->disconnect(reply, &QNetworkReply::redirected, nullptr, nullptr);
+	reply->disconnect(reply, &QNetworkReply::readyRead, nullptr, nullptr);
 	reply->disconnect(reply, &QNetworkReply::finished, nullptr, nullptr);
 	reply->disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
-	reply->abort();
 	reply->disconnect();
+	reply->abort();
 	reply->deleteLater();
-	_manager.release()->deleteLater();
+	if (_manager) {
+		_manager.release()->deleteLater();
+	}
 }
 
 void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
@@ -976,11 +989,16 @@ void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
 		errorDetail = FdbDiagnostics::RedactSensitiveText(
 			reply->errorString(),
 			true);
+		reply->disconnect(reply, &QNetworkReply::redirected, nullptr, nullptr);
 		reply->disconnect(reply, &QNetworkReply::readyRead, nullptr, nullptr);
 		reply->disconnect(reply, &QNetworkReply::finished, nullptr, nullptr);
 		reply->disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
+		reply->disconnect();
+		reply->abort();
 		reply->deleteLater();
-		_manager.release()->deleteLater();
+		if (_manager) {
+			_manager.release()->deleteLater();
+		}
 	}
 	LOG(("Update Error: Could not get current version "
 		"(network_error=%1, http_status=%2, url='%3', detail='%4')."

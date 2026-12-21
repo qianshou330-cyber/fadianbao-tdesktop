@@ -461,7 +461,6 @@ void MiniAppFloatingBubble::mousePressEvent(QMouseEvent *e) {
 		_pressedClose = false;
 		_dragging = false;
 		e->accept();
-		showContextMenu(e->globalPos());
 		return;
 	}
 	if (e->button() != Qt::LeftButton) {
@@ -538,12 +537,10 @@ void MiniAppFloatingBubble::contextMenuEvent(QContextMenuEvent *e) {
 		e->accept();
 		return;
 	}
+	_pressed = false;
+	_pressedClose = false;
+	_dragging = false;
 	e->accept();
-	if (e->reason() == QContextMenuEvent::Mouse
-		&& _contextMenu
-		&& !_contextMenu->isHidden()) {
-		return;
-	}
 	showContextMenu(
 		(e->reason() == QContextMenuEvent::Mouse)
 			? e->globalPos()

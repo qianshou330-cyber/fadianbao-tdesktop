@@ -84,6 +84,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Core::DeepLinks {
 namespace {
 
+Result ShowUnsupportedFeature(const Context &ctx) {
+	const auto text = u"当前版本暂不支持此功能"_q;
+	if (ctx.controller) {
+		ctx.controller->showToast(text);
+		ctx.controller->window().activate();
+	} else if (const auto window = Core::App().activeWindow()) {
+		window->showToast(text);
+		window->activate();
+	}
+	return Result::Handled;
+}
+
 Result ShowLanguageBox(const Context &ctx, const QString &highlightId = QString()) {
 	static auto Guard = base::binary_guard();
 	if (!highlightId.isEmpty() && ctx.controller) {
@@ -1567,101 +1579,57 @@ void RegisterSettingsHandlers(Router &router) {
 
 	router.add(u"settings"_q, {
 		.path = u"premium"_q,
-		.action = SettingsSection{ ::Settings::PremiumId() },
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"stars"_q,
-		.action = SettingsSection{ ::Settings::CreditsId() },
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"stars/top-up"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			static auto handler = ::Settings::BuyStarsHandler();
-			handler.handler(ctx.controller->uiShow())();
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"stars/stats"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			const auto self = ctx.controller->session().user();
-			ctx.controller->showSection(Info::BotEarn::Make(self));
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"stars/gift"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			Ui::ShowGiftCreditsBox(ctx.controller, nullptr);
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"stars/earn"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			const auto self = ctx.controller->session().user();
-			if (Info::BotStarRef::Join::Allowed(self)) {
-				ctx.controller->showSection(Info::BotStarRef::Join::Make(self));
-			}
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"ton"_q,
-		.action = SettingsSection{ ::Settings::CurrencyId() },
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"business"_q,
-		.action = SettingsSection{ ::Settings::BusinessId() },
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"business/do-not-hide-ads"_q,
-		.action = SettingsControl{
-			::Settings::BusinessId(),
-			u"business/sponsored"_q,
-		},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"send-gift"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			Ui::ChooseStarGiftRecipient(ctx.controller);
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"send-gift/self"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			Ui::ShowStarGiftBox(ctx.controller, ctx.controller->session().user());
-			return Result::Handled;
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
@@ -2150,24 +2118,6 @@ void RegisterSettingsHandlers(Router &router) {
 		},
 	});
 
-	const auto openServerSettings = [](const Context &ctx) {
-		if (ctx.controller) {
-			ctx.controller->show(Box(FdbServerSettingsBox));
-		} else {
-			Ui::show(Box(FdbServerSettingsBox));
-		}
-		return Result::Handled;
-	};
-	router.add(u"settings"_q, {
-		.path = u"server"_q,
-		.action = CodeBlock{ openServerSettings },
-		.requiresAuth = false,
-	});
-	router.add(u"settings"_q, {
-		.path = u"fdb-server"_q,
-		.action = CodeBlock{ openServerSettings },
-		.requiresAuth = false,
-	});
 	router.add(u"settings"_q, {
 		.path = u"about"_q,
 		.action = CodeBlock{ [](const Context &ctx) {
@@ -2194,8 +2144,8 @@ QString SettingsDeepLink(
 	};
 	const auto url = [](const QString &path) {
 		return path.isEmpty()
-			? u"tg://settings"_q
-			: (u"tg://settings/"_q + path);
+			? u"fdb://settings"_q
+			: (u"fdb://settings/"_q + path);
 	};
 	if (!controlId.isEmpty()) {
 		const auto control = router.findPath(u"settings"_q, [&](

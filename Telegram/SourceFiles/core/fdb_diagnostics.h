@@ -390,6 +390,8 @@ inline QString RedactSensitiveText(
 		|| input.contains(QStringLiteral("tgWebAuth"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("initData"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("fdb1|"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("fdb-change-pw"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("fdb-signup-v2"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("sig="), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("signature"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("token"), Qt::CaseInsensitive)
@@ -436,16 +438,65 @@ inline QString RedactSensitiveText(
 			| QRegularExpression::DotMatchesEverythingOption);
 	out.replace(kMtpDirectUploadTokenRe, QStringLiteral("\\1[REDACTED]"));
 
+	// Contextual FaDianBao auth RPC redactions MUST run BEFORE phone_code_hash
+	// redaction strips the "fdb-signup-v2" marker:
+	// - In `fdb-change-pw` segments, `email` carries the old plaintext password.
+	// - In `fdb-signup-v2` segments, `last_name` carries the signup password.
+	static const QRegularExpression kFdbChangePwEmailQuotedRe(
+		QStringLiteral("(fdb-change-pw[^}]{0,320}?[\"']?email[\"']?\\s*[:=]\\s*)([\"'])(?:\\\\.|(?!\\2)[^\\r\\n])+\\2"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
+	out.replace(kFdbChangePwEmailQuotedRe, QStringLiteral("\\1\\2[REDACTED]\\2"));
+
+	static const QRegularExpression kFdbChangePwEmailBareRe(
+		QStringLiteral("(fdb-change-pw[^}]{0,320}?[\"']?email[\"']?\\s*[:=]\\s*)(?!\\[REDACTED\\]|[\"'])([^\\s&\"'#,;}\\]\\)<>]+)"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
+	out.replace(kFdbChangePwEmailBareRe, QStringLiteral("\\1[REDACTED]"));
+
+	static const QRegularExpression kFdbSignupLastNameQuotedRe(
+		QStringLiteral("(fdb-signup-v2[^}]{0,512}?[\"']?last_name[\"']?\\s*[:=]\\s*)([\"'])(?:\\\\.|(?!\\2)[^\\r\\n])+\\2"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
+	out.replace(kFdbSignupLastNameQuotedRe, QStringLiteral("\\1\\2[REDACTED]\\2"));
+
+	static const QRegularExpression kFdbSignupLastNameBareRe(
+		QStringLiteral("(fdb-signup-v2[^}]{0,512}?[\"']?last_name[\"']?\\s*[:=]\\s*)(?!\\[REDACTED\\]|[\"'])([^\\s&\"'#,;}\\]\\)<>]+)"),
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
+	out.replace(kFdbSignupLastNameBareRe, QStringLiteral("\\1[REDACTED]"));
+
+	// Redact MTP_LOG space-separated hex byte dumps (e.g. "DE AD BE EF [32 BYTES]")
+	// and full quoted strings (including spaces/escaped quotes) for auth secrets
+	// BEFORE kKeyValueSecretRe so passwords containing spaces never leak trailing tokens.
+	static const QRegularExpression kMtpBytesSecretRe(
+		QStringLiteral(
+			"([?&#;,\\s\"'{\\[\\(]|^)"
+			"(new_password_hash)"
+			"([\"']?\\s*[:=]\\s*)"
+			"[0-9A-Fa-f]{2}(?:\\s+[0-9A-Fa-f]{2})+(?:\\.\\.\\.)?(?=\\s*\\[\\d+\\s+BYTES\\])"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kMtpBytesSecretRe, QStringLiteral("\\1\\2\\3[REDACTED]"));
+
+	static const QRegularExpression kQuotedAuthSecretRe(
+		QStringLiteral(
+			"([?&#;,\\s\"'{\\[\\(]|^)"
+			"(new_password_hash|phone_code_hash|phone_code|password|passwd|pwd)"
+			"([\"']?\\s*[:=]\\s*)"
+			"([\"'])(?:\\\\.|(?!\\4)[^\\r\\n])+\\4"),
+		QRegularExpression::CaseInsensitiveOption);
+	out.replace(kQuotedAuthSecretRe, QStringLiteral("\\1\\2\\3\\4[REDACTED]\\4"));
+
 	// Run Bearer/Auth-scheme and Cookie header redaction BEFORE kKeyValueSecretRe
 	// so "Authorization: Bearer <JWT>" redacts the JWT instead of stripping only
 	// "Bearer", and multi-pair Cookie/Set-Cookie headers are redacted in full.
 	static const QRegularExpression kBearerRe(
-		QStringLiteral("(Bearer\\s+)([^\\s\"',;}\\]<>]+)"),
+		QStringLiteral("(Bearer\\s+)(?!\\[REDACTED\\])([^\\s\"',;}\\]<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kBearerRe, QStringLiteral("\\1[REDACTED]"));
 
 	static const QRegularExpression kAuthSchemeHeaderRe(
-		QStringLiteral("(Authorization[\"']?\\s*[:=]\\s*[\"']?(?:Basic|Digest|Token)\\s+)([^\\s\"',;}\\]<>]+)"),
+		QStringLiteral("(Authorization[\"']?\\s*[:=]\\s*[\"']?(?:Basic|Digest|Token)\\s+)(?!\\[REDACTED\\])([^\\s\"',;}\\]<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kAuthSchemeHeaderRe, QStringLiteral("\\1[REDACTED]"));
 
@@ -455,7 +506,7 @@ inline QString RedactSensitiveText(
 	out.replace(kCookieQuotedRe, QStringLiteral("\\1\\2[REDACTED]\\2"));
 
 	static const QRegularExpression kCookieHeaderRe(
-		QStringLiteral("((?:^|[\\s,;{\\[])(?:set-)?cookie\\s*:\\s*)(?!\\[REDACTED\\])([^\"'\\r\\n}\\]]+)"),
+		QStringLiteral("((?:^|[\\s,;{\\[])(?:set-)?cookie\\s*:\\s*)(?!\\s*\\[REDACTED\\])([^\"'\\r\\n}\\]]+)"),
 		QRegularExpression::CaseInsensitiveOption
 			| QRegularExpression::MultilineOption);
 	out.replace(kCookieHeaderRe, QStringLiteral("\\1[REDACTED]"));
@@ -469,10 +520,10 @@ inline QString RedactSensitiveText(
 			"security-token|security_token|"
 			"x-oss-signature|x-oss-credential|x-oss-security-token|"
 			"cookie|set-cookie|"
-			"password|passwd|pwd|secret|jwt|authorization|"
-			"code|phone_code|otp|initData|tgWebAuth\\w*)"
+			"new_password_hash|password|passwd|pwd|secret|jwt|authorization|"
+			"phone_code_hash|phone_code|code|otp|initData|tgWebAuth\\w*)"
 			"([\"']?\\s*[:=]\\s*[\"']?)"
-			"(?!(?:Bearer|Basic|Digest|Token)\\s+\\[REDACTED\\])"
+			"(?!\\s*(?:(?:Bearer|Basic|Digest|Token)\\s+)?\\[REDACTED\\])"
 			"([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption);
 	out.replace(kKeyValueSecretRe, QStringLiteral("\\1\\2\\3[REDACTED]"));

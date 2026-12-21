@@ -12,6 +12,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
+#include "core/application.h"
+#include "core/core_screenshot_protection.h"
 #include "core/fdb_diagnostics.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
@@ -67,7 +69,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QToolTip>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif // Q_OS_WIN
 
 namespace Ui::BotWebView {
 
@@ -96,6 +103,36 @@ struct NativeMessage {
 	QString command;
 	QJsonObject arguments;
 };
+
+[[nodiscard]] bool IsWidgetOrChildForeground(const QWidget *widget) {
+#ifdef Q_OS_WIN
+	if (!widget) {
+		return false;
+	}
+	const auto handle = widget->internalWinId();
+	if (!handle) {
+		return false;
+	}
+	const auto fg = ::GetForegroundWindow();
+	if (!fg) {
+		return false;
+	}
+	const auto target = reinterpret_cast<HWND>(handle);
+	if (fg == target) {
+		return true;
+	}
+	if (::GetAncestor(fg, GA_ROOT) == target) {
+		return true;
+	}
+	if (::GetAncestor(fg, GA_ROOTOWNER) == target) {
+		return true;
+	}
+	return false;
+#else // Q_OS_WIN
+	(void)widget;
+	return false;
+#endif // !Q_OS_WIN
+}
 
 [[nodiscard]] QString GenerateExternalShellToken() {
 	auto bytes = QByteArray();
@@ -1559,13 +1596,27 @@ void Panel::FullscreenCapsule::paintEvent(QPaintEvent *e) {
 		pen1));
 	p.drawRoundedRect(pill, radius, radius);
 
-	// Crisp vertical hairlines separating [··· | — | ×].
-	const auto dividerPad = style::ConvertScale(10.);
-	p.setPen(QPen(
-		isDark ? QColor(255, 255, 255, 56) : QColor(15, 23, 42, 36),
-		pen1));
-	p.drawLine(QPointF(segW, dividerPad), QPointF(segW, height() - dividerPad));
-	p.drawLine(QPointF(segW * 2., dividerPad), QPointF(segW * 2., height() - dividerPad));
+	// Crisp vertical hairlines separating [··· | — | ×], snapped to exact physical pixels.
+	const auto dpr = std::max(1., devicePixelRatioF());
+	const auto px1 = 1. / dpr;
+	const auto snapPx = [&](float64 v) {
+		return std::round(v * dpr) / dpr;
+	};
+	const auto dividerTop = snapPx(style::ConvertScale(10.));
+	const auto dividerBottom = snapPx(height() - style::ConvertScale(10.));
+	const auto dividerHeight = std::max(px1, dividerBottom - dividerTop);
+	const auto dividerColor = isDark
+		? QColor(255, 255, 255, 56)
+		: QColor(15, 23, 42, 36);
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing, false);
+	p.fillRect(
+		QRectF(snapPx(segW), dividerTop, px1, dividerHeight),
+		dividerColor);
+	p.fillRect(
+		QRectF(snapPx(segW * 2.), dividerTop, px1, dividerHeight),
+		dividerColor);
+	p.restore();
 
 	const auto fg = isDark
 		? QColor(255, 255, 255, 242)
@@ -1858,6 +1909,13 @@ Panel::Panel(Args &&args)
 	_widget->setWindowFlag(Qt::WindowStaysOnTopHint, false);
 	_widget->setInnerSize(st::botWebViewPanelSize, true);
 
+	if (!_externalShell && args.protectContent) {
+		Core::App().screenshotProtection().addContentReason(
+			_widget.get(),
+			std::move(args.protectContent),
+			_widget->lifetime());
+	}
+
 	const auto panel = _widget.get();
 	rpl::duplicate(
 		args.title
@@ -1897,7 +1955,7 @@ Panel::Panel(Args &&args)
 
 	_widget->fullScreenValue(
 	) | rpl::skip(1) | rpl::on_next([=](bool fullscreen) {
-		if (!_externalShell && !_minimized) {
+		if (!_externalShell && !_minimized && !_widget->isMinimized()) {
 			_fullscreen = fullscreen;
 			updateCapsuleVisibility();
 			updateNormalMinimizeButton();
@@ -1933,10 +1991,14 @@ Panel::Panel(Args &&args)
 		) | rpl::on_next([=](not_null<QEvent*> e) {
 			const auto type = e->type();
 			if (type == QEvent::WindowDeactivate) {
-				if (_capsule
-					&& (!_capsuleMenu || !_capsuleMenu->isVisible())
-					&& !_capsule->isActiveWindow()
-					&& !_capsule->underMouse()) {
+				const auto stillOwnedForeground =
+					(_capsuleMenu && _capsuleMenu->isVisible())
+					|| (_capsule
+						&& (_capsule->isActiveWindow() || _capsule->underMouse()))
+					|| IsWidgetOrChildForeground(_widget.get())
+					|| IsWidgetOrChildForeground(_capsule.get())
+					|| IsWidgetOrChildForeground(_capsuleMenu.get());
+				if (_capsule && !stillOwnedForeground) {
 					_capsule->hide();
 				}
 				crl::on_main(_widget.get(), [=] {
@@ -1981,6 +2043,14 @@ Panel::Panel(Args &&args)
 					});
 				}
 				crl::on_main(_widget.get(), [=] {
+					if (_fullscreen.current()
+						&& !_minimized
+						&& !_hiddenForPayment
+						&& _widget->isVisible()
+						&& !_widget->isMinimized()
+						&& !_widget->isFullScreen()) {
+						_widget->toggleFullScreen(true);
+					}
 					updateCapsuleVisibility();
 					updateNormalMinimizeButtonGeometry();
 				});
@@ -2072,6 +2142,9 @@ Panel::Panel(Args &&args)
 Panel::~Panel() {
 	toggleApplicationEventFilter(false);
 	closeExternalShellPopup();
+	if (_capsuleMenu) {
+		_capsuleMenu->setDestroyedCallback(nullptr);
+	}
 	_capsuleMenu = nullptr;
 	_capsule = nullptr;
 	_normalMinimizeButton = nullptr;
@@ -2249,13 +2322,24 @@ void Panel::requestActivate() {
 		}
 		return;
 	}
-	if (!_fullscreen.current() && _widget->isMinimized()) {
-		_widget->showNormal();
+	if (_widget->isMinimized()) {
+		if (_fullscreen.current()) {
+			_widget->setWindowState(
+				(_widget->windowState() & ~Qt::WindowMinimized)
+				| Qt::WindowFullScreen);
+			_widget->showFullScreen();
+		} else {
+			_widget->showNormal();
+		}
 	}
 	updateNormalMinimizeButton();
 	_widget->showAndActivate();
-	if (_fullscreen.current() && !_widget->isFullScreen()) {
-		_widget->toggleFullScreen(true);
+	if (_fullscreen.current()) {
+		if (!_widget->isFullScreen()) {
+			_widget->toggleFullScreen(true);
+		} else {
+			_widget->showFullScreen();
+		}
 	}
 	updateCapsuleVisibility();
 	if (const auto widget = _webview ? _webview->window.widget() : nullptr) {
@@ -2525,6 +2609,35 @@ bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
 	return true;
 }
 
+QString BuildEnterpriseFailoverUrl(
+		const QString &primaryUrl,
+		const QString &fallbackUrl) {
+	const auto target = fallbackUrl.trimmed();
+	if (target.isEmpty()) {
+		return target;
+	}
+	const auto primaryHash = primaryUrl.indexOf(QLatin1Char('#'));
+	if (primaryHash < 0 || primaryHash + 1 >= primaryUrl.size()) {
+		return target;
+	}
+	const auto primaryFragment = primaryUrl.mid(primaryHash + 1);
+	if (!primaryFragment.contains(u"tgWebAppData="_q, Qt::CaseInsensitive)) {
+		return target;
+	}
+	const auto fallbackHash = target.indexOf(QLatin1Char('#'));
+	if (fallbackHash < 0) {
+		return target + QLatin1Char('#') + primaryFragment;
+	}
+	const auto fallbackFragment = target.mid(fallbackHash + 1);
+	if (fallbackFragment.contains(u"tgWebAppData="_q, Qt::CaseInsensitive)) {
+		return target;
+	}
+	if (fallbackFragment.isEmpty()) {
+		return target + primaryFragment;
+	}
+	return target + QLatin1Char('&') + primaryFragment;
+}
+
 void Panel::triggerEnterpriseFailover(const QString &reason) {
 	_enterpriseFailoverTimer.cancel();
 	if (_enterpriseFailoverTriggered
@@ -2533,14 +2646,15 @@ void Panel::triggerEnterpriseFailover(const QString &reason) {
 		|| !_webview) {
 		return;
 	}
+	const auto targetUrl = BuildEnterpriseFailoverUrl(_externalUrl, _fallbackUrl);
 	_enterpriseFailoverTriggered = true;
-	_externalUrl = _fallbackUrl;
-	_initialOrigin = OriginFromUrl(_fallbackUrl);
+	_externalUrl = targetUrl;
+	_initialOrigin = OriginFromUrl(targetUrl);
 	LOG(("BotWebView: enterprise_first failover (%1) -> %2."
 		).arg(reason
-		).arg(FdbDiagnostics::RedactUrlForLog(_fallbackUrl)));
+		).arg(FdbDiagnostics::RedactUrlForLog(targetUrl)));
 	showWebviewProgress();
-	_webview->window.navigate(_fallbackUrl);
+	_webview->window.navigate(targetUrl);
 	showToast({ u"主线路连接较慢，已自动切换备用线路"_q });
 }
 
@@ -4758,10 +4872,24 @@ void Panel::invoiceClosed(const QString &slug, const QString &status) {
 			_webview->window.setVisible(true);
 			_webview->window.focus();
 		} else {
+			if (_widget->isMinimized()) {
+				if (_fullscreen.current()) {
+					_widget->setWindowState(
+						(_widget->windowState() & ~Qt::WindowMinimized)
+						| Qt::WindowFullScreen);
+					_widget->showFullScreen();
+				} else {
+					_widget->showNormal();
+				}
+			}
 			updateNormalMinimizeButton();
 			_widget->showAndActivate();
-			if (_fullscreen.current() && !_widget->isFullScreen()) {
-				_widget->toggleFullScreen(true);
+			if (_fullscreen.current()) {
+				if (!_widget->isFullScreen()) {
+					_widget->toggleFullScreen(true);
+				} else {
+					_widget->showFullScreen();
+				}
 			}
 			updateCapsuleVisibility();
 		}
@@ -4770,6 +4898,9 @@ void Panel::invoiceClosed(const QString &slug, const QString &status) {
 
 void Panel::hideForPayment() {
 	_hiddenForPayment = true;
+	if (_capsuleMenu) {
+		_capsuleMenu->setDestroyedCallback(nullptr);
+	}
 	_capsuleMenu = nullptr;
 	updateCapsuleVisibility();
 	hideAllNativeFullScreenButtons();
@@ -4875,7 +5006,10 @@ void Panel::updateCapsuleVisibility() {
 	}
 	const auto activeOrCapsule = _widget->isActiveWindow()
 		|| (_capsule && _capsule->isActiveWindow())
-		|| (_capsuleMenu && _capsuleMenu->isVisible());
+		|| (_capsuleMenu && _capsuleMenu->isVisible())
+		|| IsWidgetOrChildForeground(_widget.get())
+		|| IsWidgetOrChildForeground(_capsule.get())
+		|| IsWidgetOrChildForeground(_capsuleMenu.get());
 	const auto shouldShow = _fullscreen.current()
 		&& !_minimized
 		&& !_hiddenForPayment
@@ -5002,14 +5136,22 @@ void Panel::clampNormalTitleWidth() {
 			- badgeReserve)
 		: (btnRect.x() - titleGap - badgeReserve - title->x());
 	const auto maxWidth = std::max(style::ConvertScale(32), availableWidth);
-	if (title->width() <= maxWidth) {
+	const auto natural = title->naturalWidth();
+	const auto targetWidth = (natural > 0)
+		? std::min(natural, maxWidth)
+		: std::min(title->width(), maxWidth);
+	if (targetWidth <= 0 || title->width() == targetWidth) {
 		return;
 	}
 	_clampingTitle = true;
 	const auto guard = gsl::finally([&] {
 		_clampingTitle = false;
 	});
-	title->resizeToWidth(maxWidth);
+	const auto rtlRightOffset = panelWidth - (title->x() + title->width());
+	title->resizeToWidth(targetWidth);
+	if (style::RightToLeft()) {
+		title->moveToLeft(rtlRightOffset, title->y(), panelWidth);
+	}
 	if (badge && !badge->isHidden()) {
 		const auto titleLeft = style::RightToLeft()
 			? (panelWidth - title->x() - title->width())
@@ -5042,6 +5184,9 @@ void Panel::openCapsuleMenu(QPoint globalPos) {
 	if (!_widget || _minimized || _closeRequested) {
 		return;
 	}
+	if (_capsuleMenu) {
+		_capsuleMenu->setDestroyedCallback(nullptr);
+	}
 	_capsuleMenu = nullptr;
 	_capsuleMenu = base::make_unique_q<PopupMenu>(
 		_widget.get(),
@@ -5051,6 +5196,16 @@ void Panel::openCapsuleMenu(QPoint globalPos) {
 		_capsuleMenu = nullptr;
 		return;
 	}
+	const auto weak = base::make_weak(this);
+	_capsuleMenu->setDestroyedCallback([weak] {
+		if (const auto self = weak.get(); self && self->_widget) {
+			crl::on_main(self->_widget.get(), [weak] {
+				if (const auto strong = weak.get()) {
+					strong->updateCapsuleVisibility();
+				}
+			});
+		}
+	});
 	_capsuleMenu->setForcedOrigin(PanelAnimation::Origin::TopRight);
 	_capsuleMenu->popup(globalPos);
 }
@@ -5060,6 +5215,9 @@ void Panel::minimize() {
 		return;
 	}
 	_minimized = true;
+	if (_capsuleMenu) {
+		_capsuleMenu->setDestroyedCallback(nullptr);
+	}
 	_capsuleMenu = nullptr;
 	updateCapsuleVisibility();
 	updateNormalMinimizeButton();
@@ -5088,13 +5246,24 @@ void Panel::restore() {
 			_webview->window.focus();
 		}
 	} else {
-		if (!_fullscreen.current() && _widget->isMinimized()) {
-			_widget->showNormal();
+		if (_widget->isMinimized()) {
+			if (_fullscreen.current()) {
+				_widget->setWindowState(
+					(_widget->windowState() & ~Qt::WindowMinimized)
+					| Qt::WindowFullScreen);
+				_widget->showFullScreen();
+			} else {
+				_widget->showNormal();
+			}
 		}
 		updateNormalMinimizeButton();
 		_widget->showAndActivate();
-		if (_fullscreen.current() && !_widget->isFullScreen()) {
-			_widget->toggleFullScreen(true);
+		if (_fullscreen.current()) {
+			if (!_widget->isFullScreen()) {
+				_widget->toggleFullScreen(true);
+			} else {
+				_widget->showFullScreen();
+			}
 		}
 		if (_backVisible && _fullscreen.current()) {
 			const auto centerX = _widget->geometry().center().x();
@@ -5124,6 +5293,14 @@ void Panel::restore() {
 		}
 		updateCapsuleVisibility();
 		crl::on_main(_widget.get(), [=] {
+			if (_fullscreen.current()
+				&& !_minimized
+				&& !_hiddenForPayment
+				&& _widget->isVisible()
+				&& !_widget->isMinimized()
+				&& !_widget->isFullScreen()) {
+				_widget->toggleFullScreen(true);
+			}
 			updateCapsuleVisibility();
 			updateNormalMinimizeButtonGeometry();
 		});
@@ -5181,18 +5358,23 @@ TextWithEntities ErrorText(const Webview::Available &info) {
 
 	using Error = Webview::Available::Error;
 	switch (info.error) {
-	case Error::NoWebview2:
-		return tr::lng_payments_webview_install_edge(
-			tr::now,
-			lt_link,
-			Text::Link(
-				"Microsoft Edge WebView2 Runtime",
-				"https://go.microsoft.com/fwlink/p/?LinkId=2124703"),
-			tr::marked);
+	case Error::NoWebview2: {
+		auto result = TextWithEntities{
+			u"当前电脑未安装 Microsoft Edge WebView2 运行时组件，暂无法在应用内加载小程序。\n\n请前往微软官方页面下载安装 "_q
+		};
+		result.append(Text::Link(
+			u"Microsoft Edge WebView2 运行时"_q,
+			u"https://go.microsoft.com/fwlink/p/?LinkId=2124703"_q));
+		result.append(
+			u"，安装完成后重启发电报即可正常使用；您也可以点击下方按钮在系统浏览器中打开。"_q);
+		return result;
+	}
 	case Error::NoWebKitGTK:
 		return { tr::lng_payments_webview_install_webkit(tr::now) };
 	case Error::OldWindows:
-		return { tr::lng_payments_webview_update_windows(tr::now) };
+		return {
+			u"当前 Windows 系统版本过低，请升级至 Windows 10 及以上版本后再使用内置小程序，或点击下方按钮在系统浏览器中打开。"_q
+		};
 	default:
 		return { QString::fromStdString(info.details) };
 	}
@@ -5201,6 +5383,28 @@ TextWithEntities ErrorText(const Webview::Available &info) {
 void Panel::showWebviewError(
 		const QString &text,
 		const Webview::Available &information) {
+	if (information.error == Webview::Available::Error::NoWebview2) {
+		showCriticalError(ErrorText(information));
+		const auto weak = base::make_weak(this);
+		crl::on_main(_widget.get(), [weak] {
+			const auto self = weak.get();
+			if (!self || self->_closeRequested) {
+				return;
+			}
+			self->showBox(Ui::MakeConfirmBox({
+				.text = u"检测到当前电脑未安装 Microsoft Edge WebView2 运行时组件，暂无法在应用内打开小程序。\n\n点击「下载 WebView2 运行时」将前往微软官方下载页，安装完成后重启发电报即可正常使用。"_q,
+				.confirmed = [](Fn<void()> close) {
+					File::OpenUrl(
+						u"https://go.microsoft.com/fwlink/p/?LinkId=2124703"_q);
+					close();
+				},
+				.confirmText = u"下载 WebView2 运行时"_q,
+				.cancelText = u"暂不安装"_q,
+				.title = u"需要安装 WebView2 运行时"_q,
+			}));
+		});
+		return;
+	}
 	showCriticalError(WebviewErrorText(text, information));
 }
 

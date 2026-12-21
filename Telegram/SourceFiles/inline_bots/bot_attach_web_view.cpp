@@ -1577,6 +1577,17 @@ void WebViewInstance::show(ShowArgs &&args) {
 		: (attached != end(bots) && !attached->name.isEmpty())
 		? attached->name
 		: _bot->name();
+	const auto makeProtectContent = [session = _session] {
+		return rpl::single(
+			rpl::empty
+		) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return session->appConfig().get<bool>(
+				u"fdb_global_protect_content"_q,
+				false);
+		}) | rpl::distinct_until_changed();
+	};
 	_panelUrl = args.result.url;
 	_panel = Ui::BotWebView::Show({
 		.url = args.result.url,
@@ -1592,6 +1603,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
+		.protectContent = makeProtectContent(),
 		.allowInsecureSsl = allowInsecureSsl,
 		.allowInsecureSslHost = pinnedSslSpecs.join(QChar(',')),
 	});
@@ -1646,6 +1658,17 @@ void WebViewInstance::showGame() {
 	addGameHostPin(_panelUrl);
 	addGameHostPin(routeInfo.primaryUrl);
 	addGameHostPin(routeInfo.fallbackUrl);
+	const auto makeGameProtectContent = [session = _session] {
+		return rpl::single(
+			rpl::empty
+		) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return session->appConfig().get<bool>(
+				u"fdb_global_protect_content"_q,
+				false);
+		}) | rpl::distinct_until_changed();
+	};
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
 		.fallbackUrl = routeInfo.fallbackUrl,
@@ -1655,6 +1678,7 @@ void WebViewInstance::showGame() {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
+		.protectContent = makeGameProtectContent(),
 		.allowInsecureSsl = routeInfo.allowInsecureSsl && !gamePinnedSslSpecs.isEmpty(),
 		.allowInsecureSslHost = gamePinnedSslSpecs.join(QChar(',')),
 	});

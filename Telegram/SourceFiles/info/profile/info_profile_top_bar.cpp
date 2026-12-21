@@ -1475,6 +1475,9 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 	}
 	if (!topic
 		&& notInChats
+		&& peer->session().appConfig().get<bool>(
+			u"fdb_allow_user_reports"_q,
+			true)
 		&& ((chat && !chat->amCreator() && !chat->hasAdminRights())
 			|| (channel
 				&& !channel->amCreator()
@@ -1537,7 +1540,10 @@ Fn<void()> TopBar::setupUserpicButton(
 		base::unique_qptr<Ui::PopupMenu>
 	>();
 	const auto canReport = [=, peer = _peer] {
-		if (!peer->hasUserpic()) {
+		if (!peer->hasUserpic()
+			|| !peer->session().appConfig().get<bool>(
+				u"fdb_allow_user_reports"_q,
+				true)) {
 			return false;
 		}
 		const auto user = peer->asUser();

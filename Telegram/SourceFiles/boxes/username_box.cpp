@@ -39,7 +39,7 @@ namespace {
 
 const auto kLockedText = u"用户名仅支持设置一次，已锁定不可修改；如需变更请联系管理员"_q;
 const auto kOneTimeText = u"用户名只能设置一次，设置后不可修改"_q;
-const auto kInvalidText = u"用户名格式不正确：仅支持 3-32 位英文字母、数字或下划线"_q;
+const auto kInvalidText = u"用户名格式不正确：须以字母开头，5-32 位英文字母、数字或下划线"_q;
 const auto kOccupiedText = u"该用户名已被占用，请换一个"_q;
 
 [[nodiscard]] bool UsernameLocked(not_null<PeerData*> peer) {
@@ -115,7 +115,7 @@ UsernameEditor::UsernameEditor(
 , _username(
 	this,
 	st::defaultInputField,
-	rpl::single(u"@username"_q),
+	tr::lng_username_title(),
 	editableUsername(),
 	QString())
 , _checkTimer([=] { check(); }) {
@@ -209,9 +209,7 @@ void UsernameEditor::check() {
 	_api.request(base::take(_checkRequestId)).cancel();
 
 	const auto name = getName();
-	const auto minLen = _peer->isSelf()
-		? 3
-		: Ui::EditPeer::kMinUsernameLength;
+	const auto minLen = Ui::EditPeer::kMinUsernameLength;
 	if (name.size() < minLen) {
 		return;
 	}
@@ -261,12 +259,10 @@ void UsernameEditor::changed() {
 				return;
 			}
 		}
-		const auto minLen = _peer->isSelf()
-			? 3
-			: Ui::EditPeer::kMinUsernameLength;
+		const auto minLen = Ui::EditPeer::kMinUsernameLength;
 		if (name.size() < minLen) {
 			const auto tooShort = _peer->isSelf()
-				? u"用户名至少需要 3 位字符"_q
+				? u"用户名至少需要 5 个字符"_q
 				: tr::lng_username_too_short(tr::now);
 			if (_errorText != tooShort) {
 				_errorText = tooShort;
@@ -406,13 +402,14 @@ void UsernamesBox(
 		} else if (oneTime) {
 			return rpl::single(TextWithEntities{
 				kOneTimeText
-					+ u"。\n\n用户名可由英文字母、数字和下划线组成，长度 3-32 位。设置后其他人可以通过 @用户名 找到您。"_q,
+					+ u"。\n\n用户名须以字母开头，可由英文字母、数字和下划线组成，长度 5-32 位。设置后其他人可以通过 @用户名 找到您。"_q,
 			});
 		} else if (!isBot) {
 			return rpl::combine(
 				tr::lng_username_description1(tr::rich),
 				tr::lng_username_description2(tr::rich)
 			) | rpl::map([](TextWithEntities d1, TextWithEntities d2) {
+				d2.text.replace(u"3 个字符"_q, u"5 个字符"_q);
 				return d1.append("\n\n").append(std::move(d2));
 			});
 		}

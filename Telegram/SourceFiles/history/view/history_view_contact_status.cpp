@@ -414,9 +414,10 @@ void ContactStatus::Bar::showState(
 	_close->setVisible(
 		(!_narrow && type != Type::RequestChatInfo)
 		|| type == Type::SetBotPhoto);
-	const auto report = (type == Type::ReportSpam)
-		|| (type == Type::UnarchiveOrReport)
-		|| (type == Type::BotInvite);
+	const auto report = state.allowReports
+		&& ((type == Type::ReportSpam)
+			|| (type == Type::UnarchiveOrReport)
+			|| (type == Type::BotInvite));
 	_report->setVisible(!_narrow && report);
 	_reportIcon->setVisible(_narrow && report);
 	_requestChatInfo->setVisible(type == Type::RequestChatInfo);
@@ -883,6 +884,9 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 					.type = Type::BotInvite,
 					.botInviter = user->botInviter(),
 					.botOwner = user->botOwner(),
+					.allowReports = user->session().appConfig().get<bool>(
+						u"fdb_allow_user_reports"_q,
+						true),
 				};
 			} else if (user->isContact()) {
 				if (settings.value & PeerBarSetting::ShareContact) {

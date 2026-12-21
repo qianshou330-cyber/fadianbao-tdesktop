@@ -439,6 +439,7 @@ private:
 	}
 
 	void emitProgress(bool forceFinal) {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished || !_callbacks.onProgress) {
 			return;
 		}
@@ -463,10 +464,13 @@ private:
 		}
 		_lastReportedSent = (std::max)(_lastReportedSent, sent);
 		_lastProgressEmitAt = now;
-		_callbacks.onProgress(_lastReportedSent, _params.sizeBytes);
+		if (const auto cb = _callbacks.onProgress) {
+			cb(_lastReportedSent, _params.sizeBytes);
+		}
 	}
 
 	void completeSuccess(int totalParts) {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished) {
 			return;
 		}
@@ -499,6 +503,7 @@ private:
 	}
 
 	void triggerFallback(const QString &reason) {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished) {
 			return;
 		}
@@ -625,6 +630,8 @@ private:
 		_delayedRetries.clear();
 		_partRetries.clear();
 		_completedBytes = 0;
+		_lastReportedSent = 0;
+		_lastProgressEmitAt = 0;
 		_ossPartsSucceeded = 0;
 		_presignRetries = 0;
 		_completeRetries = 0;
@@ -687,6 +694,7 @@ private:
 	}
 
 	void switchToCdnChunked(const QString &reason) {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished) {
 			return;
 		}
@@ -705,8 +713,16 @@ private:
 		_completedEtags.clear();
 		_partRetries.clear();
 		_completedBytes = 0;
+		_lastReportedSent = 0;
+		_lastProgressEmitAt = 0;
 		_ossPartsSucceeded = 0;
 		_completing = false;
+		if (const auto cb = _callbacks.onProgress) {
+			cb(0, _params.sizeBytes);
+			if (_cancelled || _finished) {
+				return;
+			}
+		}
 		if (!oldUploadId.isEmpty()) {
 			fireBestEffortAbort(oldUploadId);
 		}
@@ -714,6 +730,7 @@ private:
 	}
 
 	void pumpQueue() {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished || _completing) {
 			return;
 		}
@@ -727,6 +744,9 @@ private:
 			const auto pn = _pendingParts.front();
 			if (_mode == Mode::OssPresigned && !_presignedUrls.contains(pn)) {
 				requestMorePresignedUrls();
+				if (_cancelled || _finished || _completing) {
+					return;
+				}
 				break;
 			}
 			_pendingParts.pop_front();
@@ -994,6 +1014,9 @@ private:
 					++_ossPartsSucceeded;
 				}
 				emitProgress(false);
+				if (_cancelled || _finished) {
+					return;
+				}
 				pumpQueue();
 				return;
 			}
@@ -1146,6 +1169,7 @@ private:
 	}
 
 	void onRetryTimer() {
+		const auto self = shared_from_this();
 		if (_cancelled || _finished) {
 			return;
 		}
@@ -1165,10 +1189,16 @@ private:
 		if (_presignRetryAt > 0 && _presignRetryAt <= now) {
 			_presignRetryAt = 0;
 			requestMorePresignedUrls();
+			if (_cancelled || _finished) {
+				return;
+			}
 		}
 		if (_completeRetryAt > 0 && _completeRetryAt <= now) {
 			_completeRetryAt = 0;
 			sendComplete();
+			if (_cancelled || _finished) {
+				return;
+			}
 		}
 		armRetryTimer();
 		pumpQueue();

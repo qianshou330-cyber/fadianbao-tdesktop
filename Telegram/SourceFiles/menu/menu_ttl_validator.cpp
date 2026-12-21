@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat.h"
 #include "data/data_peer.h"
 #include "data/data_user.h"
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
 #include "main/main_app_config.h"
@@ -33,18 +34,30 @@ constexpr auto kToastDuration = crl::time(3500);
 void ShowAutoDeleteToast(
 		std::shared_ptr<Ui::Show> show,
 		not_null<PeerData*> peer) {
+	const auto isZh = Lang::GetInstance().id().startsWith(
+		u"zh"_q,
+		Qt::CaseInsensitive);
 	const auto period = peer->messagesTTL();
 	if (!period) {
-		show->showToast(tr::lng_ttl_about_tooltip_off(tr::now));
+		auto offText = tr::lng_ttl_about_tooltip_off(tr::now);
+		if (isZh && offText == u"Auto-delete is now disabled."_q) {
+			offText = u"已关闭消息自动删除。"_q;
+		}
+		show->showToast(offText);
 		return;
 	}
 
 	const auto duration = (period == 5)
-		? u"5 seconds"_q
+		? (isZh ? u"5 秒"_q : u"5 seconds"_q)
 		: Ui::FormatTTL(period);
-	const auto text = peer->isBroadcast()
+	auto text = peer->isBroadcast()
 		? tr::lng_ttl_about_tooltip_channel(tr::now, lt_duration, duration)
 		: tr::lng_ttl_about_tooltip(tr::now, lt_duration, duration);
+	if (isZh && text.startsWith(u"New messages in this chat"_q)) {
+		text = peer->isBroadcast()
+			? u"此频道中的新消息将在 %1 后自动删除。"_q.arg(duration)
+			: u"此对话中的新消息将在 %1 后自动删除。"_q.arg(duration);
+	}
 	show->showToast(text, kToastDuration);
 }
 

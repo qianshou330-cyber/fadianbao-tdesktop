@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.23)'
+        description: 'Release semver (e.g. 4.0.24)'
         required: false
-        default: '4.0.23'
+        default: '4.0.24'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.23"
+              VER="4.0.24"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -639,11 +639,11 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.23：
-          - 777000 验证码隐私保护加固（Round 22）：修复 `SpoilerLoginCode()` 正则语法笔误与实体相交放弃打码问题，支持中英文关键词精准定位与安全回退匹配，确保会话列表摘要与 Windows 系统 Toast 通知 100% 遮蔽登录验证码，点击进入 777000 会话窗口仍保持正文清晰可读
-          - 多视频/相册大文件并发直传提速：修复队列中第 2 个及以上大视频在等待直传槽位时被 MTProto 抢跑分片降速的问题，统一优先走 OSS 多并发分片直传，仅在直传明确失败回退后放行 MTProto
-          - 日志与诊断包脱敏安全加固：修正 `Bearer` 与键值脱敏执行顺序杜绝 JWT 泄露，启用多行 `MTP_LOG` 上传令牌跨行脱敏，并补齐公网 IPv6、`security-token`、`x-oss-security-token`、`Cookie` / `Set-Cookie` 请求头脱敏
-          - 小程序窗口与直传/更新稳定性修复：移除最小化事件多余 `showNormal()` 杜绝闪回桌面及破坏 `Win+D`，弹窗模态层展示时隐藏并禁止缩小按钮防卡死；修复 `/presign` 缺失队首分片 URL 时的紧循环并保护弱网 30 分钟更新退避计时器
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.24：
+          - 直传稳定性与内存安全修复（Round 23）：修复大文件分片直传重试定时器同步回退时的生命周期风险，并在 OSS 切换 CDN 分片通道或回退传输时即时重置上传进度条；断开更新检查器失败后的悬空网络信号
+          - 日志脱敏与深链安全加固：移除免登录暴露私服配置窗的深链，补齐 `new_password_hash`、`phone_code_hash`、改密/注册密码段落及含空格引号密码整串脱敏；设置复制链接统一采用 `fdb://`，并拦截未开放商业深链提示友好中文说明
+          - 防截屏与小程序体验升级：全局与小程序窗口统一启用内容级防截屏保护（兼容 Windows 10 LTSC 自动回退 `WDA_MONITOR`）；备线容灾完整保留 `#tgWebAppData=` 鉴权片段，加固全屏退出胶囊在 WebView2 焦点切换与菜单关闭时的可见性、全屏最小化还原、标题栏拉宽自动恢复、高 DPI 1px 像素对齐、悬浮球标准右键事件与 WebView2 缺失友好中文安装指引
+          - 视觉与汉化细节打磨：优化 777000 验证码提示文案与 100%–200% DPI 报错防重叠排版，统一用户名中文标签与 5 字符规则，移除语言翻译设置多余锁标，修复无透明合成弹出选择器 1px 浅灰描边回退及顶栏举报开关同步
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \
