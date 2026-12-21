@@ -177,7 +177,7 @@ struct Args {
 	bool sameOrigin = false;
 	bool allowClipboardRead = false;
 	rpl::producer<DownloadsProgress> downloadsProgress;
-	rpl::producer<bool> protectContent = nullptr;
+	Fn<void(not_null<QWidget*>, rpl::lifetime &)> attachScreenshotProtection;
 	bool allowInsecureSsl = false;
 	QString allowInsecureSslHost;
 };

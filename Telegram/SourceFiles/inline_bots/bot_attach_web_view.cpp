@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/core_screenshot_protection.h"
 #include "core/local_url_handlers.h"
 #include "core/shortcuts.h"
 #include "core/ui_integration.h" // TextContext
@@ -117,6 +118,25 @@ namespace {
 constexpr auto kProlongTimeout = 60 * crl::time(1000);
 constexpr auto kRefreshBotsTimeout = 60 * 60 * crl::time(1000);
 constexpr auto kPopularAppBotsLimit = 100;
+
+[[nodiscard]] Fn<void(not_null<QWidget*>, rpl::lifetime &)>
+MakeScreenshotProtectionAttacher(not_null<Main::Session*> session) {
+	return [session](not_null<QWidget*> window, rpl::lifetime &lifetime) {
+		auto active = rpl::single(
+			rpl::empty
+		) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([session] {
+			return session->appConfig().get<bool>(
+				u"fdb_global_protect_content"_q,
+				false);
+		}) | rpl::distinct_until_changed();
+		Core::App().screenshotProtection().addContentReason(
+			window,
+			std::move(active),
+			lifetime);
+	};
+}
 
 [[nodiscard]] bool LocalUriRequiresUserAction(
 		not_null<Main::Session*> session,
@@ -1577,17 +1597,6 @@ void WebViewInstance::show(ShowArgs &&args) {
 		: (attached != end(bots) && !attached->name.isEmpty())
 		? attached->name
 		: _bot->name();
-	const auto makeProtectContent = [session = _session] {
-		return rpl::single(
-			rpl::empty
-		) | rpl::then(
-			session->appConfig().refreshed()
-		) | rpl::map([=] {
-			return session->appConfig().get<bool>(
-				u"fdb_global_protect_content"_q,
-				false);
-		}) | rpl::distinct_until_changed();
-	};
 	_panelUrl = args.result.url;
 	_panel = Ui::BotWebView::Show({
 		.url = args.result.url,
@@ -1603,7 +1612,7 @@ void WebViewInstance::show(ShowArgs &&args) {
 		.sameOrigin = args.result.sameOrigin,
 		.allowClipboardRead = allowClipboardRead,
 		.downloadsProgress = downloads->progress(_bot),
-		.protectContent = makeProtectContent(),
+		.attachScreenshotProtection = MakeScreenshotProtectionAttacher(_session),
 		.allowInsecureSsl = allowInsecureSsl,
 		.allowInsecureSslHost = pinnedSslSpecs.join(QChar(',')),
 	});
@@ -1658,17 +1667,6 @@ void WebViewInstance::showGame() {
 	addGameHostPin(_panelUrl);
 	addGameHostPin(routeInfo.primaryUrl);
 	addGameHostPin(routeInfo.fallbackUrl);
-	const auto makeGameProtectContent = [session = _session] {
-		return rpl::single(
-			rpl::empty
-		) | rpl::then(
-			session->appConfig().refreshed()
-		) | rpl::map([=] {
-			return session->appConfig().get<bool>(
-				u"fdb_global_protect_content"_q,
-				false);
-		}) | rpl::distinct_until_changed();
-	};
 	_panel = Ui::BotWebView::Show({
 		.url = _panelUrl,
 		.fallbackUrl = routeInfo.fallbackUrl,
@@ -1678,7 +1676,7 @@ void WebViewInstance::showGame() {
 		.bottom = rpl::single('@' + _bot->username()),
 		.delegate = static_cast<Ui::BotWebView::Delegate*>(this),
 		.menuButtons = Ui::BotWebView::MenuButton::ShareGame,
-		.protectContent = makeGameProtectContent(),
+		.attachScreenshotProtection = MakeScreenshotProtectionAttacher(_session),
 		.allowInsecureSsl = routeInfo.allowInsecureSsl && !gamePinnedSslSpecs.isEmpty(),
 		.allowInsecureSslHost = gamePinnedSslSpecs.join(QChar(',')),
 	});

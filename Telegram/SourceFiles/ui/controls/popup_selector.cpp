@@ -20,7 +20,6 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
-#include <dwmapi.h>
 #endif // Q_OS_WIN
 
 namespace Ui {
@@ -32,8 +31,25 @@ namespace {
 		return false;
 	}
 #ifdef Q_OS_WIN
+	using DwmIsCompositionEnabledFn = HRESULT (WINAPI *)(BOOL *);
+	static const auto kDwmIsCompositionEnabled = []() -> DwmIsCompositionEnabledFn {
+		auto module = ::GetModuleHandleW(L"dwmapi.dll");
+		if (!module) {
+			module = ::LoadLibraryExW(
+				L"dwmapi.dll",
+				nullptr,
+				LOAD_LIBRARY_SEARCH_SYSTEM32);
+		}
+		return module
+			? reinterpret_cast<DwmIsCompositionEnabledFn>(
+				::GetProcAddress(module, "DwmIsCompositionEnabled"))
+			: nullptr;
+	}();
+	if (!kDwmIsCompositionEnabled) {
+		return false;
+	}
 	BOOL enabled = FALSE;
-	if (FAILED(::DwmIsCompositionEnabled(&enabled)) || !enabled) {
+	if (FAILED(kDwmIsCompositionEnabled(&enabled)) || !enabled) {
 		return false;
 	}
 #endif // Q_OS_WIN

@@ -12,8 +12,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/invoke_queued.h"
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
-#include "core/application.h"
-#include "core/core_screenshot_protection.h"
 #include "core/fdb_diagnostics.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
@@ -1909,11 +1907,8 @@ Panel::Panel(Args &&args)
 	_widget->setWindowFlag(Qt::WindowStaysOnTopHint, false);
 	_widget->setInnerSize(st::botWebViewPanelSize, true);
 
-	if (!_externalShell && args.protectContent) {
-		Core::App().screenshotProtection().addContentReason(
-			_widget.get(),
-			std::move(args.protectContent),
-			_widget->lifetime());
+	if (!_externalShell && args.attachScreenshotProtection) {
+		args.attachScreenshotProtection(_widget.get(), _widget->lifetime());
 	}
 
 	const auto panel = _widget.get();
