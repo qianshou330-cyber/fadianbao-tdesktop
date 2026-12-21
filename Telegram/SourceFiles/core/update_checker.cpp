@@ -71,7 +71,7 @@ extern "C" {
 namespace Core {
 namespace {
 
-constexpr auto kCheckTimeout = 20 * crl::time(1000);
+constexpr auto kCheckTimeout = 50 * crl::time(1000);
 constexpr auto kLoadStallTimeout = 45 * crl::time(1000);
 constexpr auto kFailedRetryTimeout = 30 * 60 * crl::time(1000);
 constexpr auto kMaxResponseSize = 1024 * 1024;
@@ -174,6 +174,12 @@ public:
 	~HttpChecker();
 
 private:
+	static constexpr auto kMaxRetriesPerPrefix = 2;
+	static constexpr auto kCheckRequestTimeoutMs = 8000;
+
+	void buildCandidatePrefixes();
+	void sendCurrentAttempt();
+	void retryOrAdvancePrefix(bool transient, bool isTimeout);
 	void gotResponse();
 	void gotFailure(QNetworkReply::NetworkError e);
 	void clearSentRequest();
@@ -188,6 +194,11 @@ private:
 
 	std::unique_ptr<QNetworkAccessManager> _manager;
 	QNetworkReply *_reply = nullptr;
+	QStringList _prefixes;
+	int _prefixIndex = 0;
+	int _retryAttempt = 0;
+	QString _currentPrefix;
+	base::Timer _retryTimer;
 
 };
 
@@ -801,12 +812,58 @@ rpl::lifetime &Checker::lifetime() {
 	return _lifetime;
 }
 
-HttpChecker::HttpChecker(bool testing) : Checker(testing) {
+HttpChecker::HttpChecker(bool testing)
+: Checker(testing)
+, _retryTimer([=] { sendCurrentAttempt(); }) {
+}
+
+void HttpChecker::buildCandidatePrefixes() {
+	_prefixes.clear();
+	const auto appendTrusted = [&](const QString &raw) {
+		const auto normalized = FdbConfig::NormalizeHttpsBaseUrl(raw);
+		if (normalized.isEmpty()
+			|| !FdbConfig::IsTrustedAutoupdatePrefix(normalized)) {
+			return;
+		}
+		for (const auto &existing : _prefixes) {
+			if (existing.compare(normalized, Qt::CaseInsensitive) == 0) {
+				return;
+			}
+		}
+		_prefixes.push_back(normalized);
+	};
+
+	const auto overrideCfg = FdbConfig::LoadRuntimeOverride();
+	const auto builtInHost = FdbConfig::NormalizeHost(
+		QString::fromUtf8(FdbConfig::kMtprotoHost));
+	const auto activeHost = QString::fromStdString(overrideCfg.mtprotoHost);
+	const auto hostOverridden = overrideCfg.active
+		&& !activeHost.isEmpty()
+		&& (activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0);
+	const auto lockedByOverride = overrideCfg.active
+		&& (overrideCfg.hasUpdateUrlPrefix || hostOverridden);
+
+	if (lockedByOverride) {
+		appendTrusted(overrideCfg.updateUrlPrefix);
+		return;
+	}
+
+	if (!overrideCfg.active) {
+		const auto failover = FdbConfig::LoadRouteFailoverState();
+		appendTrusted(failover.activeUpdateUrlPrefix);
+	}
+	appendTrusted(Local::readAutoupdatePrefix());
+	appendTrusted(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
 }
 
 void HttpChecker::start() {
-	const auto prefix = Local::readAutoupdatePrefix();
-	if (!FdbConfig::IsTrustedAutoupdatePrefix(prefix)) {
+	clearSentRequest();
+	_prefixIndex = 0;
+	_retryAttempt = 0;
+	_currentPrefix.clear();
+	buildCandidatePrefixes();
+	if (_prefixes.isEmpty()) {
+		const auto prefix = Local::readAutoupdatePrefix();
 		const auto trimmedPrefix = prefix.trimmed();
 		const auto parsedPrefix = QUrl(trimmedPrefix, QUrl::StrictMode);
 		const auto reason = trimmedPrefix.isEmpty()
@@ -821,8 +878,18 @@ void HttpChecker::start() {
 		fail();
 		return;
 	}
+	sendCurrentAttempt();
+}
+
+void HttpChecker::sendCurrentAttempt() {
+	clearSentRequest();
+	if (_prefixIndex < 0 || _prefixIndex >= int(_prefixes.size())) {
+		fail();
+		return;
+	}
+	_currentPrefix = _prefixes[_prefixIndex];
 	const auto updaterVersion = Platform::AutoUpdateVersion();
-	const auto path = prefix
+	const auto path = _currentPrefix
 		+ qstr("/current")
 		+ (updaterVersion > 1 ? QString::number(updaterVersion) : QString());
 	auto url = QUrl(path);
@@ -831,13 +898,16 @@ void HttpChecker::start() {
 		|| url.host().isEmpty()) {
 		LOG(("Update Error: Invalid update check URL rejected: '%1'."
 			).arg(FdbDiagnostics::RedactUrlForLog(path)));
-		fail();
+		retryOrAdvancePrefix(false, false);
 		return;
 	}
-	LOG(("Update Info: Requesting update state from '%1'."
-		).arg(FdbDiagnostics::RedactUrlForLog(path)));
+	LOG(("Update Info: Requesting update state from '%1' (prefix %2/%3, try %4)."
+		).arg(FdbDiagnostics::RedactUrlForLog(path)
+		).arg(_prefixIndex + 1
+		).arg(int(_prefixes.size())
+		).arg(_retryAttempt + 1));
 	auto request = QNetworkRequest(url);
-	request.setTransferTimeout(15000);
+	request.setTransferTimeout(kCheckRequestTimeoutMs);
 	request.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
 		QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -857,7 +927,7 @@ void HttpChecker::start() {
 			LOG(("Update Error: Rejecting untrusted update check redirect to '%1'."
 				).arg(FdbDiagnostics::RedactUrlForLog(resolved.toString())));
 			self->clearSentRequest();
-			self->fail();
+			self->retryOrAdvancePrefix(false, false);
 		}
 	});
 	_reply->connect(_reply, &QNetworkReply::readyRead, [weak, queued = false]() mutable {
@@ -887,12 +957,41 @@ void HttpChecker::start() {
 	});
 }
 
+void HttpChecker::retryOrAdvancePrefix(bool transient, bool isTimeout) {
+	const auto hasNextPrefix = (_prefixIndex + 1 < int(_prefixes.size()));
+	const auto maxRetries = (isTimeout && hasNextPrefix)
+		? 1
+		: kMaxRetriesPerPrefix;
+	if (transient && _retryAttempt < maxRetries) {
+		++_retryAttempt;
+		const auto delayMs = crl::time(_retryAttempt) * 1000;
+		LOG(("Update Info: Retrying update check on '%1' "
+			"(attempt %2/%3, backoff %4ms)."
+			).arg(FdbDiagnostics::RedactUrlForLog(_currentPrefix)
+			).arg(_retryAttempt + 1
+			).arg(maxRetries + 1
+			).arg(delayMs));
+		_retryTimer.callOnce(delayMs);
+		return;
+	}
+	if (hasNextPrefix) {
+		++_prefixIndex;
+		_retryAttempt = 0;
+		LOG(("Update Info: Falling back to next trusted update prefix '%1' (%2/%3)."
+			).arg(FdbDiagnostics::RedactUrlForLog(_prefixes[_prefixIndex])
+			).arg(_prefixIndex + 1
+			).arg(int(_prefixes.size())));
+		_retryTimer.callOnce(0);
+		return;
+	}
+	fail();
+}
+
 void HttpChecker::gotResponse() {
 	if (!_reply) {
 		return;
 	}
 
-	cSetLastUpdateCheck(base::unixtime::now());
 	const auto weak = base::make_weak(this);
 	const auto statusAttr = _reply->attribute(
 		QNetworkRequest::HttpStatusCodeAttribute);
@@ -911,7 +1010,7 @@ void HttpChecker::gotResponse() {
 	if (!IsTrustedUpdateReplyUrl(finalUrl)) {
 		LOG(("Update Error: Rejecting untrusted update check final URL '%1'."
 			).arg(requestUrl));
-		fail();
+		retryOrAdvancePrefix(false, false);
 		return;
 	}
 
@@ -922,7 +1021,10 @@ void HttpChecker::gotResponse() {
 			).arg(requestUrl
 			).arg(contentType
 			).arg(response.size()));
-		fail();
+		const auto isTransient = (httpStatus == 408)
+			|| (httpStatus == 429)
+			|| (httpStatus >= 500 && httpStatus <= 599);
+		retryOrAdvancePrefix(isTransient, httpStatus == 408);
 		return;
 	}
 	if (response.size() >= kMaxResponseSize) {
@@ -930,7 +1032,7 @@ void HttpChecker::gotResponse() {
 			).arg(response.size()
 			).arg(kMaxResponseSize
 			).arg(requestUrl));
-		fail();
+		retryOrAdvancePrefix(false, false);
 		return;
 	}
 	if (!handleResponse(response)) {
@@ -940,12 +1042,13 @@ void HttpChecker::gotResponse() {
 			).arg(httpStatus
 			).arg(contentType
 			).arg(response.size()));
-		fail();
+		retryOrAdvancePrefix(false, false);
 	}
 }
 
 bool HttpChecker::handleResponse(const QByteArray &response) {
 	const auto handle = [&](const QString &url) {
+		cSetLastUpdateCheck(base::unixtime::now());
 		done(url.isEmpty() ? nullptr : std::make_shared<HttpLoader>(url));
 		return true;
 	};
@@ -958,6 +1061,7 @@ bool HttpChecker::handleResponse(const QByteArray &response) {
 }
 
 void HttpChecker::clearSentRequest() {
+	_retryTimer.cancel();
 	const auto reply = base::take(_reply);
 	if (!reply) {
 		return;
@@ -975,31 +1079,25 @@ void HttpChecker::clearSentRequest() {
 }
 
 void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
+	if (!_reply) {
+		return;
+	}
 	auto httpStatus = 0;
 	auto requestUrl = QString();
 	auto errorDetail = QString();
-	if (const auto reply = base::take(_reply)) {
-		const auto statusAttr = reply->attribute(
+	{
+		const auto statusAttr = _reply->attribute(
 			QNetworkRequest::HttpStatusCodeAttribute);
 		if (statusAttr.isValid()) {
 			httpStatus = statusAttr.toInt();
 		}
 		requestUrl = FdbDiagnostics::RedactUrlForLog(
-			reply->url().toString());
+			_reply->url().toString());
 		errorDetail = FdbDiagnostics::RedactSensitiveText(
-			reply->errorString(),
+			_reply->errorString(),
 			true);
-		reply->disconnect(reply, &QNetworkReply::redirected, nullptr, nullptr);
-		reply->disconnect(reply, &QNetworkReply::readyRead, nullptr, nullptr);
-		reply->disconnect(reply, &QNetworkReply::finished, nullptr, nullptr);
-		reply->disconnect(reply, &QNetworkReply::errorOccurred, nullptr, nullptr);
-		reply->disconnect();
-		reply->abort();
-		reply->deleteLater();
-		if (_manager) {
-			_manager.release()->deleteLater();
-		}
 	}
+	clearSentRequest();
 	LOG(("Update Error: Could not get current version "
 		"(network_error=%1, http_status=%2, url='%3', detail='%4')."
 		).arg(int(e)
@@ -1007,7 +1105,25 @@ void HttpChecker::gotFailure(QNetworkReply::NetworkError e) {
 		).arg(requestUrl
 		).arg(errorDetail));
 
-	fail();
+	const auto isTimeout = (e == QNetworkReply::TimeoutError)
+		|| (e == QNetworkReply::OperationCanceledError)
+		|| (e == QNetworkReply::ProxyTimeoutError)
+		|| (httpStatus == 408);
+	const auto isTransient = (httpStatus > 0)
+		? (httpStatus == 408
+			|| httpStatus == 429
+			|| (httpStatus >= 500 && httpStatus <= 599))
+		: (isTimeout
+			|| e == QNetworkReply::ConnectionRefusedError
+			|| e == QNetworkReply::RemoteHostClosedError
+			|| e == QNetworkReply::HostNotFoundError
+			|| e == QNetworkReply::TemporaryNetworkFailureError
+			|| e == QNetworkReply::NetworkSessionFailedError
+			|| e == QNetworkReply::ProxyConnectionRefusedError
+			|| e == QNetworkReply::ProxyConnectionClosedError
+			|| e == QNetworkReply::ProxyNotFoundError
+			|| e == QNetworkReply::UnknownNetworkError);
+	retryOrAdvancePrefix(isTransient, isTimeout);
 }
 
 std::optional<QString> HttpChecker::parseOldResponse(
@@ -1069,10 +1185,13 @@ std::optional<QString> HttpChecker::parseResponse(
 	if (!result) {
 		return std::nullopt;
 	}
+	const auto activePrefix = !_currentPrefix.isEmpty()
+		? _currentPrefix
+		: Local::readAutoupdatePrefix();
 	return validateLatestUrl(
 		bestAvailableVersion,
 		bestIsAvailableAlpha,
-		Local::readAutoupdatePrefix() + bestLink);
+		activePrefix + bestLink);
 }
 
 std::optional<QString> HttpChecker::validateLatestUrl(
@@ -1309,7 +1428,7 @@ void HttpLoaderActor::handleRangeNotSatisfiable(
 			).arg(requestUrl));
 		_expectedTotalSize = range.total;
 		_terminalEmitted = true;
-		_parent->writeChunk({}, range.total);
+		(void)_parent->writeChunk({}, range.total);
 		return;
 	}
 	LOG(("Update Warning: HTTP 416 mismatch (local=%1, remote=%2, url='%3'); "
@@ -1408,7 +1527,11 @@ bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
 				return false;
 			}
 			_expectedTotalSize = contentLength;
-			_parent->writeChunk({}, _expectedTotalSize);
+			if (!_parent->writeChunk({}, _expectedTotalSize)) {
+				_terminalEmitted = true;
+				detachReply(true);
+				return false;
+			}
 		}
 		_responseMetaValidated = true;
 		return true;
@@ -1470,7 +1593,11 @@ bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
 			return false;
 		}
 		_expectedTotalSize = range.total;
-		_parent->writeChunk({}, _expectedTotalSize);
+		if (!_parent->writeChunk({}, _expectedTotalSize)) {
+			_terminalEmitted = true;
+			detachReply(true);
+			return false;
+		}
 		_responseMetaValidated = true;
 		return true;
 	}
@@ -1588,7 +1715,11 @@ void HttpLoaderActor::partFinished(qint64 got, qint64 total) {
 	const auto passTotal = (_expectedTotalSize > 0)
 		? _expectedTotalSize
 		: ((_requestStartOffset == 0 && total > 0) ? total : qint64(0));
-	_parent->writeChunk(bytes::make_span(data), passTotal);
+	if (!_parent->writeChunk(bytes::make_span(data), passTotal)) {
+		_terminalEmitted = true;
+		detachReply(true);
+		return;
+	}
 	const auto currentBytes = _parent->alreadySize();
 	if (passTotal > 0 && currentBytes >= passTotal) {
 		_terminalEmitted = true;
@@ -1632,7 +1763,11 @@ void HttpLoaderActor::replyFinished() {
 			: ((status == 200)
 				? (_parent->alreadySize() + int64(remaining.size()))
 				: qint64(0));
-		_parent->writeChunk(bytes::make_span(remaining), passTotal);
+		if (!_parent->writeChunk(bytes::make_span(remaining), passTotal)) {
+			_terminalEmitted = true;
+			detachReply(true);
+			return;
+		}
 		if (passTotal > 0 && _parent->alreadySize() >= passTotal) {
 			_terminalEmitted = true;
 			return;
@@ -1645,12 +1780,12 @@ void HttpLoaderActor::replyFinished() {
 		: _parent->totalSize();
 	if (total > 0 && already >= total) {
 		_terminalEmitted = true;
-		_parent->writeChunk({}, total);
+		(void)_parent->writeChunk({}, total);
 		return;
 	}
 	if (total == 0 && status == 200 && already > 0) {
 		_terminalEmitted = true;
-		_parent->writeChunk({}, already);
+		(void)_parent->writeChunk({}, already);
 		return;
 	}
 

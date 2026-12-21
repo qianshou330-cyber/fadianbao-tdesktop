@@ -547,14 +547,14 @@ QString autoupdatePrefixFile() {
 	return cWorkingDir() + "tdata/prefix";
 }
 
-const QString &readAutoupdatePrefixRaw() {
+QString readAutoupdatePrefixRaw() {
 	Expects(!Core::UpdaterDisabled());
 
-	const auto &overrideCfg = FdbConfig::LoadRuntimeOverride();
+	const auto overrideCfg = FdbConfig::LoadRuntimeOverride();
 	if (overrideCfg.active
 		&& overrideCfg.hasUpdateUrlPrefix
 		&& FdbConfig::IsTrustedAutoupdatePrefix(overrideCfg.updateUrlPrefix)) {
-		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
+		return overrideCfg.updateUrlPrefix;
 	}
 	const auto builtInHost = FdbConfig::NormalizeHost(
 		QString::fromUtf8(FdbConfig::kMtprotoHost));
@@ -564,12 +564,12 @@ const QString &readAutoupdatePrefixRaw() {
 		&& (activeHost.compare(builtInHost, Qt::CaseInsensitive) != 0);
 	if (hostOverridden
 		&& FdbConfig::IsTrustedAutoupdatePrefix(overrideCfg.updateUrlPrefix)) {
-		return AutoupdatePrefix(overrideCfg.updateUrlPrefix);
+		return overrideCfg.updateUrlPrefix;
 	}
 	if (!overrideCfg.active) {
 		const auto failover = FdbConfig::LoadRouteFailoverState();
 		if (FdbConfig::IsTrustedAutoupdatePrefix(failover.activeUpdateUrlPrefix)) {
-			return AutoupdatePrefix(failover.activeUpdateUrlPrefix);
+			return failover.activeUpdateUrlPrefix;
 		}
 	}
 	const auto &result = AutoupdatePrefix();

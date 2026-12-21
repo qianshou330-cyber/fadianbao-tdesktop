@@ -67,6 +67,7 @@ public:
 	[[nodiscard]] rpl::producer<UsernameCheckInfo> checkInfoChanged() const;
 	[[nodiscard]] QString currentName() const;
 	[[nodiscard]] bool nameChanged() const;
+	[[nodiscard]] bool validateForSave();
 	void showLocked();
 
 protected:
@@ -157,8 +158,29 @@ void UsernameEditor::resizeEvent(QResizeEvent *e) {
 	_username->moveToLeft(_padding.left(), _padding.top());
 }
 
+bool UsernameEditor::validateForSave() {
+	const auto name = getName();
+	if (name.isEmpty() || (name == editableUsername())) {
+		return true;
+	}
+	if (!Ui::EditPeer::IsValidFdbUsername(name)) {
+		_checkTimer.cancel();
+		_api.request(base::take(_checkRequestId)).cancel();
+		_username->setFocus();
+		_username->showError();
+		_goodText = QString();
+		_errorText = kInvalidText;
+		checkInfoChange();
+		return false;
+	}
+	return true;
+}
+
 rpl::producer<> UsernameEditor::save() {
 	if (_saveRequestId) {
+		return _saved.events();
+	}
+	if (!validateForSave()) {
 		return _saved.events();
 	}
 
@@ -209,8 +231,7 @@ void UsernameEditor::check() {
 	_api.request(base::take(_checkRequestId)).cancel();
 
 	const auto name = getName();
-	const auto minLen = Ui::EditPeer::kMinUsernameLength;
-	if (name.size() < minLen) {
+	if (!Ui::EditPeer::IsValidFdbUsername(name)) {
 		return;
 	}
 	_checkUsername = name;
@@ -242,41 +263,68 @@ void UsernameEditor::changed() {
 			_checkInfoChanged.fire({ UsernameCheckInfo::Type::Default });
 		}
 		_checkTimer.cancel();
-	} else {
-		const auto len = int(name.size());
-		for (auto i = 0; i < len; ++i) {
-			const auto ch = name.at(i);
-			if ((ch < 'A' || ch > 'Z')
-				&& (ch < 'a' || ch > 'z')
-				&& (ch < '0' || ch > '9')
-				&& ch != '_'
-				&& (ch != '@' || i > 0)) {
-				if (_errorText != tr::lng_username_bad_symbols(tr::now)) {
-					_errorText = tr::lng_username_bad_symbols(tr::now);
-					checkInfoChange();
-				}
-				_checkTimer.cancel();
-				return;
-			}
-		}
-		const auto minLen = Ui::EditPeer::kMinUsernameLength;
-		if (name.size() < minLen) {
-			const auto tooShort = _peer->isSelf()
-				? u"用户名至少需要 5 个字符"_q
-				: tr::lng_username_too_short(tr::now);
-			if (_errorText != tooShort) {
-				_errorText = tooShort;
+		_api.request(base::take(_checkRequestId)).cancel();
+		return;
+	}
+	const auto len = int(name.size());
+	for (auto i = 0; i < len; ++i) {
+		const auto ch = name.at(i);
+		if ((ch < 'A' || ch > 'Z')
+			&& (ch < 'a' || ch > 'z')
+			&& (ch < '0' || ch > '9')
+			&& ch != '_') {
+			if (_errorText != tr::lng_username_bad_symbols(tr::now)
+				|| !_goodText.isEmpty()) {
+				_goodText = QString();
+				_errorText = tr::lng_username_bad_symbols(tr::now);
 				checkInfoChange();
 			}
 			_checkTimer.cancel();
-		} else {
-			if (!_errorText.isEmpty() || !_goodText.isEmpty()) {
-				_errorText = _goodText = QString();
-				checkInfoChange();
-			}
-			_checkTimer.callOnce(Ui::EditPeer::kUsernameCheckTimeout);
+			_api.request(base::take(_checkRequestId)).cancel();
+			return;
 		}
 	}
+	const auto first = name.at(0);
+	const auto startsWithLetter = (first >= 'A' && first <= 'Z')
+		|| (first >= 'a' && first <= 'z');
+	if (!startsWithLetter) {
+		if (_errorText != kInvalidText || !_goodText.isEmpty()) {
+			_goodText = QString();
+			_errorText = kInvalidText;
+			checkInfoChange();
+		}
+		_checkTimer.cancel();
+		_api.request(base::take(_checkRequestId)).cancel();
+		return;
+	}
+	if (len < Ui::EditPeer::kMinUsernameLength) {
+		const auto tooShort = _peer->isSelf()
+			? u"用户名至少需要 5 个字符"_q
+			: tr::lng_username_too_short(tr::now);
+		if (_errorText != tooShort || !_goodText.isEmpty()) {
+			_goodText = QString();
+			_errorText = tooShort;
+			checkInfoChange();
+		}
+		_checkTimer.cancel();
+		_api.request(base::take(_checkRequestId)).cancel();
+		return;
+	}
+	if (!Ui::EditPeer::IsValidFdbUsername(name)) {
+		if (_errorText != kInvalidText || !_goodText.isEmpty()) {
+			_goodText = QString();
+			_errorText = kInvalidText;
+			checkInfoChange();
+		}
+		_checkTimer.cancel();
+		_api.request(base::take(_checkRequestId)).cancel();
+		return;
+	}
+	if (!_errorText.isEmpty() || !_goodText.isEmpty()) {
+		_errorText = _goodText = QString();
+		checkInfoChange();
+	}
+	_checkTimer.callOnce(Ui::EditPeer::kUsernameCheckTimeout);
 }
 
 void UsernameEditor::checkInfoChange() {
@@ -457,6 +505,8 @@ void UsernamesBox(
 	const auto finish = [=] {
 		if (locked) {
 			box->closeBox();
+			return;
+		} else if (!editor->validateForSave()) {
 			return;
 		} else if (!oneTime
 			|| !editor->nameChanged()

@@ -27,9 +27,7 @@ ConfigFields::ConfigFields(Environment environment)
 : webFileDcId(environment == Environment::Test ? 2 : 4)
 , txtDomainString(u"aiwl2027.com"_q)
 , reactionDefaultEmoji(ConfigDefaultReactionEmoji())
-, gifSearchUsername(environment == Environment::Test
-	? u"izgifbot"_q
-	: u"gif"_q) {
+, gifSearchUsername(QString()) {
 }
 
 Config::Config(Environment environment)

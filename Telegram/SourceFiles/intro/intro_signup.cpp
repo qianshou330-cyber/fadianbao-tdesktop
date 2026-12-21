@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_signup.h"
 
+#include "boxes/peers/edit_peer_common.h"
 #include "intro/intro_widget.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -87,6 +88,7 @@ SignupWidget::SignupWidget(
 
 	_phone->setMaxLength(18);
 	_smsCode->setMaxLength(6);
+	_username->setMaxLength(Ui::EditPeer::kMaxUsernameLength);
 
 	_phone->setInputMethodHints(
 		Qt::ImhDigitsOnly | Qt::ImhNoPredictiveText);
@@ -534,6 +536,15 @@ void SignupWidget::signupSubmitFail(const MTP::Error &error) {
 			showError(rpl::single(u"该手机号或用户名已被占用，请更换"_q));
 			_username->setFocus();
 		}
+	} else if (err == u"USERNAME_INVALID"_q) {
+		_username->showError();
+		showError(rpl::single(
+			u"用户名须以字母开头，5-32 位英文字母、数字或下划线"_q));
+		_username->setFocus();
+	} else if (err == u"USERNAME_OCCUPIED"_q) {
+		_username->showError();
+		showError(rpl::single(u"该用户名已被占用，请更换其他用户名"_q));
+		_username->setFocus();
 	} else if (err == u"INVITE_REQUIRED"_q) {
 		_inviteCode->showError();
 		showError(rpl::single(u"请填写有效的 6 位管理员邀请码"_q));
@@ -581,6 +592,13 @@ void SignupWidget::submit() {
 			showError(rpl::single(u"请输入用户名"_q));
 			_username->setFocus();
 		}
+		return;
+	}
+	if (!username.isEmpty() && !Ui::EditPeer::IsValidFdbUsername(username)) {
+		_username->showError();
+		showError(rpl::single(
+			u"用户名须以字母开头，5-32 位英文字母、数字或下划线"_q));
+		_username->setFocus();
 		return;
 	}
 	if (!phone.isEmpty() && !IsValidChinaMobile(phone)) {

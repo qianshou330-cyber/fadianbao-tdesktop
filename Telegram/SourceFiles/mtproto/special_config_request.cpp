@@ -520,24 +520,31 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 	}
 	const auto payload = payloadDoc.object();
 
-	// Enforce expires_at.
-	if (const auto expSecs = ParseExpiresAtSecs(payload.value(u"expires_at"_q))) {
-		const auto nowSecs = base::unixtime::http_valid()
-			? qint64(base::unixtime::http_now())
-			: QDateTime::currentSecsSinceEpoch();
-		if (*expSecs <= 0 || nowSecs > *expSecs) {
-			LOG(("FdbRoutes Error: Signed route manifest expired."));
-			return false;
-		}
+	// Require and enforce a valid, non-expired expires_at timestamp.
+	const auto expSecs = ParseExpiresAtSecs(payload.value(u"expires_at"_q));
+	if (!expSecs || *expSecs <= 0) {
+		LOG(("FdbRoutes Error: Signed route manifest missing or invalid expires_at."));
+		return false;
+	}
+	const auto nowSecs = base::unixtime::http_valid()
+		? qint64(base::unixtime::http_now())
+		: QDateTime::currentSecsSinceEpoch();
+	if (nowSecs > *expSecs) {
+		LOG(("FdbRoutes Error: Signed route manifest expired."));
+		return false;
 	}
 
-	// Enforce monotonic anti-rollback on revision (alias: version).
+	// Require a positive revision (alias: version) and enforce monotonic anti-rollback.
 	auto revision = ReadJsonInt64(payload, u"revision"_q);
 	if (revision <= 0) {
 		revision = ReadJsonInt64(payload, u"version"_q);
 	}
+	if (revision <= 0) {
+		LOG(("FdbRoutes Error: Signed route manifest missing or non-positive revision."));
+		return false;
+	}
 	const auto prevState = FdbConfig::LoadRouteFailoverState();
-	if (revision > 0 && prevState.lastRevision > 0 && revision < prevState.lastRevision) {
+	if (prevState.lastRevision > 0 && revision < prevState.lastRevision) {
 		LOG(("FdbRoutes Error: Rejecting rollback revision %1 < %2."
 			).arg(revision
 			).arg(prevState.lastRevision));

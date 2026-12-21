@@ -901,20 +901,22 @@ void GifsListWidget::searchForGifs(const QString &query) {
 
 	if (!_searchBot && !_searchBotRequestId) {
 		const auto username = session().serverConfig().gifSearchUsername;
-		_searchBotRequestId = _api.request(MTPcontacts_ResolveUsername(
-			MTP_flags(0),
-			MTP_string(username),
-			MTP_string()
-		)).done([=](const MTPcontacts_ResolvedPeer &result) {
-			auto &data = result.data();
-			session().data().processUsers(data.vusers());
-			session().data().processChats(data.vchats());
-			const auto peer = session().data().peerLoaded(
-				peerFromMTP(data.vpeer()));
-			if (const auto user = peer ? peer->asUser() : nullptr) {
-				_searchBot = user;
-			}
-		}).send();
+		if (!username.isEmpty()) {
+			_searchBotRequestId = _api.request(MTPcontacts_ResolveUsername(
+				MTP_flags(0),
+				MTP_string(username),
+				MTP_string()
+			)).done([=](const MTPcontacts_ResolvedPeer &result) {
+				auto &data = result.data();
+				session().data().processUsers(data.vusers());
+				session().data().processChats(data.vchats());
+				const auto peer = session().data().peerLoaded(
+					peerFromMTP(data.vpeer()));
+				if (const auto user = peer ? peer->asUser() : nullptr) {
+					_searchBot = user;
+				}
+			}).send();
+		}
 	}
 }
 

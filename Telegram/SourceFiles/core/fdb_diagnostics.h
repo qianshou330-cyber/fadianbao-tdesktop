@@ -392,7 +392,11 @@ inline QString RedactSensitiveText(
 		|| input.contains(QStringLiteral("fdb1|"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("fdb-change-pw"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("fdb-signup-v2"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("auth_signUp"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("auth.signUp"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("sig="), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("sig:"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("\"sig\""), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("signature"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("token"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("autologin_token"), Qt::CaseInsensitive)
@@ -401,6 +405,8 @@ inline QString RedactSensitiveText(
 		|| input.contains(QStringLiteral("password"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("passwd"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("pwd="), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("pwd:"), Qt::CaseInsensitive)
+		|| input.contains(QStringLiteral("\"pwd\""), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("secret"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("bearer"), Qt::CaseInsensitive)
 		|| input.contains(QStringLiteral("authorization"), Qt::CaseInsensitive)
@@ -441,7 +447,7 @@ inline QString RedactSensitiveText(
 	// Contextual FaDianBao auth RPC redactions MUST run BEFORE phone_code_hash
 	// redaction strips the "fdb-signup-v2" marker:
 	// - In `fdb-change-pw` segments, `email` carries the old plaintext password.
-	// - In `fdb-signup-v2` segments, `last_name` carries the signup password.
+	// - In `fdb-signup-v2` / `auth_signUp` segments, `last_name` carries the signup password.
 	static const QRegularExpression kFdbChangePwEmailQuotedRe(
 		QStringLiteral("(fdb-change-pw[^}]{0,320}?[\"']?email[\"']?\\s*[:=]\\s*)([\"'])(?:\\\\.|(?!\\2)[^\\r\\n])+\\2"),
 		QRegularExpression::CaseInsensitiveOption
@@ -455,13 +461,13 @@ inline QString RedactSensitiveText(
 	out.replace(kFdbChangePwEmailBareRe, QStringLiteral("\\1[REDACTED]"));
 
 	static const QRegularExpression kFdbSignupLastNameQuotedRe(
-		QStringLiteral("(fdb-signup-v2[^}]{0,512}?[\"']?last_name[\"']?\\s*[:=]\\s*)([\"'])(?:\\\\.|(?!\\2)[^\\r\\n])+\\2"),
+		QStringLiteral("((?:fdb-signup-v2|auth[_.]signUp).{0,2048}?[\"']?last_name[\"']?\\s*[:=]\\s*)([\"'])(?:\\\\.|(?!\\2)[^\\r\\n])+\\2"),
 		QRegularExpression::CaseInsensitiveOption
 			| QRegularExpression::DotMatchesEverythingOption);
 	out.replace(kFdbSignupLastNameQuotedRe, QStringLiteral("\\1\\2[REDACTED]\\2"));
 
 	static const QRegularExpression kFdbSignupLastNameBareRe(
-		QStringLiteral("(fdb-signup-v2[^}]{0,512}?[\"']?last_name[\"']?\\s*[:=]\\s*)(?!\\[REDACTED\\]|[\"'])([^\\s&\"'#,;}\\]\\)<>]+)"),
+		QStringLiteral("((?:fdb-signup-v2|auth[_.]signUp).{0,2048}?[\"']?last_name[\"']?\\s*[:=]\\s*)(?!\\[REDACTED\\]|[\"'])([^\\s&\"'#,;}\\]\\)<>]+)"),
 		QRegularExpression::CaseInsensitiveOption
 			| QRegularExpression::DotMatchesEverythingOption);
 	out.replace(kFdbSignupLastNameBareRe, QStringLiteral("\\1[REDACTED]"));

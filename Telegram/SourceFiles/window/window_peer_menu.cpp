@@ -1118,28 +1118,8 @@ void Filler::addDirectMessages() {
 }
 
 void Filler::addExportChat() {
-	const auto &cfg = _peer->session().appConfig();
-	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
-		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
-		return;
-	}
-	if (!_peer->canExportChatHistory()) {
-		return;
-	}
-	const auto peer = _peer;
-	const auto navigation = _controller;
-	if (const auto topic = _thread->asTopic()) {
-		const auto topicRootId = topic->rootId();
-		_addAction(
-			tr::lng_profile_export_topic(tr::now),
-			[=] { PeerMenuExportTopic(navigation, peer, topicRootId); },
-			&st::menuIconExport);
-		return;
-	}
-	_addAction(
-		tr::lng_profile_export_chat(tr::now),
-		[=] { PeerMenuExportChat(navigation, peer); },
-		&st::menuIconExport);
+	// Hidden under WIN-R24-05 (aligned with settings_advanced.cpp):
+	// account.initTakeoutSession is not implemented on backend.
 }
 
 void Filler::addTranslate() {

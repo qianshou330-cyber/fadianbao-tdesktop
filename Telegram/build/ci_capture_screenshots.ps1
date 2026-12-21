@@ -513,6 +513,10 @@ $LabelAddStory = New-Object System.String -ArgumentList (,[char[]]@(0x6DFB, 0x52
 $LabelPostStory = New-Object System.String -ArgumentList (,[char[]]@(0x53D1, 0x5E03, 0x52A8, 0x6001)) # post story
 $LabelExportData = New-Object System.String -ArgumentList (,[char[]]@(0x5BFC, 0x51FA, 0x6570, 0x636E)) # export data
 $LabelClearPayment = New-Object System.String -ArgumentList (,[char[]]@(0x6E05, 0x9664, 0x4ED8, 0x6B3E)) # clear payment info
+$LabelEmojiToggle = New-Object System.String -ArgumentList (,[char[]]@(0x9009, 0x62E9, 0x8868, 0x60C5, 0x7B26, 0x53F7)) # choose emoji/sticker/gif toggle
+$LabelMessageInput = New-Object System.String -ArgumentList (,[char[]]@(0x8F93, 0x5165, 0x6D88, 0x606F)) # write a message input
+$LabelNightMode = New-Object System.String -ArgumentList (,[char[]]@(0x591C, 0x95F4, 0x6A21, 0x5F0F)) # night mode toggle
+$LabelExportChat = New-Object System.String -ArgumentList (,[char[]]@(0x5BFC, 0x51FA, 0x804A, 0x5929, 0x8BB0, 0x5F55)) # export chat history
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
@@ -688,6 +692,73 @@ function Get-UiaElementSize {
         Write-Warning "[UIA] Element size lookup error: $_"
     }
     return @{ Found = $false; Width = 0; Height = 0 }
+}
+
+function Get-UiaElementRect {
+    param([IntPtr]$Hwnd, [string[]]$Needles)
+    try {
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return @{ Found = $false; Left = 0; Top = 0; Right = 0; Bottom = 0; Width = 0; Height = 0 } }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($needle in $Needles) {
+            if ([string]::IsNullOrWhiteSpace($needle)) { continue }
+            foreach ($el in $all) {
+                $name = $el.Current.Name
+                if ($name -and $name.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $rect = $el.Current.BoundingRectangle
+                    if (-not $rect.IsEmpty -and $rect.Width -gt 4 -and $rect.Height -gt 4) {
+                        return @{
+                            Found  = $true
+                            Left   = [int]$rect.Left
+                            Top    = [int]$rect.Top
+                            Right  = [int]($rect.Left + $rect.Width)
+                            Bottom = [int]($rect.Top + $rect.Height)
+                            Width  = [int]$rect.Width
+                            Height = [int]$rect.Height
+                        }
+                    }
+                }
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Element rect lookup error: $_"
+    }
+    return @{ Found = $false; Left = 0; Top = 0; Right = 0; Bottom = 0; Width = 0; Height = 0 }
+}
+
+function Test-VisibleUiaSubstring {
+    param([IntPtr]$Hwnd, [string]$Needle)
+    $vis = Get-VisibleUiaNames -Hwnd $Hwnd
+    foreach ($n in $vis) {
+        if ($n.IndexOf($Needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Find-OverlayWindow {
+    param([int]$PidVal, [IntPtr]$MainHwnd)
+    $best = [IntPtr]::Zero
+    $bestArea = [long]0
+    $wins = [FdbWinCapture]::FindProcessWindows($PidVal)
+    foreach ($w in $wins) {
+        if ($w -eq $MainHwnd) { continue }
+        $wr = New-Object FdbWinCapture+RECT
+        if (-not [FdbWinCapture]::GetWindowRect($w, [ref]$wr)) { continue }
+        $ww = $wr.Right - $wr.Left
+        $wh = $wr.Bottom - $wr.Top
+        if ($ww -ge 300 -and $wh -ge 300) {
+            $area = [long]$ww * [long]$wh
+            if ($area -gt $bestArea) {
+                $bestArea = $area
+                $best = $w
+            }
+        }
+    }
+    return $best
 }
 
 function Try-ClickUiaSegment {
@@ -1092,26 +1163,7 @@ try {
             # 07 (G2): Main chat list
             Capture-Screen -Hwnd $hwnd1 -FileName "07_g2_chat_list_main.png" -Required $false | Out-Null
 
-            # 07c/07d (R16): Stories top ribbon ("My Story" + friend story circle) & branded story deep link / viewer
-            try {
-                $mainUiaNames = Get-UiaNames -Hwnd $hwnd1
-                $hasStoriesUi = ($mainUiaNames | Where-Object {
-                    $_.Contains($LabelMyStory) -or $_.Contains($LabelAddStory) -or $_.Contains($LabelPostStory) -or
-                    $_.IndexOf("My Story", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
-                }).Count -gt 0
-                Write-Host "[R16-CHECK] StoriesTopBar: StoriesUiDetected=$hasStoriesUi (scanned $($mainUiaNames.Count) elements)"
-                Capture-Screen -Hwnd $hwnd1 -FileName "07c_r16_stories_top_ribbon.png" -Required $false | Out-Null
-
-                # Open branded story deep link or click story circle to verify in-app StoryViewer handling
-                Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$primaryUser/s/1" -WaitMs 2400
-                Capture-Screen -Hwnd $hwnd1 -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -IncludePopups $true | Out-Null
-                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
-            } catch {
-                Write-Warning "[WARN] Step 07c/07d stories ribbon & viewer check error: $_"
-                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
-            }
-
-            # 07b (R6): Service Notifications (777000) chat visible & accessible
+            # 07b (R6): Service Notifications (777000) chat visible & accessible (also verifies story tooltip clamped to dialogs column)
             try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://chats/service-notifications" -WaitMs 2500
                 Capture-Screen -Hwnd $hwnd1 -FileName "07b_r6_service_notifications_777000.png" -Required $false | Out-Null
@@ -1124,7 +1176,7 @@ try {
                 Write-Warning "[WARN] Step 07b service notifications 777000 error: $_"
             }
 
-            # 08 (G2/R6): Left main menu navigation drawer (Calls MUST be hidden; check Mini App menu entry)
+            # 08 (G2/R6): Left main menu navigation drawer (Calls MUST be hidden; story tooltip MUST auto-hide behind drawer)
             try {
                 [FdbWinCapture]::FocusWindow($hwnd1)
                 $clickedMenu = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelMainMenu
@@ -1149,6 +1201,61 @@ try {
             } catch {
                 Write-Warning "[WARN] Step 08 main menu drawer error: $_"
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
+            }
+
+            # 07c/07d (R16/R24): Stories top ribbon & real live StoryViewer overlay capture
+            try {
+                $mainUiaNames = Get-UiaNames -Hwnd $hwnd1
+                $hasStoriesUi = ($mainUiaNames | Where-Object {
+                    $_.Contains($LabelMyStory) -or $_.Contains($LabelAddStory) -or $_.Contains($LabelPostStory) -or
+                    $_.IndexOf("My Story", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                }).Count -gt 0
+                Write-Host "[R16-CHECK] StoriesTopBar: StoriesUiDetected=$hasStoriesUi (scanned $($mainUiaNames.Count) elements)"
+                Capture-Screen -Hwnd $hwnd1 -FileName "07c_r16_stories_top_ribbon.png" -Required $false | Out-Null
+
+                $storyOverlay = [IntPtr]::Zero
+                if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_STORY_DEEPLINK)) {
+                    Send-DeepLink -WorkDir $workUser -Url $env:FDB_CI_STORY_DEEPLINK -WaitMs 2600
+                    $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
+                } else {
+                    # Expand collapsed stories circle (just left of Add Story button) and open the first live story
+                    [FdbWinCapture]::FocusWindow($hwnd1)
+                    $addRect = Get-UiaElementRect -Hwnd $hwnd1 -Needles @($LabelAddStory, $LabelPostStory, "Add Story")
+                    $menuRect = Get-UiaElementRect -Hwnd $hwnd1 -Needles @($LabelMainMenu, "Main menu")
+                    if ($addRect.Found) {
+                        $circleX = $addRect.Left - 20
+                        $circleY = [int](($addRect.Top + $addRect.Bottom) / 2)
+                        [FdbWinCapture]::ClickScreen($circleX, $circleY)
+                        Start-Sleep -Milliseconds 900
+                        $firstStoryX = if ($menuRect.Found) { $menuRect.Left + 38 } else { $addRect.Left - 170 }
+                        $firstStoryY = $addRect.Bottom + 44
+                        [FdbWinCapture]::ClickScreen($firstStoryX, $firstStoryY)
+                        Start-Sleep -Milliseconds 2200
+                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
+                    }
+                    if ($storyOverlay -eq [IntPtr]::Zero) {
+                        Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$secondaryUser/s/1" -WaitMs 2400
+                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
+                    }
+                    if ($storyOverlay -eq [IntPtr]::Zero) {
+                        Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$primaryUser/s/1" -WaitMs 2400
+                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
+                    }
+                }
+                if ($storyOverlay -ne [IntPtr]::Zero) {
+                    Write-Host "[R24-CHECK] StoriesViewer: Captured real live StoryViewer overlay window"
+                    Capture-Screen -Hwnd $storyOverlay -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -FocusFirst $false | Out-Null
+                    [FdbWinCapture]::FocusWindow($storyOverlay)
+                    [FdbWinCapture]::PressKey(0x1B, $false) # VK_ESCAPE closes StoryViewer
+                    Start-Sleep -Milliseconds 900
+                } else {
+                    Write-Host "[R24-CHECK] StoriesViewer: No live overlay window detected; capturing main window fallback"
+                    Capture-Screen -Hwnd $hwnd1 -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -IncludePopups $true -FocusFirst $false | Out-Null
+                    Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
+                }
+            } catch {
+                Write-Warning "[WARN] Step 07c/07d stories ribbon & viewer check error: $_"
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
             }
 
             # 09 (G2): Global search
@@ -1212,7 +1319,7 @@ try {
                     Write-Warning "[WARN] Step 13 chat context menu error: $_"
                 }
 
-                # 14 (G3/G9): Chat top-right peer menu showing 1v1 Disable Sharing (protect_content)
+                # 14 (G3/G9): Chat top-right peer menu showing 1v1 Disable Sharing (protect_content) and NO Export Chat
                 try {
                     [FdbWinCapture]::FocusWindow($hwnd1)
                     $clickedChatMenu = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelChatMenu
@@ -1223,6 +1330,17 @@ try {
                     }
                     Start-Sleep -Milliseconds 1000
                     Capture-Screen -Hwnd $hwnd1 -FileName "14_g3_chat_peer_menu_noforwards.png" -Required $false -IncludePopups $true -FocusFirst $false | Out-Null
+                    $peerMenuHasExport = $false
+                    foreach ($pw in [FdbWinCapture]::FindProcessWindows($proc1.Id)) {
+                        if (Test-VisibleUiaSubstring -Hwnd $pw -Needle $LabelExportChat) {
+                            $peerMenuHasExport = $true
+                            break
+                        }
+                    }
+                    Write-Host "[R24-CHECK] PeerMenuExportChatHidden=$(-not $peerMenuHasExport)"
+                    if ($peerMenuHasExport) {
+                        throw "[UIA-AUDIT FAIL] Forbidden Export Chat History item visible in PeerMenu"
+                    }
 
                     # Click Disable Sharing to open 1v1 protect_content info dialog (does not mutate server state when closed via Escape)
                     if (Try-ClickUiaInProcess -PidVal $proc1.Id -Needle $LabelDisableSharing) {
@@ -1235,12 +1353,13 @@ try {
                 } catch {
                     Write-Warning "[WARN] Step 14 peer menu / noforwards error: $_"
                     Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                    if ("$_" -match "UIA-AUDIT FAIL") { throw }
                 }
 
                 # 16 (G4): Emoji / Custom Emoji panel & 17 (G4): Local 282 Stickers + 17b/c/d (R6): GIFs panel & live GIF send/playback
                 try {
                     [FdbWinCapture]::FocusWindow($hwnd1)
-                    $openedSelector = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelEmoji, "emoji")
+                    $openedSelector = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelEmojiToggle, $LabelEmoji, "Choose emoji", "emoji")
                     if (-not $openedSelector) {
                         $r = New-Object FdbWinCapture+RECT
                         [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
@@ -1261,20 +1380,38 @@ try {
                     Start-Sleep -Milliseconds 1800
                     Capture-Screen -Hwnd $hwnd1 -FileName "17b_r6_gifs_panel.png" -Required $false | Out-Null
                     Write-Host "[R6-CHECK] GifsPanelTabClicked=$clickedGifsTab"
-                    Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
+
+                    # R24: Properly close the docked right emoji/sticker/GIF sidebar by toggling _tabbedSelectorToggle
+                    # (Escape does NOT close a docked third-section sidebar and previously shifted the compose bar so
+                    # clicks landed on the TTL icon instead of the chat input!)
+                    [FdbWinCapture]::FocusWindow($hwnd1)
+                    $closedSidebar = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelEmojiToggle, "Choose emoji, sticker or gif")
+                    Start-Sleep -Milliseconds 900
+                    if (Test-VisibleUiaSubstring -Hwnd $hwnd1 -Needle $LabelStickersBar) {
+                        Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 700
+                    }
+                    $sidebarStillOpen = Test-VisibleUiaSubstring -Hwnd $hwnd1 -Needle $LabelStickersBar
+                    Write-Host "[R24-CHECK] EmojiSidebarClosed: ToggleClicked=$closedSidebar, StillOpen=$sidebarStillOpen"
+
+                    $focusChatInput = {
+                        [FdbWinCapture]::FocusWindow($hwnd1)
+                        $focusedByUia = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelMessageInput, "Write a message")
+                        if (-not $focusedByUia) {
+                            $rectNow = New-Object FdbWinCapture+RECT
+                            [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$rectNow) | Out-Null
+                            $fallbackX = $rectNow.Left + [int](($rectNow.Right - $rectNow.Left) * 0.48)
+                            $fallbackY = $rectNow.Bottom - 26
+                            [FdbWinCapture]::ClickScreen($fallbackX, $fallbackY)
+                        }
+                        Start-Sleep -Milliseconds 350
+                    }
 
                     # 17c/17d (R6): Send real animated GIF89a via clipboard paste and verify upload completes (no 828/828 KB stuck) & plays
                     try {
                         $gifPath = Join-Path $WorkRoot "ci_r6_anim.gif"
                         New-TestAnimatedGif -Path $gifPath
                         Set-ClipboardFileDrop -FilePath $gifPath
-                        [FdbWinCapture]::FocusWindow($hwnd1)
-                        $r = New-Object FdbWinCapture+RECT
-                        [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
-                        $inputX = $r.Left + [int](($r.Right - $r.Left) * 0.62)
-                        $inputY = $r.Bottom - 26
-                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
-                        Start-Sleep -Milliseconds 400
+                        & $focusChatInput
                         [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
                         Start-Sleep -Milliseconds 1800
                         [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send GIF
@@ -1300,16 +1437,12 @@ try {
                         New-TestVoiceOgg -Path $voice1Path
                         New-TestVoiceOgg -Path $voice2Path
 
-                        [FdbWinCapture]::FocusWindow($hwnd1)
                         $r = New-Object FdbWinCapture+RECT
                         [FdbWinCapture]::GetWindowRect($hwnd1, [ref]$r) | Out-Null
-                        $inputX = $r.Left + [int](($r.Right - $r.Left) * 0.62)
-                        $inputY = $r.Bottom - 26
 
                         # Send Voice #1
                         Set-ClipboardFileDrop -FilePath $voice1Path
-                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
-                        Start-Sleep -Milliseconds 350
+                        & $focusChatInput
                         [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
                         Start-Sleep -Milliseconds 1500
                         [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send Voice #1
@@ -1318,8 +1451,7 @@ try {
 
                         # Immediately send consecutive Voice #2 (identical Ogg/Opus payload stress-tests anti-dedup + W2/W3)
                         Set-ClipboardFileDrop -FilePath $voice2Path
-                        [FdbWinCapture]::ClickScreen($inputX, $inputY)
-                        Start-Sleep -Milliseconds 350
+                        & $focusChatInput
                         [FdbWinCapture]::PressKey(0x56, $true) # Ctrl+V -> SendFilesBox
                         Start-Sleep -Milliseconds 1500
                         [FdbWinCapture]::PressKey(0x0D, $false) # Enter -> Send Voice #2
@@ -1553,6 +1685,29 @@ try {
             } catch {
                 Write-Warning "[WARN] Step 33-34 updater & back nav error: $_"
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
+            }
+
+            # 34b (R24): Toggle Night Mode (Dark Mode) via main menu drawer and capture dark-mode chat frame
+            try {
+                Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$secondaryUser" -WaitMs 1600
+                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/appearance/night-mode" -WaitMs 1400
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
+                if (-not $toggledDark) {
+                    $clickedMenuDark = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelMainMenu
+                    if ($clickedMenuDark) {
+                        Start-Sleep -Milliseconds 900
+                        $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
+                    }
+                }
+                Start-Sleep -Milliseconds 1400
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 900
+                Capture-Screen -Hwnd $hwnd1 -FileName "34b_r24_dark_mode_main_chat.png" -Required $false | Out-Null
+                $darkDiff = Measure-PngDiffRatio -FileA "34_g9_back_to_chat_verified.png" -FileB "34b_r24_dark_mode_main_chat.png"
+                Write-Host ("[R24-CHECK] DarkMode: ToggleClicked={0}, DiffVsLight={1:P2}" -f $toggledDark, $darkDiff)
+            } catch {
+                Write-Warning "[WARN] Step 34b dark mode capture error: $_"
+                Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
             }
         } catch {
             Write-Warning "[WARN] Session 1 primary member sequence error: $_"

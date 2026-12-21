@@ -975,6 +975,11 @@ void Controller::setupMain(
 				}
 				if (isLocked) {
 					bubble->hide();
+					crl::on_main(session, [=] {
+						if (Core::App().passcodeLocked()) {
+							session->attachWebView().closeAll();
+						}
+					});
 				} else {
 					bubble->syncFromSession();
 					refreshZOrder();

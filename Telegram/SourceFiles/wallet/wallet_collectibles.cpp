@@ -386,19 +386,7 @@ QImage CollectibleActionButton::prepareRippleMask() const {
 }
 
 [[nodiscard]] QString CollectibleFragmentUrl(const Gram::NftItem &item) {
-	if (item.key.isEmpty()) {
-		return QString();
-	}
-	switch (item.kind) {
-	case Gram::NftKind::TelegramGift:
-		return u"https://fragment.com/gift/"_q + item.key.toLower();
-	case Gram::NftKind::TelegramUsername:
-		return u"https://fragment.com/username/"_q + item.key;
-	case Gram::NftKind::TelegramNumber:
-		return u"https://fragment.com/number/"_q + item.key;
-	case Gram::NftKind::Generic:
-		break;
-	}
+	Q_UNUSED(item);
 	return QString();
 }
 

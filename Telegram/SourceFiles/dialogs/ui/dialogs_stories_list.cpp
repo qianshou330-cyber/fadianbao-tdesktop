@@ -1468,16 +1468,30 @@ void List::setShowTooltip(
 	{
 		const auto recompute = [=] {
 			updateTooltipGeometry();
-			tooltip->raise();
+			if (_tooltip
+				&& !_tooltip->isHidden()
+				&& _tooltipNotHidden.current()) {
+				_tooltip->raise();
+			}
 		};
 		using namespace base;
 		using Event = not_null<QEvent*>;
 		install_event_filter(tooltip, tooltipParent, [=](Event e) {
-			if (e->type() == QEvent::ChildAdded) {
+			const auto type = e->type();
+			if (type == QEvent::ChildAdded || type == QEvent::Resize) {
 				recompute();
 			}
 			return EventFilterResult::Continue;
 		});
+		if (const auto dialogsParent = parentWidget()) {
+			install_event_filter(tooltip, dialogsParent, [=](Event e) {
+				const auto type = e->type();
+				if (type == QEvent::Resize || type == QEvent::Move) {
+					updateTooltipGeometry();
+				}
+				return EventFilterResult::Continue;
+			});
+		}
 	}
 
 	rpl::combine(
@@ -1486,10 +1500,10 @@ void List::setShowTooltip(
 			notEmpty
 		) | rpl::distinct_until_changed(),
 		tooltipParent->windowActiveValue()
-	) | rpl::on_next([=](bool, bool, bool active) {
+	) | rpl::on_next([=](bool notHidden, bool, bool active) {
 		_tooltipWindowActive = active;
-		if (!isHidden()) {
-			toggleTooltip(false);
+		if (!isHidden() || !notHidden) {
+			toggleTooltip(!notHidden);
 		}
 	}, tooltip->lifetime());
 
@@ -1500,7 +1514,7 @@ void List::setShowTooltip(
 }
 
 void List::raiseTooltip() {
-	if (_tooltip) {
+	if (_tooltip && !_tooltip->isHidden() && _tooltipNotHidden.current()) {
 		_tooltip->raise();
 	}
 }
@@ -1528,23 +1542,36 @@ void List::updateTooltipGeometry() {
 	if (!_tooltip || _expanded || _expandedAnimation.animating()) {
 		return;
 	}
+	const auto tooltipParent = _tooltip->parentWidget();
+	const auto dialogsParent = parentWidget();
+	if (!tooltipParent || !dialogsParent) {
+		return;
+	}
 	const auto collapsed = collapsedGeometryCurrent();
 	const auto geometry = Ui::MapFrom(
-		_tooltip->parentWidget(),
-		parentWidget(),
+		tooltipParent,
+		dialogsParent,
 		QRect(
 			collapsed.geometry.x(),
 			collapsed.geometry.y(),
 			int(std::ceil(collapsed.singleWidth)),
 			collapsed.geometry.height()));
-	const auto weak = QPointer<QWidget>(_tooltip.get());
+	const auto columnBounds = Ui::MapFrom(
+		tooltipParent,
+		dialogsParent,
+		dialogsParent->rect());
 	const auto countPosition = [=](QSize size) {
 		const auto left = geometry.x()
 			+ (geometry.width() - size.width()) / 2;
-		const auto right = _tooltip->parentWidget()->width()
+		const auto minLeft = std::max(
+			columnBounds.x() + st::dialogsStoriesTooltip.padding.left(),
+			0);
+		const auto right = std::min(
+			tooltipParent->width(),
+			columnBounds.x() + columnBounds.width())
 			- st::dialogsStoriesTooltip.padding.right();
 		return QPoint(
-			std::max(std::min(left, right - size.width()), 0),
+			std::max(std::min(left, right - size.width()), minLeft),
 			geometry.y() + geometry.height());
 	};
 	_tooltip->pointAt(geometry, RectPart::Bottom, countPosition);

@@ -105,8 +105,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace {
 
-constexpr auto kBotManagerUsername = "BotFather"_cs;
 constexpr auto kWelcomePreviewLength = 8;
+
+[[nodiscard]] QString BotManagerUsername(not_null<PeerData*> peer) {
+	auto username = peer->session().appConfig().get<QString>(
+		u"fdb_bot_manager_username"_q,
+		QString()).trimmed();
+	while (username.startsWith(QLatin1Char('@'))) {
+		username.remove(0, 1);
+	}
+	return username;
+}
 
 [[nodiscard]] auto ToPositiveNumberString() {
 	return rpl::map([](int count) {
@@ -1501,17 +1510,20 @@ void Controller::fillManageSection() {
 		fillBotCreditsButton();
 		fillBotAffiliateProgram();
 		fillBotEditInfoButton();
-		fillBotEditCommandsButton();
-		fillBotEditSettingsButton();
-		_blocks->addAbout({
-			.text = tr::lng_manage_peer_bot_about(
-				lt_bot,
-				rpl::single(tr::link(
-					'@' + kBotManagerUsername.utf16(),
-					_peer->session().createInternalLinkFull(
-						kBotManagerUsername.utf16()))),
-				tr::rich),
-		});
+		if (const auto botManager = BotManagerUsername(_peer);
+			!botManager.isEmpty()) {
+			fillBotEditCommandsButton();
+			fillBotEditSettingsButton();
+			_blocks->addAbout({
+				.text = tr::lng_manage_peer_bot_about(
+					lt_bot,
+					rpl::single(tr::link(
+						'@' + botManager,
+						_peer->session().createInternalLinkFull(
+							botManager))),
+					tr::rich),
+			});
+		}
 		fillBotVerifyAccounts();
 		if (_peer->asUser()->botInfo->canEditInformation) {
 			fillCommunitySection();
@@ -2797,10 +2809,14 @@ void Controller::saveHistoryVisibility() {
 }
 
 void Controller::toggleBotManager(const QString &command) {
+	const auto botManager = BotManagerUsername(_peer);
+	if (botManager.isEmpty()) {
+		return;
+	}
 	const auto controller = _navigation->parentController();
 	_api.request(MTPcontacts_ResolveUsername(
 		MTP_flags(0),
-		MTP_string(kBotManagerUsername.utf16()),
+		MTP_string(botManager),
 		MTP_string()
 	)).done([=](const MTPcontacts_ResolvedPeer &result) {
 		_peer->owner().processUsers(result.data().vusers());

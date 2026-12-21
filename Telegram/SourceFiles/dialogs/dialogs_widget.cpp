@@ -1584,7 +1584,8 @@ void Widget::setupStories() {
 				rpl::combine(
 					Core::App().settings().storiesClickTooltipHiddenValue(),
 					shownValue(),
-					!rpl::mappers::_1 && rpl::mappers::_2),
+					controller()->window().layerShownValue(),
+					!rpl::mappers::_1 && rpl::mappers::_2 && !rpl::mappers::_3),
 				hideTooltip);
 		});
 	}

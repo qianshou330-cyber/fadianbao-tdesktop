@@ -335,7 +335,7 @@ void AbstractDedicatedLoader::threadSafeFailed() {
 	});
 }
 
-void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize) {
+bool AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize) {
 	const auto size = int64(data.size());
 	if (totalSize > kMaxFileSize || alreadySize() + size > kMaxFileSize) {
 		LOG(("Update Error: Download exceeds the size limit: %1 / %2."
@@ -343,13 +343,13 @@ void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize
 			).arg(totalSize));
 		closeOutput();
 		threadSafeFailed();
-		return;
+		return false;
 	}
 	if (size > 0) {
 		if (!ensureOutputOpen()) {
 			closeOutput();
 			threadSafeFailed();
-			return;
+			return false;
 		}
 		const auto written = _output->write(QByteArray::fromRawData(
 			reinterpret_cast<const char*>(data.data()),
@@ -357,7 +357,7 @@ void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize
 		if (written != size) {
 			closeOutput();
 			threadSafeFailed();
-			return;
+			return false;
 		}
 	}
 
@@ -376,6 +376,7 @@ void AbstractDedicatedLoader::writeChunk(bytes::const_span data, int64 totalSize
 	} else {
 		threadSafeProgress(progress);
 	}
+	return true;
 }
 
 rpl::lifetime &AbstractDedicatedLoader::lifetime() {
@@ -405,7 +406,9 @@ void DedicatedLoader::startLoading() {
 
 	LOG(("Update Info: Loading using MTP from '%1'.").arg(_dcId));
 	_offset = alreadySize();
-	writeChunk({}, _size);
+	if (!writeChunk({}, _size)) {
+		return;
+	}
 	sendRequest();
 }
 
@@ -454,7 +457,10 @@ void DedicatedLoader::gotPart(int offset, const MTPupload_File &result) {
 
 	i->bytes = data.vbytes().v;
 	while (!_requests.empty() && !_requests.front().bytes.isEmpty()) {
-		writeChunk(bytes::make_span(_requests.front().bytes), _size);
+		if (!writeChunk(bytes::make_span(_requests.front().bytes), _size)) {
+			_requests.clear();
+			return;
+		}
 		_requests.pop_front();
 	}
 	sendRequest();

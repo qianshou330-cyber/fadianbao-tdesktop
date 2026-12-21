@@ -86,7 +86,7 @@ protected:
 	void threadSafeReady();
 
 	// Single threaded (writer thread only).
-	void writeChunk(bytes::const_span data, int64 totalSize);
+	[[nodiscard]] bool writeChunk(bytes::const_span data, int64 totalSize);
 	[[nodiscard]] bool resetOutput();
 	void closeOutput();
 

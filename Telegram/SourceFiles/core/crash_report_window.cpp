@@ -28,6 +28,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
 
+#include <algorithm>
+
 namespace {
 
 constexpr auto kDefaultProxyPort = 80;
@@ -250,7 +252,7 @@ NotStartedWindow::NotStartedWindow()
 	_log.setPlainText(Logs::full());
 
 	connect(&_close, &QPushButton::clicked, [=] { close(); });
-	_close.setText(u"CLOSE"_q);
+	_close.setText(u"关闭"_q);
 
 	QRect scr(QApplication::primaryScreen()->availableGeometry());
 	move(scr.x() + (scr.width() / 6), scr.y() + (scr.height() / 6));
@@ -384,7 +386,7 @@ LastCrashedWindow::LastCrashedWindow(
 		}
 	}
 
-	_networkSettings.setText(u"NETWORK SETTINGS"_q);
+	_networkSettings.setText(u"网络设置"_q);
 	connect(
 		&_networkSettings,
 		&QPushButton::clicked,
@@ -397,12 +399,12 @@ LastCrashedWindow::LastCrashedWindow(
 	}
 
 	if (_updaterData) {
-		_updaterData->check.setText(u"TRY AGAIN"_q);
+		_updaterData->check.setText(u"重试"_q);
 		connect(
 			&_updaterData->check,
 			&QPushButton::clicked,
 			[=] { updateRetry(); });
-		_updaterData->skip.setText(u"SKIP"_q);
+		_updaterData->skip.setText(u"跳过"_q);
 		connect(
 			&_updaterData->skip,
 			&QPushButton::clicked,
@@ -462,28 +464,28 @@ LastCrashedWindow::LastCrashedWindow(
 		cSetLastUpdateCheck(0);
 		checker.start();
 	} else {
-		_updating.setText(u"Please check if there is a new version available."_q);
+		_updating.setText(u"请检查是否有新版本可用。"_q);
 		if (_sendingState != SendingNoReport) {
 			_sendingState = SendingNone;
 		}
 	}
 
-	_pleaseSendReport.setText(u"Please send us a crash report."_q);
-	_yourReportName.setText(u"Crash ID: %1"_q.arg(QString(_minidumpName).replace(".dmp", "")));
+	_pleaseSendReport.setText(u"您可以保存崩溃报告并发给管理员排查问题。"_q);
+	_yourReportName.setText(u"崩溃编号：%1"_q.arg(QString(_minidumpName).replace(".dmp", "")));
 	_yourReportName.setCursor(style::cur_text);
 	_yourReportName.setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-	_includeUsername.setText(u"Include username @%1 as your contact info"_q.arg(_reportUsername));
+	_includeUsername.setText(u"包含用户名 @%1 作为联系信息"_q.arg(_reportUsername));
 
 	_report.setPlainText(_reportTextNoUsername);
 
-	_showReport.setText(u"VIEW REPORT"_q);
+	_showReport.setText(u"查看报告"_q);
 	connect(&_showReport, &QPushButton::clicked, [=] {
 		_reportShown = !_reportShown;
 		updateControls();
 	});
-	_saveReport.setText(u"SAVE TO FILE"_q);
-	connect(&_saveReport, &QPushButton::clicked, [=] { saveReport(); });
+	// Keep a single Save Report action (_send) to avoid duplicate buttons.
+	_saveReport.hide();
 	_getApp.setText(u"重新启动发电报"_q);
 	connect(&_getApp, &QPushButton::clicked, [=] {
 		processContinue();
@@ -510,6 +512,8 @@ void LastCrashedWindow::saveReport() {
 		if (file.open(QIODevice::WriteOnly)) {
 			file.write(getCrashReportRaw());
 			_reportSaved = true;
+			_pleaseSendReport.setText(u"崩溃报告已保存，如需协助请发送给管理员。"_q);
+			_sendingState = SendingDone;
 			updateControls();
 		}
 	}
@@ -692,11 +696,7 @@ void LastCrashedWindow::updateControls() {
 							} else {
 								_minidump.show();
 							}
-							if (_reportSaved || _sendingState == SendingFail || _sendingState == SendingProgress || _sendingState == SendingUploading) {
-								_saveReport.hide();
-							} else {
-								_saveReport.show();
-							}
+							_saveReport.hide();
 							_showReport.hide();
 						} else {
 							_report.hide();
@@ -779,11 +779,7 @@ void LastCrashedWindow::updateControls() {
 					_minidump.show();
 				}
 				_showReport.hide();
-				if (_reportSaved || _sendingState == SendingFail || _sendingState == SendingProgress || _sendingState == SendingUploading) {
-					_saveReport.hide();
-				} else {
-					_saveReport.show();
-				}
+				_saveReport.hide();
 			} else {
 				_report.hide();
 				_minidump.hide();
@@ -819,7 +815,10 @@ void LastCrashedWindow::updateControls() {
 		h += _networkSettings.height() + padding;
 	}
 
-	QSize s(2 * padding + QFontMetrics(_label.font()).horizontalAdvance(u"Last time FaDianBao was not closed properly."_q) + padding + _networkSettings.width(), h);
+	const auto contentWidth = std::max(
+		QFontMetrics(_label.font()).horizontalAdvance(u"Last time FaDianBao was not closed properly."_q) + padding + _networkSettings.width(),
+		_pleaseSendReport.width() + padding + _showReport.width());
+	QSize s(2 * padding + contentWidth, h);
 	if (s == size()) {
 		resizeEvent(0);
 	} else {
@@ -872,7 +871,7 @@ void LastCrashedWindow::setUpdatingState(UpdatingState state, bool force) {
 		_updaterData->state = state;
 		switch (state) {
 		case UpdatingLatest:
-			_updating.setText(u"Latest version is installed."_q);
+			_updating.setText(u"当前已是最新版本。"_q);
 			if (_sendingState == SendingNoReport) {
 				InvokeQueued(this, [=] { processContinue(); });
 			} else {
@@ -890,10 +889,10 @@ void LastCrashedWindow::setUpdatingState(UpdatingState state, bool force) {
 			}
 		break;
 		case UpdatingCheck:
-			_updating.setText(u"Checking for updates..."_q);
+			_updating.setText(u"正在检查更新…"_q);
 		break;
 		case UpdatingFail:
-			_updating.setText(u"Update check failed :("_q);
+			_updating.setText(u"检查更新失败"_q);
 		break;
 		}
 		updateControls();
@@ -906,7 +905,7 @@ void LastCrashedWindow::setDownloadProgress(qint64 ready, qint64 total) {
 	qint64 readyTenthMb = (ready * 10 / (1024 * 1024)), totalTenthMb = (total * 10 / (1024 * 1024));
 	QString readyStr = QString::number(readyTenthMb / 10) + '.' + QString::number(readyTenthMb % 10);
 	QString totalStr = QString::number(totalTenthMb / 10) + '.' + QString::number(totalTenthMb % 10);
-	QString res = u"Downloading update {ready} / {total} MB.."_q.replace(qstr("{ready}"), readyStr).replace(qstr("{total}"), totalStr);
+	QString res = u"正在下载更新 {ready} / {total} MB…"_q.replace(qstr("{ready}"), readyStr).replace(qstr("{total}"), totalStr);
 	if (_updaterData->newVersionDownload != res) {
 		_updaterData->newVersionDownload = res;
 		_updating.setText(_updaterData->newVersionDownload);
@@ -946,7 +945,7 @@ void LastCrashedWindow::processContinue() {
 void LastCrashedWindow::sendingError(QNetworkReply::NetworkError e) {
 	LOG(("Crash report sending error: %1").arg(e));
 
-	_pleaseSendReport.setText(u"Sending crash report failed :("_q);
+	_pleaseSendReport.setText(u"发送崩溃报告失败"_q);
 	_sendingState = SendingFail;
 	if (_checkReply) {
 		_checkReply->deleteLater();
@@ -966,7 +965,7 @@ void LastCrashedWindow::sendingFinished() {
 
 		_sendReply->deleteLater();
 		_sendReply = nullptr;
-		_pleaseSendReport.setText(u"Thank you for your report!"_q);
+		_pleaseSendReport.setText(u"感谢您的反馈！"_q);
 		_sendingState = SendingDone;
 		updateControls();
 
@@ -979,9 +978,9 @@ void LastCrashedWindow::sendingProgress(qint64 uploaded, qint64 total) {
 	_sendingState = SendingUploading;
 
 	if (total < 0) {
-		_pleaseSendReport.setText(u"Sending crash report %1 KB..."_q.arg(uploaded / 1024));
+		_pleaseSendReport.setText(u"正在发送崩溃报告 %1 KB…"_q.arg(uploaded / 1024));
 	} else {
-		_pleaseSendReport.setText(u"Sending crash report %1 / %2 KB..."_q.arg(uploaded / 1024).arg(total / 1024));
+		_pleaseSendReport.setText(u"正在发送崩溃报告 %1 / %2 KB…"_q.arg(uploaded / 1024).arg(total / 1024));
 	}
 	updateControls();
 }
@@ -1052,7 +1051,7 @@ void LastCrashedWindow::resizeEvent(QResizeEvent *e) {
 }
 
 NetworkSettingsWindow::NetworkSettingsWindow(QWidget *parent, QString host, quint32 port, QString username, QString password)
-: PreLaunchWindow(u"HTTP Proxy Settings"_q)
+: PreLaunchWindow(u"HTTP 代理设置"_q)
 , _hostLabel(this)
 , _portLabel(this)
 , _usernameLabel(this)
@@ -1066,14 +1065,14 @@ NetworkSettingsWindow::NetworkSettingsWindow(QWidget *parent, QString host, quin
 , _parent(parent) {
 	setWindowModality(Qt::ApplicationModal);
 
-	_hostLabel.setText(u"Hostname"_q);
-	_portLabel.setText(u"Port"_q);
-	_usernameLabel.setText(u"Username"_q);
-	_passwordLabel.setText(u"Password"_q);
+	_hostLabel.setText(u"服务器地址"_q);
+	_portLabel.setText(u"端口"_q);
+	_usernameLabel.setText(u"用户名"_q);
+	_passwordLabel.setText(u"密码"_q);
 
-	_save.setText(u"SAVE"_q);
+	_save.setText(u"保存"_q);
 	connect(&_save, &QPushButton::clicked, [=] { save(); });
-	_cancel.setText(u"CANCEL"_q);
+	_cancel.setText(u"取消"_q);
 	connect(&_cancel, &QPushButton::clicked, [=] { close(); });
 
 	_hostInput.setText(host);
@@ -1145,7 +1144,8 @@ void NetworkSettingsWindow::updateControls() {
 	_passwordInput.resize(_passwordInput.sizeHint());
 
 	int padding = _size;
-	int w = 2 * padding + _hostLabel.width() * 2 + padding + _portLabel.width() * 2 + padding;
+	int portColWidth = std::max(_portLabel.width() * 2, _size * 6);
+	int w = 2 * padding + _hostLabel.width() * 2 + padding + portColWidth + padding;
 	int h = padding + _hostLabel.height() + _hostInput.height() + padding + _usernameLabel.height() + _usernameInput.height() + padding + _save.height() + padding;
 	if (w == width() && h == height()) {
 		resizeEvent(0);

@@ -2070,7 +2070,26 @@ Panel::Panel(Args &&args)
 	Ui::Integration::Instance().forcePopupMenuHideRequests(
 	) | rpl::on_next([=] {
 		_closeRequested = true;
-		_widget->hideForStacking();
+		if (_minimized) {
+			_minimized = false;
+			_delegate->botMinimizedChanged(false);
+		}
+		if (_capsuleMenu) {
+			_capsuleMenu->setDestroyedCallback(nullptr);
+		}
+		_capsuleMenu = nullptr;
+		updateCapsuleVisibility();
+		hideAllNativeFullScreenButtons();
+		if (_externalShell) {
+			if (_webview) {
+				_webview->window.setVisible(false);
+			}
+		} else {
+			_widget->hideForStacking();
+		}
+		crl::on_main(this, [=] {
+			requestClose();
+		});
 	}, _widget->lifetime());
 
 	_widget->backRequests(
@@ -5231,7 +5250,15 @@ void Panel::minimize() {
 }
 
 void Panel::restore() {
-	if (!_minimized || _closeRequested) {
+	if (_closeRequested) {
+		if (_minimized) {
+			_minimized = false;
+			_delegate->botMinimizedChanged(false);
+		}
+		_delegate->botClose();
+		return;
+	}
+	if (!_minimized) {
 		return;
 	}
 	_minimized = false;
