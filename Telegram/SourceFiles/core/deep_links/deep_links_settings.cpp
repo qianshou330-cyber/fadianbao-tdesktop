@@ -472,7 +472,7 @@ void RegisterSettingsHandlers(Router &router) {
 
 	router.add(u"settings"_q, {
 		.path = u"folders"_q,
-		.action = [](const Context &ctx) {
+		.action = CodeBlock{ [](const Context &ctx) {
 			if (!ctx.controller) {
 				return Result::NeedsAuth;
 			}
@@ -484,7 +484,7 @@ void RegisterSettingsHandlers(Router &router) {
 			}
 			ctx.controller->showSettings(::Settings::FoldersId());
 			return Result::Handled;
-		},
+		} },
 	});
 
 	router.add(u"settings"_q, {
@@ -1803,19 +1803,19 @@ void RegisterSettingsHandlers(Router &router) {
 	};
 	router.add(u"settings"_q, {
 		.path = u"folders/create"_q,
-		.action = foldersControl(u"folders/create"_q),
+		.action = CodeBlock{ foldersControl(u"folders/create"_q) },
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/add-recommended"_q,
-		.action = foldersControl(u"folders/add-recommended"_q),
+		.action = CodeBlock{ foldersControl(u"folders/add-recommended"_q) },
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/show-tags"_q,
-		.action = foldersControl(u"folders/show-tags"_q),
+		.action = CodeBlock{ foldersControl(u"folders/show-tags"_q) },
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/tab-view"_q,
-		.action = foldersControl(u"folders/tab-view"_q),
+		.action = CodeBlock{ foldersControl(u"folders/tab-view"_q) },
 	});
 
 	// Notifications deep links.

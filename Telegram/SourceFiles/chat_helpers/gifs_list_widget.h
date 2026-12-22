@@ -98,6 +98,7 @@ public:
 		_inlineQueryPeer = peer;
 	}
 	void searchForGifs(const QString &query);
+	void cancelGifsSearch();
 	void sendInlineRequest();
 
 	void cancelled();
@@ -143,7 +144,6 @@ private:
 
 	void setupSearch();
 	void clearHeavyData();
-	void cancelGifsSearch();
 	void switchToSavedGifs();
 	void refreshSavedGifs();
 	int refreshInlineRows(const InlineCacheEntry *results, bool resultsDeleted);
