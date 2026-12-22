@@ -3066,7 +3066,7 @@ void AttachWebView::open(WebViewDescriptor &&descriptor) {
 	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
 		if (const auto controller = descriptor.context.controller.get()) {
 			controller->showToast(u"管理员已关闭小程序功能"_q);
-		} else if (const auto show = descriptor.context.show) {
+		} else if (const auto show = descriptor.parentShow) {
 			show->showToast(u"管理员已关闭小程序功能"_q);
 		}
 		return;
