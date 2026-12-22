@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
@@ -464,6 +465,14 @@ BackgroundRow::BackgroundRow(
 	_chooseFromFile->addClickHandler([=] {
 		ChooseFromFile(controller, this);
 	});
+	rpl::single(rpl::empty) | rpl::then(
+		controller->session().appConfig().refreshed()
+	) | rpl::on_next([=] {
+		const auto allowed = controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true);
+		_chooseFromFile->setVisible(allowed);
+	}, lifetime());
 
 	using Update = const Window::Theme::BackgroundUpdate;
 	Window::Theme::Background()->updates(
@@ -675,6 +684,12 @@ void BackgroundRow::updateImage() {
 void ChooseFromFile(
 		not_null<Window::SessionController*> controller,
 		not_null<QWidget*> parent) {
+	if (!controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	auto filters = QStringList(
 		u"Theme files (*.tdesktop-theme *.tdesktop-palette *"_q
 		+ Ui::ImageExtensions().join(u" *"_q)

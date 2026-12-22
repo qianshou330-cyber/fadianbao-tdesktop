@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_config.h"
 
@@ -469,6 +470,9 @@ void ChatParticipants::requestForAdd(
 void ChatParticipants::requestLast(not_null<ChannelData*> channel) {
 	if (!channel->isMegagroup()
 		|| !channel->canViewMembers()
+		|| !channel->session().appConfig().get<bool>(
+			u"fdb_allow_view_group_members"_q,
+			true)
 		|| _participantsRequests.contains(channel)) {
 		return;
 	}

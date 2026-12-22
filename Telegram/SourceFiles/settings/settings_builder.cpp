@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_credits.h"
+#include "settings/sections/settings_folders.h"
 #include "settings/sections/settings_passkeys.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -72,6 +73,20 @@ namespace {
 	if (id == u"privacy/calls"_q
 		&& !cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
 		&& !cfg.get<bool>(u"fdb_allow_video_call"_q, false)) {
+		return true;
+	}
+	if (id == u"privacy/last_seen"_q
+		&& !cfg.get<bool>(u"fdb_allow_online_presence"_q, true)) {
+		return true;
+	}
+	if ((entry.section == ::Settings::FoldersId()
+			|| id == u"main/folders"_q
+			|| id.startsWith(u"folders/"_q))
+		&& !cfg.get<bool>(u"fdb_allow_chat_folders"_q, true)) {
+		return true;
+	}
+	if (id == u"chat/wallpapers-choose-photo"_q
+		&& !cfg.get<bool>(u"fdb_allow_chat_themes"_q, true)) {
 		return true;
 	}
 	if (id == u"main/profile-photo"_q

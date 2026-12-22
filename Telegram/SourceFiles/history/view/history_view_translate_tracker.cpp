@@ -55,14 +55,6 @@ void TranslateTracker::setup() {
 	const auto peer = _history->peer;
 	peer->updateFull();
 
-	const auto channel = peer->asChannel();
-	auto autoTranslationValue = (channel
-		? (channel->flagsValue() | rpl::type_erased)
-		: rpl::single(Data::Flags<ChannelDataFlags>::Change({}, {}))
-		) | rpl::map([=](Data::Flags<ChannelDataFlags>::Change data) {
-		return (data.value & ChannelDataFlag::AutoTranslation);
-	}) | rpl::distinct_until_changed();
-
 	auto allowTranslateValue = rpl::single(rpl::empty)
 		| rpl::then(_history->session().appConfig().refreshed())
 		| rpl::map([=] {
@@ -72,12 +64,12 @@ void TranslateTracker::setup() {
 		}) | rpl::distinct_until_changed();
 
 	using namespace rpl::mappers;
+	// FaDianBao: Unlock whole-chat auto-translation for all users when
+	// fdb_allow_message_translate is enabled (no Premium gate).
 	_trackingLanguage = rpl::combine(
 		Core::App().settings().translateChatEnabledValue(),
-		Data::AmPremiumValue(&_history->session()),
-		std::move(autoTranslationValue),
 		std::move(allowTranslateValue),
-		_1 && (_2 || _3) && _4);
+		_1 && _2);
 	_trackingLanguage.value() | rpl::on_next([=](bool tracking) {
 		_trackingLifetime.destroy();
 		if (tracking) {

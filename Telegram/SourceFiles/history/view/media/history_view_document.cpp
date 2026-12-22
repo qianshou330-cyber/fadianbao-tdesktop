@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_float.h" // Media::Player::RoundPainter.
@@ -492,9 +493,79 @@ QSize Document::countOptimalSize() {
 	auto hasTranscribe = false;
 	const auto voice = Get<HistoryDocumentVoice>();
 	if (voice) {
-		// FaDianBao (Round 12): hide unsupported ->A voice transcription button.
-		voice->transcribe = nullptr;
-		voice->transcribeText = {};
+		const auto history = _realParent->history();
+		const auto session = &history->session();
+		const auto transcribes = &session->api().transcribes();
+		const auto media = _parent->data()->media();
+		const auto allowed = session->appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false);
+		if (!allowed
+			|| (media && media->ttlSeconds())
+			|| IsHostedInstantViewMedia(_parent)
+			|| _realParent->isScheduled()
+			|| _realParent->isAdminLogEntry()) {
+			voice->transcribe = nullptr;
+			voice->transcribeText = {};
+		} else {
+			const auto creating = !voice->transcribe;
+			if (creating) {
+				voice->transcribe = std::make_unique<TranscribeButton>(
+					_realParent,
+					false);
+			}
+			const auto &entry = transcribes->entry(_realParent);
+			const auto update = [=] { repaint(); };
+			voice->transcribe->setLoading(
+				entry.shown && (entry.requestId || entry.pending));
+			const auto pending = entry.pending;
+			auto descriptor = pending
+				? Lottie::IconDescriptor{
+					.name = u"transcribe_loading"_q,
+					.color = &st::attentionButtonFg, // Any contrast.
+					.sizeOverride = Size(st::historyTranscribeLoadingSize),
+					.colorizeUsingAlpha = true,
+				}
+				: Lottie::IconDescriptor();
+			auto text = (entry.requestId || !entry.shown)
+				? TextWithEntities()
+				: entry.toolong
+				? tr::italic(tr::lng_audio_transcribe_long(tr::now))
+				: entry.failed
+				? tr::italic(tr::lng_attach_failed(tr::now))
+				: entry.unrecognized
+				? tr::italic(tr::lng_dictation_no_words(tr::now))
+				: TextWithEntities{ entry.result }.append(
+					pending
+						? Ui::Text::LottieEmoji(descriptor)
+						: TextWithEntities());
+			voice->transcribe->setOpened(
+				!text.empty(),
+				creating ? Fn<void()>() : update);
+			if (text.empty()) {
+				voice->transcribeText = {};
+			} else {
+				const auto minResizeWidth = st::minPhotoSize
+					- st::msgPadding.left()
+					- st::msgPadding.right();
+				voice->transcribeText = Ui::Text::String(minResizeWidth);
+				voice->transcribeText.setMarkedText(
+					st::messageTextStyle,
+					text,
+					kMarkupTextOptions,
+					pending
+						? Ui::Text::LottieEmojiContext(std::move(descriptor))
+						: Ui::Text::MarkedContext());
+				hasTranscribe = true;
+				if (const auto skipBlockWidth = _parent->hasVisibleText()
+					? 0
+					: _parent->skipBlockWidth()) {
+					voice->transcribeText.updateSkipBlock(
+						skipBlockWidth,
+						_parent->skipBlockHeight());
+				}
+			}
+		}
 		if (voice->playback) {
 			voice->playback->transcribeUnit = -1;
 		}

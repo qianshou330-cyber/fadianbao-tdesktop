@@ -347,6 +347,12 @@ void PeerPhoto::upload(
 		return;
 	}
 	if (photo.video) {
+		if (!_session->appConfig().get<bool>(
+				u"fdb_allow_video_avatar"_q,
+				true)) {
+			_uploadFailed.fire_copy(peer);
+			return;
+		}
 		uploadWithVideo(peer, std::move(photo), type, std::move(done));
 		return;
 	}

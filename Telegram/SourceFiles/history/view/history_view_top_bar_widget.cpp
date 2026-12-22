@@ -1400,9 +1400,12 @@ void TopBarWidget::updateControlsVisibility() {
 	const auto hasPollsMenu = (_activeChat.key.peer()
 		&& _activeChat.key.peer()->canCreatePolls())
 		|| (topic && Data::CanSend(topic, ChatRestriction::SendPolls));
-	const auto hasTodoListsMenu = (_activeChat.key.peer()
-		&& _activeChat.key.peer()->canCreateTodoLists())
-		|| (topic && Data::CanSend(topic, ChatRestriction::SendPolls));
+	const auto hasTodoListsMenu = session().appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)
+		&& ((_activeChat.key.peer()
+			&& _activeChat.key.peer()->canCreateTodoLists())
+			|| (topic && Data::CanSend(topic, ChatRestriction::SendPolls)));
 	const auto hasTopicMenu = [&] {
 		if (!topic || section != Section::Replies) {
 			return false;

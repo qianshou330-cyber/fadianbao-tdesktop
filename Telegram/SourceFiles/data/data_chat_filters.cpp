@@ -924,7 +924,10 @@ bool ChatFilters::loaded() const {
 }
 
 bool ChatFilters::has() const {
-	return _list.size() > 1;
+	return _owner->session().appConfig().get<bool>(
+			u"fdb_allow_chat_folders"_q,
+			true)
+		&& (_list.size() > 1);
 }
 
 rpl::producer<> ChatFilters::changed() const {

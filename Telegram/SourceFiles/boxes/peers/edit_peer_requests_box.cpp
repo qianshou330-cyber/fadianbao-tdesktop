@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 #include "ui/effects/ripple_animation.h"
@@ -274,6 +275,12 @@ RequestsBoxController::~RequestsBoxController() = default;
 void RequestsBoxController::Start(
 		not_null<Window::SessionNavigation*> navigation,
 		not_null<PeerData*> peer) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_join_requests"_q,
+			true)) {
+		navigation->uiShow()->showToast(u"管理员已关闭群入群申请审批功能"_q);
+		return;
+	}
 	navigation->showSection(
 		std::make_shared<Info::Memento>(
 			peer->migrateToOrMe(),

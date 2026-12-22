@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/filter_link_header.h"
@@ -340,6 +341,14 @@ void ImportInvite(
 	Expects(!peers.empty());
 
 	const auto peer = peers.front();
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_shared_folders"_q,
+			true)) {
+		if (fail) {
+			fail(u"SHARED_FOLDERS_DISABLED"_q);
+		}
+		return;
+	}
 	const auto api = &peer->session().api();
 	const auto callback = [=](const MTPUpdates &result) {
 		api->applyUpdates(result);
@@ -885,6 +894,12 @@ void CheckFilterInvite(
 		not_null<Window::SessionController*> controller,
 		const QString &slug) {
 	const auto session = &controller->session();
+	if (!session->appConfig().get<bool>(
+			u"fdb_allow_shared_folders"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭共享文件夹功能"_q);
+		return;
+	}
 	const auto weak = base::make_weak(controller);
 	session->api().checkFilterInvite(slug, [=](
 			const MTPchatlists_ChatlistInvite &result) {

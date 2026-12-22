@@ -769,6 +769,12 @@ void GroupInfoBox::createGroup(
 		base::weak_qptr<Ui::BoxContent> selectUsersBox,
 		const QString &title,
 		const std::vector<not_null<PeerData*>> &users) {
+	if (!_navigation->session().appConfig().get<bool>(
+			u"fdb_allow_create_group"_q,
+			true)) {
+		uiShow()->showToast(u"管理员已关闭创建群组功能"_q);
+		return;
+	}
 	if (_creationRequestId) {
 		return;
 	}
@@ -860,6 +866,16 @@ void GroupInfoBox::submit() {
 void GroupInfoBox::performCreate(
 		const QString &title,
 		const QString &description) {
+	const auto isChannelCreate = (_type == Type::Channel);
+	const auto flagKey = isChannelCreate
+		? u"fdb_allow_create_channel"_q
+		: u"fdb_allow_create_group"_q;
+	if (!_navigation->session().appConfig().get<bool>(flagKey, true)) {
+		uiShow()->showToast(isChannelCreate
+			? u"管理员已关闭创建频道功能"_q
+			: u"管理员已关闭创建群组功能"_q);
+		return;
+	}
 	if (_type != Type::Group) {
 		createChannel(title, description);
 	} else if (_canAddBot) {
@@ -890,11 +906,21 @@ void GroupInfoBox::performCreate(
 void GroupInfoBox::createChannel(
 		const QString &title,
 		const QString &description) {
+	const auto isGroupType = (_type == Type::Megagroup || _type == Type::Forum);
+	const auto flagKey = isGroupType
+		? u"fdb_allow_create_group"_q
+		: u"fdb_allow_create_channel"_q;
+	if (!_navigation->session().appConfig().get<bool>(flagKey, true)) {
+		uiShow()->showToast(isGroupType
+			? u"管理员已关闭创建群组功能"_q
+			: u"管理员已关闭创建频道功能"_q);
+		return;
+	}
 	Expects(!_creationRequestId);
 
 	using Flag = MTPchannels_CreateChannel::Flag;
 	const auto flags = Flag()
-		| ((_type == Type::Megagroup || _type == Type::Forum)
+		| (isGroupType
 			? Flag::f_megagroup
 			: Flag::f_broadcast)
 		| ((_type == Type::Forum) ? Flag::f_forum : Flag())
@@ -1704,6 +1730,12 @@ void EditNameBox::resizeEvent(QResizeEvent *e) {
 }
 
 void EditNameBox::save() {
+	if (!_user->session().appConfig().get<bool>(
+			u"fdb_allow_change_profile"_q,
+			true)) {
+		uiShow()->showToast(u"管理员已关闭修改昵称与个人简介功能"_q);
+		return;
+	}
 	if (_requestId) {
 		return;
 	}

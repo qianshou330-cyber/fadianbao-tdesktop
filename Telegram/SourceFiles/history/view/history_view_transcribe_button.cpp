@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
@@ -339,6 +340,11 @@ bool TranscribeButton::hasLock() const {
 	if (_summarize) {
 		return transcribes->summary(_item).premiumRequired;
 	}
+	if (session->appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false)) {
+		return false;
+	}
 	if (transcribes->onDevice(_item)
 		|| transcribes->freeFor(_item)
 		|| transcribes->trialsCount()) {
@@ -382,6 +388,14 @@ ClickHandlerPtr TranscribeButton::link() {
 			return;
 		}
 		auto &transcribes = session->api().transcribes();
+		if (!summarize) {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_voice_transcription"_q,
+					false)) {
+				return;
+			}
+			return transcribes.toggle(item);
+		}
 		if (session->premium()
 			|| (!summarize && transcribes.onDevice(item))) {
 			return summarize

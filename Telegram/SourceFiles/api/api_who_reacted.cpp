@@ -279,6 +279,11 @@ struct State {
 		not_null<QWidget*> context) {
 	auto weak = base::make_weak(context);
 	const auto session = &item->history()->session();
+	if (!session->appConfig().get<bool>(
+			u"fdb_allow_read_receipts"_q,
+			true)) {
+		return rpl::single(Peers{ .state = Ui::WhoReadState::Empty });
+	}
 	return [=](auto consumer) {
 		if (!weak) {
 			return rpl::lifetime();
@@ -728,6 +733,11 @@ QString FormatReadDate(TimeId date, const QDateTime &now) {
 
 bool WhoReadExists(not_null<HistoryItem*> item) {
 	if (!item->out()) {
+		return false;
+	}
+	if (!item->history()->session().appConfig().get<bool>(
+			u"fdb_allow_read_receipts"_q,
+			true)) {
 		return false;
 	}
 	const auto type = DetectSeenType(item);

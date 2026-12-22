@@ -1280,6 +1280,11 @@ void WebViewInstance::confirmAppOpen(
 void WebViewInstance::requestButton() {
 	Expects(_context.action.has_value());
 
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		_parentShow->showToast(u"管理员已关闭小程序功能"_q);
+		close();
+		return;
+	}
 	const auto &action = *_context.action;
 	using Flag = MTPmessages_RequestWebView::Flag;
 	_requestId = _api.request(MTPmessages_RequestWebView(
@@ -1319,6 +1324,11 @@ void WebViewInstance::requestButton() {
 }
 
 void WebViewInstance::requestSimple() {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		_parentShow->showToast(u"管理员已关闭小程序功能"_q);
+		close();
+		return;
+	}
 	using Flag = MTPmessages_RequestSimpleWebView::Flag;
 	_requestId = _api.request(MTPmessages_RequestSimpleWebView(
 		MTP_flags(Flag::f_theme_params
@@ -1347,6 +1357,11 @@ void WebViewInstance::requestSimple() {
 }
 
 void WebViewInstance::requestMain() {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		_parentShow->showToast(u"管理员已关闭小程序功能"_q);
+		close();
+		return;
+	}
 	using Flag = MTPmessages_RequestMainWebView::Flag;
 	_requestId = _api.request(MTPmessages_RequestMainWebView(
 		MTP_flags(Flag::f_theme_params
@@ -1377,6 +1392,12 @@ void WebViewInstance::requestMain() {
 void WebViewInstance::requestApp(bool allowWrite) {
 	Expects(_app != nullptr);
 	Expects(_context.action.has_value());
+
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		_parentShow->showToast(u"管理员已关闭小程序功能"_q);
+		close();
+		return;
+	}
 
 	using Flag = MTPmessages_RequestAppWebView::Flag;
 	const auto app = _app;
@@ -2700,6 +2721,15 @@ AttachWebView::AttachWebView(not_null<Main::Session*> session)
 			data.show->showToast(text);
 		}
 	}, _lifetime);
+
+	_session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (!_session->appConfig().get<bool>(
+				u"fdb_allow_mini_apps"_q,
+				true)) {
+			closeAll();
+		}
+	}, _lifetime);
 }
 
 AttachWebView::~AttachWebView() {
@@ -2713,6 +2743,10 @@ void AttachWebView::openByUsername(
 		const QString &botUsername,
 		const QString &startCommand,
 		bool fullscreen) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		controller->showToast(u"管理员已关闭小程序功能"_q);
+		return;
+	}
 	if (botUsername.isEmpty()
 		|| (_botUsername == botUsername
 			&& _startCommand == startCommand
@@ -3029,6 +3063,14 @@ void AttachWebView::resolveUsername(
 }
 
 void AttachWebView::open(WebViewDescriptor &&descriptor) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		if (const auto controller = descriptor.context.controller.get()) {
+			controller->showToast(u"管理员已关闭小程序功能"_q);
+		} else if (const auto show = descriptor.context.show) {
+			show->showToast(u"管理员已关闭小程序功能"_q);
+		}
+		return;
+	}
 	for (const auto &instance : _instances) {
 		if (instance->bot() == descriptor.bot
 			&& instance->source() == descriptor.source) {
@@ -3340,7 +3382,8 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 		}, &st::menuIconSoundOn);
 	}
 	const auto addBots = Data::CanSend(peer, ChatRestriction::SendInline, false)
-		&& !peer->starsPerMessageChecked();
+		&& !peer->starsPerMessageChecked()
+		&& session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true);
 	for (const auto &bot : bots->attachBots()) {
 		if (!addBots
 			|| !bot.inAttachMenu

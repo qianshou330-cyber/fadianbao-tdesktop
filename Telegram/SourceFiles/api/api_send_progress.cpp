@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer_values.h"
 #include "data/data_user.h"
 #include "history/history.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 
 namespace Api {
@@ -64,6 +65,12 @@ void SendProgressManager::update(
 		MsgId topMsgId,
 		SendProgressType type,
 		int progress) {
+	if (type != SendProgressType::Speaking
+		&& !_session->appConfig().get<bool>(
+			u"fdb_allow_typing_indicator"_q,
+			true)) {
+		return;
+	}
 	const auto peer = history->peer;
 	if (peer->isSelf()
 		|| (peer->isChannel()
@@ -152,6 +159,12 @@ void SendProgressManager::send(const Key &key, int progress) {
 }
 
 bool SendProgressManager::skipRequest(const Key &key) const {
+	if (key.type != SendProgressType::Speaking
+		&& !_session->appConfig().get<bool>(
+			u"fdb_allow_typing_indicator"_q,
+			true)) {
+		return true;
+	}
 	const auto user = key.history->peer->asUser();
 	if (!user) {
 		return false;

@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 
 namespace Api {
@@ -76,6 +77,15 @@ void InviteLinks::create(const CreateInviteLinkArgs &args) {
 void InviteLinks::performCreate(
 		const CreateInviteLinkArgs &args,
 		bool revokeLegacyPermanent) {
+	const auto &cfg = args.peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_group_invite_link"_q, true)) {
+		return;
+	}
+	if (!revokeLegacyPermanent
+		&& lookupMyPermanent(args.peer)
+		&& !cfg.get<bool>(u"fdb_allow_multi_invites"_q, true)) {
+		return;
+	}
 	if (const auto i = _createCallbacks.find(args.peer)
 		; i != end(_createCallbacks)) {
 		if (args.done) {
@@ -88,7 +98,12 @@ void InviteLinks::performCreate(
 		callbacks.push_back(std::move(args.done));
 	}
 
-	const auto requestApproval = !args.subscription && args.requestApproval;
+	const auto allowJoinRequests = cfg.get<bool>(
+		u"fdb_allow_group_join_requests"_q,
+		true);
+	const auto requestApproval = allowJoinRequests
+		&& !args.subscription
+		&& args.requestApproval;
 	using Flag = MTPmessages_ExportChatInvite::Flag;
 	_api->request(MTPmessages_ExportChatInvite(
 		MTP_flags((revokeLegacyPermanent
@@ -245,6 +260,11 @@ void InviteLinks::performEdit(
 		int usageLimit,
 		bool requestApproval,
 		bool editOnlyTitle) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_join_requests"_q,
+			true)) {
+		requestApproval = false;
+	}
 	const auto key = LinkKey{ peer, link };
 	if (_deleteCallbacks.contains(key)) {
 		return;

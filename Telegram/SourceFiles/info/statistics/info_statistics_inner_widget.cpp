@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h" // CreateLottieIcon.
 #include "statistics/widgets/chart_header_widget.h"
@@ -637,6 +638,12 @@ InnerWidget::InnerWidget(
 }
 
 void InnerWidget::load() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_channel_stats"_q,
+			true)) {
+		_controller->uiShow()->showToast(u"管理员已关闭频道统计功能"_q);
+		return;
+	}
 	const auto inner = this;
 
 	const auto descriptor = Descriptor{

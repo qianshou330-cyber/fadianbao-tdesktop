@@ -1371,12 +1371,21 @@ bool AddViewStatisticsAction(
 	const auto can = (channel->flags() & ChannelDataFlag::CanGetStatistics)
 		|| (channel->canPostMessages()
 			&& item->viewsCount() >= kMinViewsCount);
-	if (!can) {
+	if (!can
+		|| !channel->session().appConfig().get<bool>(
+			u"fdb_allow_channel_stats"_q,
+			true)) {
 		return false;
 	}
 	const auto controller = list->controller();
 	const auto itemId = item->fullId();
 	menu->addAction(tr::lng_stats_title(tr::now), crl::guard(controller, [=] {
+		if (!channel->session().appConfig().get<bool>(
+				u"fdb_allow_channel_stats"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭频道统计功能"_q);
+			return;
+		}
 		controller->showSection(Info::Statistics::Make(channel, itemId, {}));
 	}), &st::menuIconStats);
 	return true;

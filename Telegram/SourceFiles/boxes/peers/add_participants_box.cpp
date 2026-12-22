@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "info/profile/info_profile_icon.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_config.h"
 #include "settings/sections/settings_premium.h"
@@ -912,7 +913,11 @@ base::weak_qptr<Ui::BoxContent> AddParticipantsBoxController::showBox(
 }
 
 void AddParticipantsBoxController::addInviteLinkButton() {
-	if (!needsInviteLinkButton()) {
+	if (!needsInviteLinkButton()
+		|| (_peer
+			&& !_peer->session().appConfig().get<bool>(
+				u"fdb_allow_group_invite_link"_q,
+				true))) {
 		return;
 	}
 	auto button = object_ptr<Ui::PaddingWrap<Ui::SettingsButton>>(
@@ -1931,8 +1936,12 @@ void AddSpecialBoxSearchController::searchParticipantsDone(
 }
 
 void AddSpecialBoxSearchController::requestGlobal() {
-	if (_query.isEmpty()) {
+	const auto &cfg = _peer->session().appConfig();
+	if (_query.isEmpty()
+		|| (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+			&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true))) {
 		_globalLoaded = true;
+		delegate()->peerListSearchRefreshRows();
 		return;
 	}
 

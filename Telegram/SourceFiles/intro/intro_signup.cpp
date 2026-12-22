@@ -199,6 +199,10 @@ void SignupWidget::finishInit() {
 						_registrationMode = qs(val.c_jsonString().vvalue())
 							.trimmed()
 							.toLower();
+					} else if (key == u"fdb_allow_user_register"_q
+						&& val.type() == mtpc_jsonBool) {
+						_allowUserRegister = mtpIsTrue(
+							val.c_jsonBool().vvalue());
 					} else if (key == u"fdb_sms_register_enabled"_q
 						&& val.type() == mtpc_jsonBool) {
 						_smsRegisterEnabled = mtpIsTrue(
@@ -223,6 +227,12 @@ void SignupWidget::finishInit() {
 }
 
 void SignupWidget::applyRegistrationConfig() {
+	if (!_allowUserRegister) {
+		setDescriptionText(rpl::single(
+			u"管理员已关闭用户注册功能，请联系管理员"_q));
+		updateControlsGeometry();
+		return;
+	}
 	const auto mode = _registrationMode;
 	const auto smsMode = (mode == u"sms_open"_q)
 		|| (mode == u"sms_and_invite"_q);
@@ -572,6 +582,10 @@ void SignupWidget::signupSubmitFail(const MTP::Error &error) {
 
 void SignupWidget::submit() {
 	if (_sentRequest || isHidden()) {
+		return;
+	}
+	if (!_allowUserRegister) {
+		showError(rpl::single(u"管理员已关闭用户注册功能，请联系管理员"_q));
 		return;
 	}
 	const auto phone = _showSmsRow ? NormalizePhone(_phone->getLastText()) : QString();

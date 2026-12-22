@@ -23,6 +23,7 @@ struct InviteLinkFields {
 	bool isGroup = false;
 	bool isPublic = false;
 	bool globalRequestApproval = false;
+	bool allowRequestApproval = true;
 	QString guardBotUsername;
 	QString guardBotLink;
 };

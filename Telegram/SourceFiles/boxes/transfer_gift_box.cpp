@@ -1873,6 +1873,11 @@ void SendPeerThemeChangeRequest(
 		const QString &token,
 		const std::shared_ptr<Data::UniqueGift> &unique,
 		bool locallySet) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		return;
+	}
 	const auto api = &peer->session().api();
 
 	api->request(MTPmessages_SetChatWallPaper(
@@ -1903,6 +1908,12 @@ void SetPeerTheme(
 		not_null<PeerData*> peer,
 		const QString &token,
 		const std::shared_ptr<Ui::ChatTheme> &theme) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	const auto giftTheme = token.startsWith(u"gift:"_q)
 		? peer->owner().cloudThemes().themeForToken(token)
 		: std::optional<Data::CloudTheme>();

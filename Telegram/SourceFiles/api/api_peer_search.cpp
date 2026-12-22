@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 
 namespace Api {
@@ -40,6 +41,12 @@ void PeerSearch::request(
 	if (_query.isEmpty()
 		|| IsHashOrCashtagSearchQuery(_query) != HashOrCashtag::None) {
 		finish(PeerSearchResult{});
+		return;
+	}
+	const auto &cfg = _session->appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true)) {
+		finish(PeerSearchResult{ .query = _query });
 		return;
 	}
 	auto &cache = _cache[_query];

@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
@@ -559,8 +560,13 @@ void Widget::resetAccount() {
 
 			getData()->controller->hideLayer();
 			if (getData()->phone.isEmpty()) {
+				const auto allowQr = _account->appConfig().get<bool>(
+					u"fdb_allow_qr_login"_q,
+					true);
 				moveToStep(
-					new QrWidget(this, _account, getData()),
+					allowQr
+						? static_cast<Step*>(new QrWidget(this, _account, getData()))
+						: static_cast<Step*>(new PhoneWidget(this, _account, getData())),
 					StackAction::Replace,
 					Animate::Back);
 			} else {

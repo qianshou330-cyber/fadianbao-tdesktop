@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "info/userpic/info_userpic_color_circle_button.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/chat/chats_filter_tag.h"
@@ -1061,8 +1062,14 @@ void EditFilterBox(
 		).withColorIndex(colorIndex);
 	};
 
+	const auto shareWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			content,
+			object_ptr<Ui::VerticalLayout>(content)));
+	const auto shareContent = shareWrap->entity();
+
 	Ui::AddSubsectionTitle(
-		content,
+		shareContent,
 		rpl::conditional(
 			state->hasLinks.value(),
 			tr::lng_filters_link_has(),
@@ -1072,26 +1079,29 @@ void EditFilterBox(
 		content->resizeToWidth(content->widthNoMargins());
 	}, content->lifetime());
 
-	if (filter.chatlist()) {
+	if (filter.chatlist()
+		&& window->session().appConfig().get<bool>(
+			u"fdb_allow_shared_folders"_q,
+			true)) {
 		window->session().data().chatsFilters().reloadChatlistLinks(
 			filter.id());
 	}
 
 	const auto createLink = AddToggledButton(
-		content,
+		shareContent,
 		state->hasLinks.value() | rpl::map(!rpl::mappers::_1),
 		tr::lng_filters_link_create(),
 		st::settingsButtonActive,
 		{ &st::settingsFolderShareIcon, IconType::Simple });
 	const auto addLink = AddToggledButton(
-		content,
+		shareContent,
 		state->hasLinks.value(),
 		tr::lng_group_invite_add(),
 		st::settingsButtonActive,
 		{ &st::settingsIconAdd, IconType::Round, &st::windowBgActive });
 
 	SetupFilterLinks(
-		content,
+		shareContent,
 		window,
 		state->links.value(),
 		[=] { return collect().value_or(Data::ChatFilter()); });
@@ -1102,6 +1112,12 @@ void EditFilterBox(
 	) | rpl::filter(
 		(rpl::mappers::_1 == Qt::LeftButton)
 	) | rpl::on_next([=](Qt::MouseButton button) {
+		if (!window->session().appConfig().get<bool>(
+				u"fdb_allow_shared_folders"_q,
+				true)) {
+			window->showToast(u"管理员已关闭共享文件夹功能"_q);
+			return;
+		}
 		const auto result = collect();
 		if (!result || !GoodForExportFilterLink(window, *result)) {
 			return;
@@ -1135,19 +1151,30 @@ void EditFilterBox(
 				} else if (error == u"USER_CHANNELS_TOO_MUCH"_q) {
 					window->showToast(
 						{ tr::lng_filters_link_group_admin_error(tr::now) });
+				} else if (error == u"SHARED_FOLDERS_DISABLED"_q) {
+					window->showToast(u"管理员已关闭共享文件夹功能"_q);
 				} else {
 					window->show(ShowLinkBox(window, updated, { .id = id }));
 				}
 			}));
 		}));
 	}, createLink->lifetime());
-	Ui::AddSkip(content);
+	Ui::AddSkip(shareContent);
 	Ui::AddDividerText(
-		content,
+		shareContent,
 		rpl::conditional(
 			state->hasLinks.value(),
 			tr::lng_filters_link_about_many(),
 			tr::lng_filters_link_about()));
+	shareWrap->toggleOn(
+		rpl::single(rpl::empty) | rpl::then(
+			window->session().appConfig().refreshed()
+		) | rpl::map([=] {
+			return window->session().appConfig().get<bool>(
+				u"fdb_allow_shared_folders"_q,
+				true);
+		}) | rpl::distinct_until_changed());
+	shareWrap->finishAnimating();
 
 	const auto show = box->uiShow();
 	const auto refreshPreviews = [=] {
@@ -1199,6 +1226,10 @@ void EditExistingFilter(
 	Expects(id != 0);
 
 	const auto session = &window->session();
+	if (!session->appConfig().get<bool>(u"fdb_allow_chat_folders"_q, true)) {
+		window->showToast(u"管理员已关闭聊天文件夹功能"_q);
+		return;
+	}
 	const auto &list = session->data().chatsFilters().list();
 	const auto i = ranges::find(list, id, &Data::ChatFilter::id);
 	if (i == end(list)) {
@@ -1206,6 +1237,11 @@ void EditExistingFilter(
 	}
 	const auto doneCallback = [=](const Data::ChatFilter &result) {
 		Expects(id == result.id());
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			return;
+		}
 
 		const auto tl = result.tl();
 		session->data().chatsFilters().apply(MTP_updateDialogFilter(

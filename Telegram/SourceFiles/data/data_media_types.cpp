@@ -65,6 +65,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "history/history_location_manager.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "storage/file_upload.h"
@@ -2775,6 +2776,12 @@ ClickHandlerPtr MediaDice::MakeHandler(
 		const auto my = context.other.value<ClickHandlerContext>();
 		const auto weak = my.sessionWindow;
 		const auto sendWith = [=](const QByteArray &hash, int64 nanoTon) {
+			if (!history->session().appConfig().get<bool>(
+					u"fdb_allow_dice_games"_q,
+					true)) {
+				HideExisting();
+				return;
+			}
 			auto message = Api::MessageToSend(
 				Api::SendAction(history));
 			message.textWithTags.text = emoji;
@@ -2791,8 +2798,11 @@ ClickHandlerPtr MediaDice::MakeHandler(
 			HideExisting();
 		};
 		const auto sendAllowed = CanSend(
-			history->peer,
-			ChatRestriction::SendOther);
+				history->peer,
+				ChatRestriction::SendOther)
+			&& history->session().appConfig().get<bool>(
+				u"fdb_allow_dice_games"_q,
+				true);
 		const auto showToast = [=](Ui::Toast::Config &&config) {
 			HideExisting();
 			if (const auto strong = weak.get()) {

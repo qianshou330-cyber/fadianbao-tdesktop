@@ -399,7 +399,8 @@ void ContactStatus::Bar::showState(
 		Ui::Text::MarkedContext context) {
 	using Type = State::Type;
 	const auto type = state.type;
-	_add->setVisible(type == Type::AddOrBlock || type == Type::Add);
+	_add->setVisible(state.allowAddContact
+		&& (type == Type::AddOrBlock || type == Type::Add));
 	const auto unarchive = (type == Type::UnarchiveOrBlock)
 		|| (type == Type::UnarchiveOrReport);
 	_unarchive->setVisible(!_narrow && unarchive);
@@ -719,6 +720,7 @@ int ContactStatus::Bar::resizeGetHeight(int newWidth) {
 		}
 	} else {
 		placeOne(_add);
+		placeOne(_block);
 		placeOne(_share);
 		placeOne(_report);
 	}
@@ -866,16 +868,23 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 			user,
 			Data::PeerUpdate::Flag::Photo
 				| Data::PeerUpdate::Flag::BarSettings);
+		auto appConfigRefresh = rpl::single(rpl::empty)
+			| rpl::then(user->session().appConfig().refreshed());
 		return rpl::combine(
 			std::move(changes),
 			user->barSettingsValue(),
 			std::move(photoOrBarChanges),
-			std::move(managedBotChanges)
+			std::move(managedBotChanges),
+			std::move(appConfigRefresh)
 		) | rpl::map([=](
 				FlagsChange flags,
 				SettingsChange settings,
 				const auto &,
+				const auto &,
 				const auto &) -> State {
+			const auto &cfg = user->session().appConfig();
+			const auto allowAddContact = cfg.get<bool>(u"fdb_is_admin"_q, false)
+				|| cfg.get<bool>(u"fdb_allow_add_contact"_q, true);
 			if (flags.value & Flag::Blocked) {
 				return { Type::None };
 			} else if (user->isBot()
@@ -884,7 +893,7 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 					.type = Type::BotInvite,
 					.botInviter = user->botInviter(),
 					.botOwner = user->botOwner(),
-					.allowReports = user->session().appConfig().get<bool>(
+					.allowReports = cfg.get<bool>(
 						u"fdb_allow_user_reports"_q,
 						true),
 				};
@@ -903,19 +912,18 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 						& PeerBarSetting::RequestChatIsBroadcast),
 				};
 			} else if (settings.value & PeerBarSetting::Spam) {
-				return user->session().appConfig().get<bool>(
-						u"fdb_allow_user_reports"_q,
-						true)
+				return cfg.get<bool>(u"fdb_allow_user_reports"_q, true)
 					? State{ Type::Spam }
 					: State{ Type::None };
 			} else if (settings.value & PeerBarSetting::AutoArchived) {
 				return { Type::UnarchiveOrBlock };
 			} else if (settings.value & PeerBarSetting::BlockContact) {
-				return { Type::AddOrBlock };
+				return {
+					.type = Type::AddOrBlock,
+					.allowAddContact = allowAddContact,
+				};
 			} else if (settings.value & PeerBarSetting::AddContact) {
-				return user->session().appConfig().get<bool>(
-						u"fdb_allow_add_contact"_q,
-						true)
+				return allowAddContact
 					? State{ Type::Add }
 					: State{ Type::None };
 			} else if (user->botManagerId()) {
@@ -940,8 +948,10 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 		});
 	}
 
-	return peer->barSettingsValue(
-	) | rpl::map([=](SettingsChange settings) {
+	return rpl::combine(
+		peer->barSettingsValue(),
+		rpl::single(rpl::empty) | rpl::then(peer->session().appConfig().refreshed())
+	) | rpl::map([=](SettingsChange settings, const auto &) {
 		using Type = State::Type;
 		const auto allowReports = peer->session().appConfig().get<bool>(
 			u"fdb_allow_user_reports"_q,
@@ -1018,9 +1028,9 @@ void ContactStatus::setupHandlers(not_null<PeerData*> peer) {
 void ContactStatus::setupAddHandler(not_null<UserData*> user) {
 	_inner->addClicks(
 	) | rpl::on_next([=] {
-		if (!user->session().appConfig().get<bool>(
-				u"fdb_allow_add_contact"_q,
-				true)) {
+		const auto &cfg = user->session().appConfig();
+		if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+			&& !cfg.get<bool>(u"fdb_allow_add_contact"_q, true)) {
 			_controller->showToast(u"管理员已关闭添加联系人功能"_q);
 			return;
 		}

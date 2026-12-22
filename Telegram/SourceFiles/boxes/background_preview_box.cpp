@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "settings/sections/settings_premium.h"
@@ -587,6 +588,12 @@ void BackgroundPreviewBox::apply() {
 void BackgroundPreviewBox::uploadForPeer(bool both) {
 	Expects(_forPeer != nullptr);
 
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	if (_uploadId) {
 		return;
 	}
@@ -628,6 +635,11 @@ void BackgroundPreviewBox::uploadForPeer(bool both) {
 		_uploadProgress = 1.;
 		_uploadLifetime.destroy();
 		update(radialRect());
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_chat_themes"_q,
+				true)) {
+			return;
+		}
 		session->api().request(MTPaccount_UploadWallPaper(
 			MTP_flags(MTPaccount_UploadWallPaper::Flag::f_for_chat),
 			data.info.file,
@@ -656,6 +668,13 @@ void BackgroundPreviewBox::setExistingForPeer(
 		const Data::WallPaper &paper,
 		bool both) {
 	Expects(_forPeer != nullptr);
+
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 
 	if (const auto already = _forPeer->wallPaper()) {
 		if (already->equals(paper)) {

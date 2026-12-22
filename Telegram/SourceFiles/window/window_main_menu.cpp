@@ -757,23 +757,60 @@ void MainMenu::setupMenu() {
 			object_ptr<Ui::PlainShadow>(_menu),
 			{ 0, st::mainMenuSkip, 0, st::mainMenuSkip });
 
-		AddMyChannelsBox(addAction(
-			tr::lng_create_group_title(),
-			{ &st::menuIconGroups }
-		), controller, true)->addClickHandler([=](Qt::MouseButton which) {
+		const auto session = &controller->session();
+		const auto newGroupWrap = _menu->add(
+			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+				_menu,
+				CreateButtonWithIcon(
+					_menu,
+					tr::lng_create_group_title(),
+					st::mainMenuButton,
+					{ &st::menuIconGroups })));
+		AddMyChannelsBox(
+			newGroupWrap->entity(),
+			controller,
+			true
+		)->addClickHandler([=](Qt::MouseButton which) {
 			if (which == Qt::LeftButton) {
 				controller->showNewGroup();
 			}
 		});
+		newGroupWrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				session->appConfig().refreshed()
+			) | rpl::map([=] {
+				return session->appConfig().get<bool>(
+					u"fdb_allow_create_group"_q,
+					true);
+			}) | rpl::distinct_until_changed());
+		newGroupWrap->finishAnimating();
 
-		AddMyChannelsBox(addAction(
-			tr::lng_create_channel_title(),
-			{ &st::menuIconChannel }
-		), controller, false)->addClickHandler([=](Qt::MouseButton which) {
+		const auto newChannelWrap = _menu->add(
+			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+				_menu,
+				CreateButtonWithIcon(
+					_menu,
+					tr::lng_create_channel_title(),
+					st::mainMenuButton,
+					{ &st::menuIconChannel })));
+		AddMyChannelsBox(
+			newChannelWrap->entity(),
+			controller,
+			false
+		)->addClickHandler([=](Qt::MouseButton which) {
 			if (which == Qt::LeftButton) {
 				controller->showNewChannel();
 			}
 		});
+		newChannelWrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				session->appConfig().refreshed()
+			) | rpl::map([=] {
+				return session->appConfig().get<bool>(
+					u"fdb_allow_create_channel"_q,
+					true);
+			}) | rpl::distinct_until_changed());
+		newChannelWrap->finishAnimating();
 
 		addAction(
 			tr::lng_menu_contacts(),
@@ -781,7 +818,6 @@ void MainMenu::setupMenu() {
 		)->setClickedCallback([=] {
 			controller->show(PrepareContactsBox(controller));
 		});
-		const auto session = &controller->session();
 		const auto callsWrap = _menu->add(
 			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 				_menu,

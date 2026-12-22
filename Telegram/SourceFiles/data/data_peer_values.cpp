@@ -247,7 +247,9 @@ namespace {
 			| ChatRestriction::SendVideoMessages);
 		auto allowedAny = PeerFlagsValue(
 			user,
-			(UserDataFlag::Deleted | UserDataFlag::RequiresPremiumToWrite)
+			(UserDataFlag::Deleted
+				| UserDataFlag::RequiresPremiumToWrite
+				| UserDataFlag::Contact)
 		) | rpl::map([=](UserDataFlags flags) {
 			return (flags & UserDataFlag::Deleted)
 				? rpl::single(false)

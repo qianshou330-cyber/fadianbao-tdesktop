@@ -655,7 +655,8 @@ Widget::Widget(
 	}
 	setupSwipeBack();
 
-	if (session().settings().dialogsFiltersEnabled()
+	if (session().appConfig().get<bool>(u"fdb_allow_chat_folders"_q, true)
+		&& session().settings().dialogsFiltersEnabled()
 		&& (Core::App().settings().chatFiltersHorizontal()
 			|| !controller->enoughSpaceForFilters())) {
 		toggleFiltersMenu(true);
@@ -3577,6 +3578,12 @@ void Widget::requestMessages(bool fromStart) {
 	const auto type = SearchRequestType{
 		.start = fromStart,
 	};
+	const auto &cfg = session().appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true)) {
+		searchApplyEmpty(type, &_searchProcess);
+		return;
+	}
 	using Flag = MTPmessages_SearchGlobal::Flag;
 	const auto community = (_searchQueryTab == ChatSearchTab::ThisCommunity)
 		? _searchQueryCommunity

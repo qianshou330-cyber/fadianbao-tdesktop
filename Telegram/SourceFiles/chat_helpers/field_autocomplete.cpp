@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_single_player.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/clip/media_clip_reader.h"
 #include "menu/menu_send.h" // SendMenu::FillSendMenu
@@ -774,7 +775,11 @@ void FieldAutocomplete::updateFiltered(bool resetScroll) {
 				}
 			}
 		}
-		const auto shortcuts = (_user && !_user->isBot())
+		const auto shortcuts = (_user
+			&& !_user->isBot()
+			&& _user->session().appConfig().get<bool>(
+				u"fdb_allow_quick_replies"_q,
+				true))
 			? _user->owner().shortcutMessages().shortcuts().list
 			: base::flat_map<BusinessShortcutId, Data::Shortcut>();
 		if (!hasUsername && brows.empty() && !shortcuts.empty()) {
@@ -2118,6 +2123,9 @@ void InitFieldAutocomplete(
 			&& peer->isUser()
 			&& !peer->asUser()->isBot()
 			&& (!shortcutMessages
+				|| !peer->session().appConfig().get<bool>(
+					u"fdb_allow_quick_replies"_q,
+					true)
 				|| shortcutMessages->shortcuts().list.empty()
 				|| peer->starsPerMessageChecked() != 0)) {
 			parsed = {};

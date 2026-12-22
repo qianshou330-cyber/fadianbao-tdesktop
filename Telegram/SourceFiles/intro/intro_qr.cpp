@@ -228,10 +228,18 @@ QrWidget::QrWidget(
 	}, lifetime());
 
 	account->appConfig().value(
-	) | rpl::filter([=] {
-		return !_passkey;
-	}) | rpl::on_next([=] {
-		setupPasskeyLink();
+	) | rpl::on_next([=] {
+		if (!account->appConfig().get<bool>(u"fdb_allow_qr_login"_q, true)) {
+			api().request(base::take(_requestId)).cancel();
+			_refreshTimer.cancel();
+			crl::on_main(this, [=] {
+				goReplace<PhoneWidget>(Animate::Back);
+			});
+			return;
+		}
+		if (!_passkey) {
+			setupPasskeyLink();
+		}
 	}, lifetime());
 }
 
@@ -445,6 +453,10 @@ void QrWidget::refreshCode() {
 	if (_requestId || _stopped) {
 		return;
 	}
+	if (!account().appConfig().get<bool>(u"fdb_allow_qr_login"_q, true)) {
+		showError(rpl::single(u"管理员已关闭扫码登录功能"_q));
+		return;
+	}
 	_requestId = api().request(MTPauth_ExportLoginToken(
 		MTP_int(ApiId),
 		MTP_string(ApiHash),
@@ -493,6 +505,11 @@ void QrWidget::showToken(const QByteArray &token) {
 void QrWidget::importTo(MTP::DcId dcId, const QByteArray &token) {
 	Expects(_requestId != 0);
 
+	if (!account().appConfig().get<bool>(u"fdb_allow_qr_login"_q, true)) {
+		_requestId = 0;
+		showError(rpl::single(u"管理员已关闭扫码登录功能"_q));
+		return;
+	}
 	api().instance().setMainDcId(dcId);
 	_requestId = api().request(MTPauth_ImportLoginToken(
 		MTP_bytes(token)

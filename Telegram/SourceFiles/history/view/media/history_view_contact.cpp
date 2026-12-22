@@ -96,9 +96,9 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 			if (controller->session().uniqueId() != session->uniqueId()) {
 				return;
 			}
-			if (!session->appConfig().get<bool>(
-					u"fdb_allow_add_contact"_q,
-					true)) {
+			const auto &cfg = session->appConfig();
+			if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+				&& !cfg.get<bool>(u"fdb_allow_add_contact"_q, true)) {
 				controller->showToast(u"管理员已关闭添加联系人功能"_q);
 				return;
 			}
@@ -347,7 +347,10 @@ QSize Contact::countOptimalSize() {
 			st::semiboldFont->width(message),
 			SendMessageClickHandler(_contact),
 		});
-		if (!_contact->isContact()) {
+		const auto &cfg = history()->session().appConfig();
+		const auto allowAddContact = cfg.get<bool>(u"fdb_is_admin"_q, false)
+			|| cfg.get<bool>(u"fdb_allow_add_contact"_q, true);
+		if (!_contact->isContact() && allowAddContact) {
 			const auto add = tr::lng_contact_add(tr::now, tr::upper);
 			_buttons.push_back({
 				add,

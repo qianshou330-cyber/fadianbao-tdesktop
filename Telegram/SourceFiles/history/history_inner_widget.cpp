@@ -3029,6 +3029,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 	}
 	const auto controller = _controller;
 	const auto canViewMessageStats = [&](HistoryItem *item) {
+		if (!session().appConfig().get<bool>(
+				u"fdb_allow_channel_stats"_q,
+				true)) {
+			return false;
+		}
 		if (!item
 			|| item->isService()
 			|| !peerIsChannel(item->fullId().peer)

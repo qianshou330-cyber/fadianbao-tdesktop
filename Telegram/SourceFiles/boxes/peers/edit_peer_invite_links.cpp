@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
@@ -945,11 +946,33 @@ void ManageInviteLinksBox(
 
 	auto otherHeader = (Ui::SlideWrap<>*)nullptr;
 	if (admin->isSelf()) {
-		const auto add = AddCreateLinkButton(container);
+		const auto addWrap = container->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				container,
+				object_ptr<Ui::VerticalLayout>(container)));
+		const auto add = AddCreateLinkButton(addWrap->entity());
 		add->setClickedCallback([=] {
+			const auto &cfg = peer->session().appConfig();
+			if (!cfg.get<bool>(u"fdb_allow_group_invite_link"_q, true)) {
+				show->showToast(u"管理员已关闭群邀请链接功能"_q);
+				return;
+			}
+			if (!cfg.get<bool>(u"fdb_allow_multi_invites"_q, true)) {
+				show->showToast(u"管理员已关闭创建多条邀请链接功能"_q);
+				return;
+			}
 			show->showBox(
 				EditLinkBox(peer, InviteLinkData{ .admin = admin }));
 		});
+		addWrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				peer->session().appConfig().refreshed()
+			) | rpl::map([=] {
+				const auto &cfg = peer->session().appConfig();
+				return cfg.get<bool>(u"fdb_allow_group_invite_link"_q, true)
+					&& cfg.get<bool>(u"fdb_allow_multi_invites"_q, true);
+			}) | rpl::distinct_until_changed());
+		addWrap->finishAnimating();
 	} else {
 		otherHeader = container->add(object_ptr<Ui::SlideWrap<>>(
 			container,

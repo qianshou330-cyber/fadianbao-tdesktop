@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
@@ -2731,8 +2732,23 @@ bool Gif::needCornerStatusDisplay() const {
 }
 
 void Gif::ensureTranscribeButton() const {
-	// FaDianBao (Round 12): hide unsupported ->A transcription button.
-	_transcribe = nullptr;
+	const auto media = _parent->data()->media();
+	if (_data->isVideoMessage()
+		&& (!media || !media->ttlSeconds())
+		&& !_parent->data()->isScheduled()
+		&& !_parent->data()->isAdminLogEntry()
+		&& (_parent->context() != Context::MediaEditor)
+		&& _data->session().appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false)) {
+		if (!_transcribe) {
+			_transcribe = std::make_unique<TranscribeButton>(
+				_realParent,
+				true);
+		}
+	} else {
+		_transcribe = nullptr;
+	}
 }
 
 } // namespace HistoryView

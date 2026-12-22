@@ -87,6 +87,7 @@ private:
 	QString _smsPhoneSent;
 	bool _sentCodeByApp = false;
 	bool _canFallbackToSms = false;
+	bool _allowUserRegister = true;
 	int _smsCooldownSeconds = 0;
 
 	mtpRequestId _appConfigRequest = 0;

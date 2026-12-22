@@ -2307,7 +2307,7 @@ void Session::requestItemResize(not_null<const HistoryItem*> item) {
 
 void Session::requestVoiceMessagesResize() {
 	for (const auto &[document, items] : _documentItems) {
-		if (document->isVoiceMessage()) {
+		if (document->isVoiceMessage() || document->isVideoMessage()) {
 			for (const auto &item : items) {
 				requestItemResize(item);
 			}

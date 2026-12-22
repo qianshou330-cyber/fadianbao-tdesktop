@@ -219,6 +219,12 @@ void AddBusinessSummary(
 		};
 
 		for (const auto &key : mtpOrder) {
+			if (key == u"quick_replies"_q
+				&& !session->appConfig().get<bool>(
+					u"fdb_allow_quick_replies"_q,
+					true)) {
+				continue;
+			}
 			auto it = entryMap.find(key);
 			if (it == end(entryMap)) {
 				continue;
@@ -277,6 +283,12 @@ void BuildBusinessFeatures(SectionBuilder &builder) {
 
 	const auto entryMap = EntryMap();
 	for (const auto &key : mtpOrder) {
+		if (key == u"quick_replies"_q
+			&& !session->appConfig().get<bool>(
+				u"fdb_allow_quick_replies"_q,
+				true)) {
+			continue;
+		}
 		const auto it = entryMap.find(key);
 		if (it == end(entryMap)) {
 			continue;

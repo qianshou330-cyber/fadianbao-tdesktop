@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 #include "settings/settings_common.h"
@@ -152,6 +153,9 @@ public:
 	}
 	[[nodiscard]] bool requestToJoin() const {
 		return _controls.requestToJoin
+			&& _peer->session().appConfig().get<bool>(
+				u"fdb_allow_group_join_requests"_q,
+				true)
 			&& (_isGroup || getPrivacy() != Privacy::HasUsername)
 			&& _controls.requestToJoin->toggled();
 	}
@@ -429,10 +433,22 @@ void Controller::createContent() {
 						[=] {},
 						st::peerPermissionsButton,
 						{})))->setDuration(0);
-			requestToJoinWrap->toggleOn(rpl::duplicate(joinToWrite));
+			requestToJoinWrap->toggleOn(
+				rpl::combine(
+					rpl::duplicate(joinToWrite),
+					rpl::single(rpl::empty) | rpl::then(
+						_peer->session().appConfig().refreshed())
+				) | rpl::map([=](bool join, rpl::empty_value) {
+					return join && _peer->session().appConfig().get<bool>(
+						u"fdb_allow_group_join_requests"_q,
+						true);
+				}) | rpl::distinct_until_changed());
 			_controls.requestToJoin = requestToJoinWrap->entity();
 			_controls.requestToJoin->toggleOn(
-				rpl::single(_dataSavedValue->requestToJoin)
+				rpl::single(_dataSavedValue->requestToJoin
+					&& _peer->session().appConfig().get<bool>(
+						u"fdb_allow_group_join_requests"_q,
+						true))
 			)->toggledValue(
 			) | rpl::on_next([=](bool toggled) {
 				_dataSavedValue->requestToJoin = toggled;

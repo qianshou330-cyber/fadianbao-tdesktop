@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -229,6 +230,13 @@ bool PeerListGlobalSearchController::searchInCache() {
 }
 
 void PeerListGlobalSearchController::searchOnServer() {
+	const auto &cfg = _session->appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true)) {
+		_requestId = 0;
+		delegate()->peerListSearchRefreshRows();
+		return;
+	}
 	_requestId = _api.request(MTPcontacts_Search(
 		MTP_flags(0),
 		MTP_string(_query),

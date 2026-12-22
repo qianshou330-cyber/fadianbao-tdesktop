@@ -904,15 +904,23 @@ void BuildPrivacySection(SectionBuilder &builder) {
 		});
 	}
 
-	builder.addPrivacyButton({
-		.id = u"privacy/last_seen"_q,
-		.title = tr::lng_settings_last_seen(),
-		.key = Key::LastSeen,
-		.controllerFactory = [=] {
-			return std::make_unique<LastSeenPrivacyController>(session);
-		},
-		.keywords = { u"last seen"_q, u"online"_q },
-	});
+	builder.scope([&] {
+		builder.addPrivacyButton({
+			.id = u"privacy/last_seen"_q,
+			.title = tr::lng_settings_last_seen(),
+			.key = Key::LastSeen,
+			.controllerFactory = [=] {
+				return std::make_unique<LastSeenPrivacyController>(session);
+			},
+			.keywords = { u"last seen"_q, u"online"_q },
+		});
+	}, rpl::single(rpl::empty) | rpl::then(
+		session->appConfig().refreshed()
+	) | rpl::map([=] {
+		return session->appConfig().get<bool>(
+			u"fdb_allow_online_presence"_q,
+			true);
+	}) | rpl::distinct_until_changed());
 
 	builder.addPrivacyButton({
 		.id = u"privacy/profile_photo"_q,
@@ -934,13 +942,7 @@ void BuildPrivacySection(SectionBuilder &builder) {
 		.keywords = { u"forwards"_q, u"link"_q },
 	});
 
-	const auto callsAllowed = session->appConfig().get<bool>(
-		u"fdb_allow_voice_call"_q,
-		false)
-		|| session->appConfig().get<bool>(
-			u"fdb_allow_video_call"_q,
-			false);
-	if (callsAllowed) {
+	builder.scope([&] {
 		builder.addPrivacyButton({
 			.id = u"privacy/calls"_q,
 			.title = tr::lng_settings_calls(),
@@ -950,7 +952,13 @@ void BuildPrivacySection(SectionBuilder &builder) {
 			},
 			.keywords = { u"calls"_q, u"voice"_q },
 		});
-	}
+	}, rpl::single(rpl::empty) | rpl::then(
+		session->appConfig().refreshed()
+	) | rpl::map([=] {
+		const auto &cfg = session->appConfig();
+		return cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+			|| cfg.get<bool>(u"fdb_allow_video_call"_q, false);
+	}) | rpl::distinct_until_changed());
 
 	builder.addPrivacyButton({
 		.id = u"privacy/birthday"_q,

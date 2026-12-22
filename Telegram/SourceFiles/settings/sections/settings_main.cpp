@@ -319,9 +319,9 @@ void Cover::initViewers() {
 		}
 		const auto username = _user->username();
 		if (username.isEmpty()) {
-			if (!_user->session().appConfig().get<bool>(
-					u"fdb_allow_change_username"_q,
-					true)) {
+			const auto &cfg = _user->session().appConfig();
+			if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+				&& !cfg.get<bool>(u"fdb_allow_change_username"_q, true)) {
 				_controller->showToast(u"管理员已关闭修改用户名功能"_q);
 				return;
 			}
@@ -452,31 +452,49 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		const auto preload = [=] {
 			session->data().chatsFilters().requestSuggested();
 		};
-		const auto hasFilters = session->data().chatsFilters().has()
-			|| session->settings().dialogsFiltersEnabled();
+		const auto hasFiltersNow = [=] {
+			return session->data().chatsFilters().has()
+				|| session->settings().dialogsFiltersEnabled();
+		};
 
-		auto shownProducer = hasFilters
-			? rpl::single(true) | rpl::type_erased
-			: (rpl::single(rpl::empty) | rpl::then(
-				session->appConfig().refreshed()
-			) | rpl::map([=] {
-			const auto enabled = session->appConfig().get<bool>(
-				u"dialog_filters_enabled"_q,
-				false);
+		auto shownProducer = (rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				return false;
+			}
+			const auto enabled = hasFiltersNow()
+				|| session->appConfig().get<bool>(
+					u"dialog_filters_enabled"_q,
+					false);
 			if (enabled) {
 				preload();
 			}
 			return enabled;
 		}));
 
-		if (hasFilters) {
+		if (session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)
+			&& hasFiltersNow()) {
 			preload();
 		}
 
 		builder.addButton({
+			.id = u"main/folders"_q,
 			.title = tr::lng_settings_section_filters(),
 			.icon = { &st::menuIconShowInFolder },
-			.onClick = [=] { showOther(FoldersId()); },
+			.onClick = [=] {
+				if (!session->appConfig().get<bool>(
+						u"fdb_allow_chat_folders"_q,
+						true)) {
+					controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+					return;
+				}
+				showOther(FoldersId());
+			},
 			.keywords = { u"filters"_q, u"tabs"_q },
 			.shown = std::move(shownProducer),
 		});

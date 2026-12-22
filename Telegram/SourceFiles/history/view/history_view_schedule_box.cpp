@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
 #include "settings/sections/settings_premium.h"
@@ -233,6 +234,13 @@ void ScheduleBox(
 	const auto tooltip = button->lifetime().make_state<Ui::WarningTooltip>();
 	button->addClickHandler([=] { ShowNotifyTooltip(box, button, tooltip); });
 	const auto submit = [=](Api::SendOptions options) {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_scheduled_messages"_q,
+				true)) {
+			box->uiShow()->showToast(u"管理员已关闭定时消息功能"_q);
+			box->closeBox();
+			return;
+		}
 		if (!options.scheduled) {
 			return;
 		}

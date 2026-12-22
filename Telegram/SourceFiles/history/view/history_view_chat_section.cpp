@@ -95,6 +95,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "media/player/media_player_instance.h"
@@ -408,6 +409,12 @@ ChatWidget::ChatWidget(
 			}) | rpl::type_erased,
 		.currentSuggest = [=] { return suggestOptions(); },
 		.processShortcut = [=](QString shortcut) {
+			if (!_peer->session().appConfig().get<bool>(
+					u"fdb_allow_quick_replies"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭快捷回复功能"_q);
+				return;
+			}
 			const auto messages = &_peer->owner().shortcutMessages();
 			const auto shortcutId = messages->lookupShortcutId(shortcut);
 			if (shortcut.isEmpty()) {

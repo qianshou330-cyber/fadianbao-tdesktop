@@ -84,6 +84,39 @@ Transcribes::Transcribes(not_null<ApiWrap*> api)
 			_localId = FullMsgId();
 			_local = nullptr;
 		}, _session->lifetime());
+
+		const auto lastAllowed = std::make_shared<bool>(
+			_session->appConfig().get<bool>(
+				u"fdb_allow_voice_transcription"_q,
+				false));
+		_session->appConfig().refreshed(
+		) | rpl::on_next([=] {
+			const auto allowed = _session->appConfig().get<bool>(
+				u"fdb_allow_voice_transcription"_q,
+				false);
+			if (*lastAllowed == allowed) {
+				return;
+			}
+			*lastAllowed = allowed;
+			if (!allowed) {
+				auto ids = std::vector<FullMsgId>();
+				ids.reserve(_map.size());
+				for (const auto &[id, entry] : _map) {
+					ids.push_back(id);
+				}
+				for (const auto &id : ids) {
+					const auto wasRound = _map.contains(id)
+						&& _map[id].roundview;
+					forget(id);
+					if (wasRound) {
+						if (const auto item = _session->data().message(id)) {
+							_session->data().requestItemViewRefresh(item);
+						}
+					}
+				}
+			}
+			_session->data().requestVoiceMessagesResize();
+		}, _session->lifetime());
 	});
 }
 
@@ -156,6 +189,11 @@ crl::time Transcribes::trialsMaxLengthMs() const {
 }
 
 void Transcribes::toggle(not_null<HistoryItem*> item) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false)) {
+		return;
+	}
 	const auto id = item->fullId();
 	auto i = _map.find(id);
 	if (i == _map.end()) {
@@ -241,6 +279,11 @@ void Transcribes::apply(const MTPDupdateTranscribedAudio &update) {
 }
 
 void Transcribes::load(not_null<HistoryItem*> item) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false)) {
+		return;
+	}
 	if (!item->isHistoryEntry() || item->isLocal()) {
 		return;
 	}

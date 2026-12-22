@@ -105,6 +105,7 @@ private:
 		TimeId requestDate = 0;
 		bool requestChatIsBroadcast = false;
 		bool allowReports = true;
+		bool allowAddContact = true;
 	};
 
 	void setupState(not_null<PeerData*> peer, bool showInForum);

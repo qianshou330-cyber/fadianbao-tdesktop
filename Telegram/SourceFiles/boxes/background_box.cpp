@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "info/profile/info_profile_icon.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 #include "ui/boxes/confirm_box.h"
@@ -25,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/round_checkbox.h"
 #include "ui/image/image.h"
 #include "ui/widgets/buttons.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
 #include "window/themes/window_theme.h"
@@ -170,14 +172,27 @@ void BackgroundBox::prepare() {
 
 	Ui::AddSkip(container);
 
-	const auto button = container->add(object_ptr<Ui::SettingsButton>(
-		container,
-		tr::lng_settings_bg_from_file(),
-		st::infoProfileButton));
+	const auto fromFileWrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
+			container,
+			object_ptr<Ui::SettingsButton>(
+				container,
+				tr::lng_settings_bg_from_file(),
+				st::infoProfileButton)))->setDuration(0);
+	const auto button = fromFileWrap->entity();
 	object_ptr<Info::Profile::FloatingIcon>(
 		button,
 		st::infoIconMediaPhoto,
 		st::infoSharedMediaButtonIconPosition);
+	fromFileWrap->toggleOn(
+		rpl::single(rpl::empty) | rpl::then(
+			_controller->session().appConfig().refreshed()
+		) | rpl::map([=] {
+			return _controller->session().appConfig().get<bool>(
+				u"fdb_allow_chat_themes"_q,
+				true);
+		}),
+		anim::type::instant);
 
 	if (forChannel() && _forPeer->wallPaper()) {
 		const auto remove = container->add(object_ptr<Ui::SettingsButton>(
@@ -223,6 +238,12 @@ void BackgroundBox::prepare() {
 }
 
 void BackgroundBox::chooseFromFile() {
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	const auto filterStart = _forPeer
 		? u"Image files (*"_q
 		: u"Theme files (*.tdesktop-theme *.tdesktop-palette *"_q;

@@ -68,6 +68,7 @@ private:
 	QPointer<Ui::LinkButton> _toLogin;
 	base::Timer _smsTimer;
 	QString _registrationMode;
+	bool _allowUserRegister = true;
 	bool _smsRegisterEnabled = true;
 	bool _showSmsRow = true;
 	int _smsCooldownSeconds = 0;

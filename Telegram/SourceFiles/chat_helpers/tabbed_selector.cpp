@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
@@ -498,6 +499,16 @@ TabbedSelector::TabbedSelector(
 			return (update.peer.get() == _currentPeer);
 		}) | rpl::on_next([=] {
 			checkRestrictedPeer();
+		}, lifetime());
+		session().appConfig().refreshed(
+		) | rpl::on_next([=] {
+			checkRestrictedPeer();
+			if (hasGifsTab()
+				&& !session().appConfig().get<bool>(
+					u"fdb_allow_gif_search"_q,
+					true)) {
+				gifs()->cancelGifsSearch();
+			}
 		}, lifetime());
 	}
 

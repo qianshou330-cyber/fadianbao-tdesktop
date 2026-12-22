@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
 #include "iv/iv_rich_page.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
 
@@ -752,6 +753,24 @@ void Histories::sendReadRequests() {
 
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
+
+	if (!session().appConfig().get<bool>(
+			u"fdb_allow_read_receipts"_q,
+			true)) {
+		const auto tillId = base::take(state.willReadTill);
+		state.willReadWhen = 0;
+		state.sentReadTill = 0;
+		state.sentReadDone = true;
+		history->setInboxReadTill(tillId);
+		if (const auto stillUnread = history->countStillUnreadLocal(tillId)) {
+			history->setUnreadCount(*stillUnread);
+		} else {
+			history->setUnreadCount(0);
+		}
+		history->updateChatListEntry();
+		history->validateMonoAndForumUnread(tillId);
+		return;
+	}
 
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;

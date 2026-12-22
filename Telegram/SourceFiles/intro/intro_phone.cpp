@@ -223,6 +223,10 @@ void PhoneWidget::finishInit() {
 						_registrationMode = qs(val.c_jsonString().vvalue())
 							.trimmed()
 							.toLower();
+					} else if (key == u"fdb_allow_user_register"_q
+						&& val.type() == mtpc_jsonBool) {
+						_allowUserRegister = mtpIsTrue(
+							val.c_jsonBool().vvalue());
 					} else if (key == u"fdb_login_logo_tgs_url"_q) {
 						hasLoginLogoTgsUrl = true;
 						if (val.type() == mtpc_jsonString) {
@@ -250,6 +254,17 @@ void PhoneWidget::applyRegistrationConfig() {
 		: u"邀请码（选填）"_q;
 	_invitePlaceholder = ph;
 	_smsInvite->setAccessibleName(ph);
+	if (_toSignup) {
+		_toSignup->setVisible(_allowUserRegister);
+	}
+	if (_toggleMode && !_smsMode.current()) {
+		const auto label = _allowUserRegister
+			? u"使用 +86 手机号验证码登录 / 注册"_q
+			: u"使用 +86 手机号验证码登录"_q;
+		_toggleMode->setText(label);
+		_toggleMode->setAccessibleName(label);
+	}
+	updateControlsGeometry();
 }
 
 QString PhoneWidget::accessibilityName() {
@@ -258,8 +273,10 @@ QString PhoneWidget::accessibilityName() {
 
 rpl::producer<QString> PhoneWidget::nextButtonText() const {
 	return _smsMode.value(
-	) | rpl::map([](bool smsMode) {
-		return smsMode ? u"验证码登录 / 注册"_q : u"登录"_q;
+	) | rpl::map([this](bool smsMode) {
+		return smsMode
+			? (_allowUserRegister ? u"验证码登录 / 注册"_q : u"验证码登录"_q)
+			: u"登录"_q;
 	});
 }
 
@@ -304,7 +321,7 @@ void PhoneWidget::setupModeLinks() {
 		u"没有账号？立即注册"_q);
 	toSignup->setAccessibleName(u"没有账号？立即注册"_q);
 	_toSignup = toSignup;
-	toSignup->show();
+	toSignup->setVisible(_allowUserRegister);
 
 	toSignup->widthValue(
 	) | rpl::on_next([=] {
@@ -312,6 +329,10 @@ void PhoneWidget::setupModeLinks() {
 	}, toSignup->lifetime());
 
 	toSignup->setClickedCallback([=] {
+		if (!_allowUserRegister) {
+			showError(rpl::single(u"管理员已关闭用户注册功能，请联系管理员"_q));
+			return;
+		}
 		goNext<SignupWidget>();
 	});
 }
@@ -321,7 +342,9 @@ void PhoneWidget::applyModeState() {
 	if (_toggleMode) {
 		const auto label = sms
 			? u"使用账号密码登录"_q
-			: u"使用 +86 手机号验证码登录 / 注册"_q;
+			: (_allowUserRegister
+				? u"使用 +86 手机号验证码登录 / 注册"_q
+				: u"使用 +86 手机号验证码登录"_q);
 		_toggleMode->setText(label);
 		_toggleMode->setAccessibleName(label);
 	}

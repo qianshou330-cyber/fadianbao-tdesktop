@@ -413,39 +413,44 @@ void EditInviteLinkBox(
 
 	regenerate();
 
+	if (!data.allowRequestApproval) {
+		state->requestApproval.force_assign(false);
+	}
 	usagesSlide->toggleOn(state->requestApproval.value() | rpl::map(!_1));
 	usagesSlide->finishAnimating();
 
-	const auto skip = st::defaultVerticalListSkip;
-	const auto requestApproval = container->add(
-		object_ptr<SettingsButton>(
+	if (data.allowRequestApproval) {
+		const auto skip = st::defaultVerticalListSkip;
+		const auto requestApproval = container->add(
+			object_ptr<SettingsButton>(
+				container,
+				(isGroup
+					? tr::lng_group_invite_request_approve
+					: tr::lng_group_invite_request_approve_channel)(),
+				st::settingsButtonNoIcon),
+			style::margins{ 0, skip, 0, skip });
+		requestApproval->toggleOn(state->requestApproval.value(), true);
+		requestApproval->setToggleLocked(requestApprovalLocked);
+		requestApproval->finishAnimating();
+		requestApproval->setClickedCallback([=] {
+			if (requestApprovalLocked) {
+				return;
+			}
+			state->requestApproval.force_assign(!requestApproval->toggled());
+			state->subscription.force_assign(false);
+		});
+		addRichDivider(
 			container,
-			(isGroup
-				? tr::lng_group_invite_request_approve
-				: tr::lng_group_invite_request_approve_channel)(),
-			st::settingsButtonNoIcon),
-		style::margins{ 0, skip, 0, skip });
-	requestApproval->toggleOn(state->requestApproval.value(), true);
-	requestApproval->setToggleLocked(requestApprovalLocked);
-	requestApproval->finishAnimating();
-	requestApproval->setClickedCallback([=] {
-		if (requestApprovalLocked) {
-			return;
-		}
-		state->requestApproval.force_assign(!requestApproval->toggled());
-		state->subscription.force_assign(false);
-	});
-	addRichDivider(
-		container,
-		state->requestApproval.value(
-		) | rpl::map([=](bool enabled) {
-			return RequestApprovalAbout(
-				enabled,
-				requestApprovalLocked,
-				isGroup,
-				guardBotUsername,
-				guardBotLink);
-		}));
+			state->requestApproval.value(
+			) | rpl::map([=](bool enabled) {
+				return RequestApprovalAbout(
+					enabled,
+					requestApprovalLocked,
+					isGroup,
+					guardBotUsername,
+					guardBotLink);
+			}));
+	}
 
 	addSaveButtons(addLabelField());
 }

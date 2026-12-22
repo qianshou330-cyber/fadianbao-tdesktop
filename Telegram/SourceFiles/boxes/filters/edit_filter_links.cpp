@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -1027,6 +1028,14 @@ void ExportFilterLink(
 
 	const auto front = peers.front();
 	const auto session = &front->session();
+	if (!session->appConfig().get<bool>(
+			u"fdb_allow_shared_folders"_q,
+			true)) {
+		if (fail) {
+			fail(u"SHARED_FOLDERS_DISABLED"_q);
+		}
+		return;
+	}
 	auto mtpPeers = peers | ranges::views::transform(
 		[](not_null<PeerData*> peer) { return MTPInputPeer(peer->input()); }
 	) | ranges::to<QVector<MTPInputPeer>>();

@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_antispam_validator.h"
 #include "mtproto/mtproto_config.h"
@@ -1223,6 +1224,13 @@ void ParticipantsBoxController::Start(
 		not_null<Window::SessionNavigation*> navigation,
 		not_null<PeerData*> peer,
 		Role role) {
+	if (role == Role::Members
+		&& !peer->session().appConfig().get<bool>(
+			u"fdb_allow_view_group_members"_q,
+			true)) {
+		navigation->uiShow()->showToast(u"管理员已关闭查看群成员功能"_q);
+		return;
+	}
 	auto controller = std::make_unique<ParticipantsBoxController>(
 		navigation,
 		peer,

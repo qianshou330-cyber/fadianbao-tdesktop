@@ -263,6 +263,20 @@ Panel::Panel(not_null<GroupCall*> call, ConferencePanelMigration info)
 	initWindow();
 	initWidget();
 	initControls();
+	_peer->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto &cfg = _peer->session().appConfig();
+		if (_call->isSharingCamera()
+			&& !cfg.get<bool>(u"fdb_allow_video_call"_q, false)) {
+			_call->toggleVideo(false);
+			uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
+		}
+		if (_call->isSharingScreen()
+			&& !cfg.get<bool>(u"fdb_allow_screen_share"_q, true)) {
+			_call->toggleScreenSharing(std::nullopt);
+			uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+		}
+	}, lifetime());
 	initLayout(info);
 	showAndActivate();
 }
@@ -767,7 +781,15 @@ void Panel::refreshVideoButtons(std::optional<bool> overrideWideMode) {
 			hideStickedTooltip(
 				StickedTooltip::Camera,
 				StickedTooltipHide::Activated);
-			_call->toggleVideo(!_call->isSharingCamera());
+			const auto enable = !_call->isSharingCamera();
+			if (enable
+				&& !_peer->session().appConfig().get<bool>(
+					u"fdb_allow_video_call"_q,
+					false)) {
+				uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
+				return;
+			}
+			_call->toggleVideo(enable);
 		});
 		_video->setAccessibleName(tr::lng_call_start_video(tr::now));
 		_video->setColorOverrides(
@@ -1678,6 +1700,13 @@ void Panel::screenSharingPrivacyRequest() {
 }
 
 void Panel::chooseShareScreenSource() {
+	if (!_call->isSharingScreen()
+		&& !_peer->session().appConfig().get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true)) {
+		uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+		return;
+	}
 	if (_call->emitShareScreenError()) {
 		return;
 	}

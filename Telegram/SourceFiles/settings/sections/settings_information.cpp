@@ -785,10 +785,6 @@ void SetupAccountsWrap(
 	}
 }
 
-[[nodiscard]] bool IsAltShift(Qt::KeyboardModifiers modifiers) {
-	return (modifiers & Qt::ShiftModifier) && (modifiers & Qt::AltModifier);
-}
-
 [[nodiscard]] object_ptr<Ui::SettingsButton> MakeAccountButton(
 		QWidget *parent,
 		not_null<Window::SessionController*> window,
@@ -1037,32 +1033,13 @@ not_null<Ui::SlideWrap<Ui::SettingsButton>*> AccountsList::setupAdd() {
 		}
 	};
 
-	button->setAcceptBoth(true);
 	button->clicks(
 	) | rpl::on_next([=](Qt::MouseButton which) {
 		if (which == Qt::LeftButton) {
 			const auto modifiers = button->clickModifiers();
 			const auto newWindow = (modifiers & Qt::ControlModifier);
 			add(Environment::Production, newWindow);
-			return;
-		} else if (which != Qt::RightButton
-			|| !IsAltShift(button->clickModifiers())) {
-#ifdef _DEBUG
-			if (which != Qt::RightButton) {
-				return;
-			}
-#else // _DEBUG
-			return;
-#endif // !_DEBUG
 		}
-		_contextMenu = base::make_unique_q<Ui::PopupMenu>(_outer);
-		_contextMenu->addAction("Production Server", [=] {
-			add(Environment::Production);
-		});
-		_contextMenu->addAction("Test Server", [=] {
-			add(Environment::Test);
-		});
-		_contextMenu->popup(QCursor::pos());
 	}, button->lifetime());
 
 	return result;

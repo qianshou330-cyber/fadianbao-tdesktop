@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "main/session/send_as_peers.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
@@ -785,6 +786,11 @@ bool ChannelData::allowsForwarding() const {
 }
 
 bool ChannelData::canViewMembers() const {
+	if (!session().appConfig().get<bool>(
+			u"fdb_allow_view_group_members"_q,
+			true)) {
+		return false;
+	}
 	return (flags() & Flag::CanViewParticipants)
 		&& (!(flags() & Flag::ParticipantsHidden)
 			|| amCreator()

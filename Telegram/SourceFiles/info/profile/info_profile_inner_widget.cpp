@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_wrap_widget.h"
 #include "info_profile_actions.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/text/custom_emoji_helper.h"
 #include "ui/widgets/buttons.h"
@@ -63,15 +64,32 @@ namespace {
 
 constexpr auto kMembersInlineMax = 5;
 
+[[nodiscard]] rpl::producer<bool> AllowViewGroupMembersValue(
+		not_null<PeerData*> peer) {
+	return rpl::single(rpl::empty)
+		| rpl::then(peer->session().appConfig().refreshed())
+		| rpl::map([=] {
+			return peer->session().appConfig().get<bool>(
+				u"fdb_allow_view_group_members"_q,
+				true);
+		}) | rpl::distinct_until_changed();
+}
+
 [[nodiscard]] rpl::producer<bool> MembersInTabValue(not_null<PeerData*> peer) {
 	const auto channel = peer->asChannel();
-	return MembersCountValue(
+	auto inTabByCount = MembersCountValue(
 		peer
 	) | rpl::filter([=](int count) {
 		return (count > 0) && (!channel || channel->membersCountKnown());
 	}) | rpl::map([](int count) {
 		return (count > kMembersInlineMax);
 	}) | rpl::take(1);
+	return rpl::combine(
+		std::move(inTabByCount),
+		AllowViewGroupMembersValue(peer)
+	) | rpl::map([](bool inTab, bool allowed) {
+		return inTab && allowed;
+	}) | rpl::distinct_until_changed();
 }
 
 } // namespace
@@ -348,11 +366,15 @@ object_ptr<Ui::RpWidget> InnerWidget::setupContent(
 	if ((_peer->isChat() || _peer->isMegagroup())
 		&& !_peer->isMonoforum()) {
 		auto shown = [&]() -> rpl::producer<bool> {
+			auto allow = AllowViewGroupMembersValue(_peer);
 			if (!tabs) {
-				return rpl::single(true);
+				return allow;
 			}
-			return MembersInTabValue(_peer) | rpl::map([](bool inTab) {
-				return !inTab;
+			return rpl::combine(
+				MembersInTabValue(_peer),
+				std::move(allow)
+			) | rpl::map([](bool inTab, bool allowed) {
+				return !inTab && allowed;
 			});
 		}();
 		blocks.addSeparator();
@@ -374,7 +396,14 @@ Ui::VerticalBlocks::Part InnerWidget::makeMembersPart(
 	const auto raw = wrap.data();
 	const auto inner = raw->entity();
 	const auto toggled = raw->lifetime().make_state<rpl::variable<bool>>();
-	raw->toggleOn(toggled->value(), anim::type::instant);
+	raw->toggleOn(
+		rpl::combine(
+			toggled->value(),
+			AllowViewGroupMembersValue(_peer)
+		) | rpl::map([](bool hasRows, bool allowed) {
+			return hasRows && allowed;
+		}) | rpl::distinct_until_changed(),
+		anim::type::instant);
 
 	using namespace rpl::mappers;
 	std::move(

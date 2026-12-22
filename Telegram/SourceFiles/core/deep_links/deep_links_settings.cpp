@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/layers/generic_box.h"
+#include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "storage/storage_domain.h"
@@ -195,6 +196,12 @@ Result ShowEditName(
 	if (ctx.controller->showFrozenError()) {
 		return Result::Handled;
 	}
+	if (!ctx.controller->session().appConfig().get<bool>(
+			u"fdb_allow_change_profile"_q,
+			true)) {
+		ctx.controller->showToast(u"管理员已关闭修改昵称与个人简介功能"_q);
+		return Result::Handled;
+	}
 	ctx.controller->show(Box<EditNameBox>(
 		ctx.controller->session().user(),
 		focus));
@@ -206,6 +213,12 @@ Result ShowEditUsername(const Context &ctx) {
 		return Result::NeedsAuth;
 	}
 	if (ctx.controller->showFrozenError()) {
+		return Result::Handled;
+	}
+	const auto &cfg = ctx.controller->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_change_username"_q, true)) {
+		ctx.controller->showToast(u"管理员已关闭修改用户名功能"_q);
 		return Result::Handled;
 	}
 	ctx.controller->show(Box(UsernamesBox, ctx.controller->session().user()));
@@ -459,7 +472,19 @@ void RegisterSettingsHandlers(Router &router) {
 
 	router.add(u"settings"_q, {
 		.path = u"folders"_q,
-		.action = SettingsSection{ ::Settings::FoldersId() },
+		.action = [](const Context &ctx) {
+			if (!ctx.controller) {
+				return Result::NeedsAuth;
+			}
+			if (!ctx.controller->session().appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				ctx.controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return Result::Handled;
+			}
+			ctx.controller->showSettings(::Settings::FoldersId());
+			return Result::Handled;
+		},
 	});
 
 	router.add(u"settings"_q, {
@@ -1760,33 +1785,37 @@ void RegisterSettingsHandlers(Router &router) {
 	});
 
 	// Folders deep links.
+	const auto foldersControl = [](const QString &controlId) {
+		return [=](const Context &ctx) {
+			if (!ctx.controller) {
+				return Result::NeedsAuth;
+			}
+			if (!ctx.controller->session().appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				ctx.controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return Result::Handled;
+			}
+			ctx.controller->setHighlightControlId(controlId);
+			ctx.controller->showSettings(::Settings::FoldersId());
+			return Result::Handled;
+		};
+	};
 	router.add(u"settings"_q, {
 		.path = u"folders/create"_q,
-		.action = SettingsControl{
-			::Settings::FoldersId(),
-			u"folders/create"_q,
-		},
+		.action = foldersControl(u"folders/create"_q),
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/add-recommended"_q,
-		.action = SettingsControl{
-			::Settings::FoldersId(),
-			u"folders/add-recommended"_q,
-		},
+		.action = foldersControl(u"folders/add-recommended"_q),
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/show-tags"_q,
-		.action = SettingsControl{
-			::Settings::FoldersId(),
-			u"folders/show-tags"_q,
-		},
+		.action = foldersControl(u"folders/show-tags"_q),
 	});
 	router.add(u"settings"_q, {
 		.path = u"folders/tab-view"_q,
-		.action = SettingsControl{
-			::Settings::FoldersId(),
-			u"folders/tab-view"_q,
-		},
+		.action = foldersControl(u"folders/tab-view"_q),
 	});
 
 	// Notifications deep links.

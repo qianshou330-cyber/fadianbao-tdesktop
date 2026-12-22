@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.26)'
+        description: 'Release semver (e.g. 4.0.27)'
         required: false
-        default: '4.0.26'
+        default: '4.0.27'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.26"
+              VER="4.0.27"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -643,11 +643,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.26：
-          - 锁定码与隐私安全加固（Round 25）：退出登录后强制补全并重试清理 WebView2 磁盘目录（解决切换账号残留小程序会话问题），新账号默认启用独立隔离存储；密码锁屏及退出登录同步清空 Windows 操作中心历史通知预览；1v1 通话窗口与群通话窗口全面接入内容级防截屏保护（`WDA_EXCLUDEFROMCAPTURE`）
-          - 小程序与网络代理硬化：WebView2 初始/重载/同窗导航严格限制 `http(s)`/`about:blank` 白名单并拦截原始弹窗统一走安全外部确认，小程序文件下载受企业禁止下载/全局防转发策略管控；Direct-OSS 上传与 CDN 下载在启用 WebProxy 时同步回落代理防止直连泄漏真实 IP；分片直传遇 `HTTP 403` 签名过期改为整批刷新避免重签风暴
-          - 深链解析与高频交互修复：统一 `/u/` 与 `fdb://u/` 子命令、私有频道 `c/`、小程序直链 `/<appname>` 及 `#fragment` 解析；修复无在线 GIF 机器人时 GIF 面板 400ms 无限转圈死循环并隐藏无效在线搜索条；修复取消「关闭自动夜间模式」确认框后侧栏夜间模式开关视觉卡死问题
-          - 界面精简与文案对齐：隐藏不支持的「登录邮箱」「个人频道」「建议设置出生日期」入口并兜底对应深链与设置搜索；对齐未锁定用户名说明（字母开头、5–32 位）并无条件隐藏设置搜索中的导出数据项
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.27：
+          - 全量 59 项企业功能开关对齐：完整接入全部 59 项服务端 `fdb_allow_*` 策略（补齐 14 项既有策略与 10 项新增策略，含动态语音/视频消息转文字 `->A`、小程序、消息特效、定时消息、视频头像、视频圆圈消息、骰子游戏、聊天文件夹、聊天主题与二维码登录等），严格遵循「隐藏入口 + 响应式实时刷新 + 发送/操作双兜底」策略
+          - 权限绕过封堵与实时响应：封堵建群/建频道、修改资料/用户名、动态、待办清单及添加联系人等 5 类深链/直接调用绕过路径；通话面板与群通话面板实时监听策略变化，撤回视频通话或屏幕共享权限后立即关闭活动摄像头或共享流
+          - 官方能力对齐与界面打磨：全聊天自动翻译栏解除 Premium 限制（受 `fdb_allow_message_translate` 动态管控）；隐藏编辑联系人中不支持的未汉化照片建议/设置行；移除设置页测试服调试右键菜单
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

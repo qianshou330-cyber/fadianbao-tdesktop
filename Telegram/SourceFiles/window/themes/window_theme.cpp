@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h" // Account::local.
+#include "main/main_app_config.h"
 #include "main/main_domain.h" // Domain::activeSessionValue.
 #include "main/main_session.h"
 #include "mainwidget.h"
@@ -682,7 +683,10 @@ void ChatBackground::checkUploadWallPaper() {
 	}
 	if (!Data::IsCustomWallPaper(_paper)
 		|| _original.isNull()
-		|| _editingTheme.has_value()) {
+		|| _editingTheme.has_value()
+		|| !_session->appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
 		return;
 	}
 

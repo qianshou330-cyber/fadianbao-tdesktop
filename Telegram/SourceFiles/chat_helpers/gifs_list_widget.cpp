@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/inline_bot_result.h"
 #include "lang/lang_keys.h"
 #include "layout/layout_position.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "menu/menu_send.h" // SendMenu::FillSendMenu
@@ -152,6 +153,24 @@ GifsListWidget::GifsListWidget(
 	_mosaic.setPadding(st::gifsPadding
 		+ QMargins(-st::emojiPanRadius, _search ? _search->height() : 0, 0, 0));
 	_mosaic.setRightSkip(st::inlineResultsSkip);
+
+	session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto allowed = session().appConfig().get<bool>(
+			u"fdb_allow_gif_search"_q,
+			true);
+		if (!allowed) {
+			cancelGifsSearch();
+			_search.reset();
+			_chosenSetId = Data::Stickers::RecentSetId;
+		} else if (!_search) {
+			setupSearch();
+		}
+		_mosaic.setPadding(st::gifsPadding
+			+ QMargins(-st::emojiPanRadius, _search ? _search->height() : 0, 0, 0));
+		refreshIcons();
+		resizeToWidth(width());
+	}, lifetime());
 }
 
 rpl::producer<FileChosen> GifsListWidget::fileChosen() const {
@@ -216,6 +235,10 @@ void GifsListWidget::refreshIcons() {
 
 std::vector<StickerIcon> GifsListWidget::fillIcons() {
 	auto result = std::vector<StickerIcon>();
+	if (!session().appConfig().get<bool>(u"fdb_allow_gif_search"_q, true)) {
+		result.emplace_back(Data::Stickers::RecentSetId);
+		return result;
+	}
 	result.reserve(_sections.size() + 1);
 	result.emplace_back(Data::Stickers::RecentSetId);
 	const auto side = StickersListFooter::IconFrameSize();
@@ -857,7 +880,8 @@ bool GifsListWidget::refreshInlineRows(int32 *added) {
 }
 
 void GifsListWidget::setupSearch() {
-	if (session().serverConfig().gifSearchUsername.isEmpty()) {
+	if (!session().appConfig().get<bool>(u"fdb_allow_gif_search"_q, true)
+		|| session().serverConfig().gifSearchUsername.isEmpty()) {
 		return;
 	}
 	const auto session = &_show->session();
@@ -886,6 +910,7 @@ int32 GifsListWidget::showInlineRows(bool newResults) {
 
 void GifsListWidget::searchForGifs(const QString &query) {
 	if (query.isEmpty()
+		|| !session().appConfig().get<bool>(u"fdb_allow_gif_search"_q, true)
 		|| (!_searchBot
 			&& session().serverConfig().gifSearchUsername.isEmpty())) {
 		if (_chosenSetId != Data::Stickers::RecentSetId) {
@@ -956,6 +981,13 @@ rpl::producer<> GifsListWidget::cancelRequests() const {
 }
 
 void GifsListWidget::sendInlineRequest() {
+	if (!session().appConfig().get<bool>(u"fdb_allow_gif_search"_q, true)) {
+		_inlineRequestTimer.stop();
+		if (_search) {
+			_search->setLoading(false);
+		}
+		return;
+	}
 	if (_inlineRequestId || !_inlineQueryPeer || _inlineNextQuery.isEmpty()) {
 		return;
 	}

@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h" // GetErrorForSending.
 #include "info/channel_statistics/earn/earn_icons.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
@@ -1509,7 +1510,19 @@ object_ptr<Ui::BoxContent> EditLinkBox(
 				(*box)->closeBox();
 			}
 		};
+		const auto &cfg = peer->session().appConfig();
+		const auto allowJoinRequests = cfg.get<bool>(
+			u"fdb_allow_group_join_requests"_q,
+			true);
+		const auto requestApproval = allowJoinRequests && result.requestApproval;
 		if (creating) {
+			if (!cfg.get<bool>(u"fdb_allow_group_invite_link"_q, true)
+				|| !cfg.get<bool>(u"fdb_allow_multi_invites"_q, true)) {
+				if (*box) {
+					(*box)->closeBox();
+				}
+				return;
+			}
 			Assert(data.admin->isSelf());
 			const auto period = peer->session().isTestMode()
 				? kTestModePeriod
@@ -1520,7 +1533,7 @@ object_ptr<Ui::BoxContent> EditLinkBox(
 				result.label,
 				result.expireDate,
 				result.usageLimit,
-				result.requestApproval,
+				requestApproval,
 				{ uint64(result.subscriptionCredits), period },
 			});
 		} else if (result.subscriptionCredits) {
@@ -1538,13 +1551,17 @@ object_ptr<Ui::BoxContent> EditLinkBox(
 				result.label,
 				result.expireDate,
 				result.usageLimit,
-				result.requestApproval,
+				requestApproval,
 				finish);
 		}
 	};
 	const auto isGroup = !peer->isBroadcast();
 	const auto isPublic = peer->isChannel() && peer->asChannel()->isPublic();
-	const auto globalRequestApproval = peer->isChannel()
+	const auto allowJoinRequests = peer->session().appConfig().get<bool>(
+		u"fdb_allow_group_join_requests"_q,
+		true);
+	const auto globalRequestApproval = allowJoinRequests
+		&& peer->isChannel()
 		&& peer->asChannel()->requestToJoin();
 	const auto guardBot = [&]() -> UserData* {
 		const auto channel = peer->asChannel();
@@ -1560,35 +1577,28 @@ object_ptr<Ui::BoxContent> EditLinkBox(
 			: [=] {
 				return Ui::FillCreateInviteLinkSubscriptionToggle(box, peer);
 			};
-		if (creating) {
-			Ui::CreateInviteLinkBox(
-				box,
-				fill,
-				isGroup,
-				isPublic,
-				globalRequestApproval,
-				guardBotUsername,
-				guardBotLink,
-				done);
-		} else {
-			Ui::EditInviteLinkBox(
-				box,
-				fill,
-				Fields{
-					.link = data.link,
-					.label = data.label,
-					.expireDate = data.expireDate,
-					.usageLimit = data.usageLimit,
-					.subscriptionCredits = int(data.subscription.credits),
-					.requestApproval = data.requestApproval,
-					.isGroup = isGroup,
-					.isPublic = isPublic,
-					.globalRequestApproval = globalRequestApproval,
-					.guardBotUsername = guardBotUsername,
-					.guardBotLink = guardBotLink,
-				},
-				done);
-		}
+		Ui::EditInviteLinkBox(
+			box,
+			fill,
+			Fields{
+				.link = creating ? QString() : data.link,
+				.label = creating ? QString() : data.label,
+				.expireDate = creating ? 0 : data.expireDate,
+				.usageLimit = creating ? 0 : data.usageLimit,
+				.subscriptionCredits = creating
+					? 0
+					: int(data.subscription.credits),
+				.requestApproval = creating
+					? false
+					: (allowJoinRequests && data.requestApproval),
+				.isGroup = isGroup,
+				.isPublic = isPublic,
+				.globalRequestApproval = globalRequestApproval,
+				.allowRequestApproval = allowJoinRequests,
+				.guardBotUsername = guardBotUsername,
+				.guardBotLink = guardBotLink,
+			},
+			done);
 	});
 	*box = base::make_weak(object.data());
 	return object;

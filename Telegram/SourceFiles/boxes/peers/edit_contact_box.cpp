@@ -612,114 +612,11 @@ void Controller::setupPhotoButtons() {
 	if (!_user->isContact()) {
 		return;
 	}
-	const auto iconPlaceholder = st::restoreUserpicIcon.size * 2;
-	auto nameValue = _firstNameField
-		? rpl::merge(
-			rpl::single(_firstNameField->getLastText().trimmed()),
-			_firstNameField->changes() | rpl::map([=] {
-				return _firstNameField->getLastText().trimmed();
-		})) | rpl::map([=](const QString &text) {
-			return text.isEmpty() ? Ui::kQEllipsis : text;
-		})
-		: rpl::single(_user->shortName()) | rpl::type_erased;
 	const auto inner = _box->verticalLayout();
 	Ui::AddSkip(inner);
 
-	// FaDianBao (R25-WIN-12): Suggest birthday is not supported in private deployments.
-
-	_suggestIcon = Ui::MakeAnimatedIcon({
-		.generator = [] {
-			return std::make_unique<Lottie::FrameGenerator>(
-				Lottie::ReadContent(
-					QByteArray(),
-					u":/animations/photo_suggest_icon.tgs"_q));
-		},
-		.sizeOverride = iconPlaceholder,
-		.colorized = true,
-	});
-
-	_cameraIcon = Ui::MakeAnimatedIcon({
-		.generator = [] {
-			return std::make_unique<Lottie::FrameGenerator>(
-				Lottie::ReadContent(
-					QByteArray(),
-					u":/animations/camera_outline.tgs"_q));
-		},
-		.sizeOverride = iconPlaceholder,
-		.colorized = true,
-	});
-
-	const auto suggestButtonWrap = inner->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			inner,
-			object_ptr<Ui::VerticalLayout>(inner)));
-	suggestButtonWrap->toggleOn(
-		rpl::single(!_user->starsPerMessageChecked()));
-
-	const auto suggestButton = Settings::AddButtonWithIcon(
-		suggestButtonWrap->entity(),
-		tr::lng_suggest_photo_for(lt_user, rpl::duplicate(nameValue)),
-		st::settingsButtonLight,
-		{ nullptr });
-
-	_suggestIconWidget = Ui::CreateChild<Ui::RpWidget>(suggestButton);
-	_suggestIconWidget->resize(iconPlaceholder);
-	_suggestIconWidget->paintRequest() | rpl::on_next([=] {
-		if (_suggestIcon && _suggestIcon->valid()) {
-			auto p = QPainter(_suggestIconWidget);
-			const auto frame = _suggestIcon->frame(st::lightButtonFg->c);
-			p.drawImage(_suggestIconWidget->rect(), frame);
-		}
-	}, _suggestIconWidget->lifetime());
-
-	suggestButton->sizeValue() | rpl::on_next([=](QSize size) {
-		_suggestIconWidget->move(
-			st::settingsButtonLight.iconLeft - iconPlaceholder.width() / 4,
-			(size.height() - _suggestIconWidget->height()) / 2);
-	}, _suggestIconWidget->lifetime());
-
-	suggestButton->setClickedCallback([=] {
-		if (_suggestIcon && _suggestIcon->valid()) {
-			_suggestIcon->setCustomStartFrame(kAnimationStartFrame);
-			_suggestIcon->setCustomEndFrame(kAnimationEndFrame);
-			_suggestIcon->jumpToStart([=] { _suggestIconWidget->update(); });
-			_suggestIcon->animate([=] { _suggestIconWidget->update(); });
-		}
-		showPhotoMenu(true);
-	});
-
-	const auto setButton = Settings::AddButtonWithIcon(
-		inner,
-		tr::lng_set_photo_for_user(lt_user, rpl::duplicate(nameValue)),
-		st::settingsButtonLight,
-		{ nullptr });
-
-	_cameraIconWidget = Ui::CreateChild<Ui::RpWidget>(setButton);
-	_cameraIconWidget->resize(iconPlaceholder);
-	_cameraIconWidget->paintRequest() | rpl::on_next([=] {
-		if (_cameraIcon && _cameraIcon->valid()) {
-			auto p = QPainter(_cameraIconWidget);
-			const auto frame = _cameraIcon->frame(st::lightButtonFg->c);
-			p.drawImage(_cameraIconWidget->rect(), frame);
-		}
-	}, _cameraIconWidget->lifetime());
-
-	setButton->sizeValue() | rpl::on_next([=](QSize size) {
-		_cameraIconWidget->move(
-			st::settingsButtonLight.iconLeft - iconPlaceholder.width() / 4,
-			(size.height() - _cameraIconWidget->height()) / 2);
-	}, _cameraIconWidget->lifetime());
-
-	setButton->setClickedCallback([=] {
-		if (_cameraIcon && _cameraIcon->valid()) {
-			_cameraIcon->setCustomStartFrame(kAnimationStartFrame);
-			_cameraIcon->setCustomEndFrame(kAnimationEndFrame);
-			_cameraIcon->jumpToStart([=] { _cameraIconWidget->update(); });
-			_cameraIcon->animate([=] { _cameraIconWidget->update(); });
-		}
-		showPhotoMenu(false);
-	});
-
+	// FaDianBao (R25/R26): Suggest birthday, Suggest Photo for user, and
+	// Set Photo for user are not supported in private deployments.
 	const auto resetButtonWrap = inner->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			inner,
@@ -767,13 +664,6 @@ void Controller::setupPhotoButtons() {
 			.confirmText = tr::lng_profile_photo_reset_button(tr::now),
 		}));
 	});
-
-	Ui::AddSkip(inner);
-
-	Ui::AddDividerText(
-		inner,
-		tr::lng_contact_photo_replace_info(lt_user, std::move(nameValue)));
-	Ui::AddSkip(inner);
 }
 
 void Controller::setupDeleteContactButton() {

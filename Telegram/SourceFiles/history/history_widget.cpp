@@ -2106,6 +2106,12 @@ void HistoryWidget::initFieldAutocomplete() {
 		if (!_peer) {
 			return;
 		}
+		if (!_peer->session().appConfig().get<bool>(
+				u"fdb_allow_quick_replies"_q,
+				true)) {
+			controller()->showToast(u"管理员已关闭快捷回复功能"_q);
+			return;
+		}
 		const auto messages = &_peer->owner().shortcutMessages();
 		const auto shortcutId = messages->lookupShortcutId(shortcut);
 		if (shortcut.isEmpty()) {

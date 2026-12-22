@@ -542,6 +542,13 @@ bool ShareBox::searchByUsername(bool searchCache) {
 				return true;
 			}
 		} else if (_peopleQuery != query) {
+			const auto &cfg = _descriptor.session->appConfig();
+			if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+				&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true)) {
+				_peopleQuery = query;
+				_peopleFull = true;
+				return true;
+			}
 			_peopleQuery = query;
 			_peopleFull = false;
 			_peopleRequest = _api.request(MTPcontacts_Search(

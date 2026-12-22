@@ -1867,7 +1867,13 @@ SessionController::SessionController(
 	}, lifetime());
 
 	const auto processFiltersMenu = [this] {
-		if (SessionNavigation::session().data().chatsFilters().has()) {
+		const auto allowFolders = SessionNavigation::session().appConfig().get<bool>(
+			u"fdb_allow_chat_folders"_q,
+			true);
+		if (!allowFolders && activeChatsFilterCurrent() != 0) {
+			setActiveChatsFilter(0);
+		}
+		if (allowFolders && SessionNavigation::session().data().chatsFilters().has()) {
 			const auto isHorizontal
 				= Core::App().settings().chatFiltersHorizontal()
 					|| !enoughSpaceForFilters();
@@ -1881,7 +1887,8 @@ SessionController::SessionController(
 	rpl::merge(
 		enoughSpaceForFiltersValue() | rpl::skip(1) | rpl::to_empty,
 		Core::App().settings().chatFiltersHorizontalChanges() | rpl::to_empty,
-		session->data().chatsFilters().changed()
+		session->data().chatsFilters().changed(),
+		session->appConfig().refreshed()
 	) | rpl::on_next([=] {
 		if (!_filtersActivated) {
 			processFiltersMenu();
@@ -3406,6 +3413,12 @@ void SessionController::toggleChooseChatTheme(
 	if (showFrozenError()) {
 		return;
 	}
+	if (show.value_or(true)
+		&& !session().appConfig().get<bool>(u"fdb_allow_chat_themes"_q, true)) {
+		showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		content()->toggleChooseChatTheme(peer, false);
+		return;
+	}
 	content()->toggleChooseChatTheme(peer, show);
 }
 
@@ -4204,6 +4217,10 @@ void SessionController::openPeerStory(
 		not_null<PeerData*> peer,
 		StoryId storyId,
 		Data::StoriesContext context) {
+	if (!session().appConfig().get<bool>(u"fdb_allow_stories"_q, true)) {
+		showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	using namespace Media::View;
 	using namespace Data;
 
@@ -4233,6 +4250,10 @@ void SessionController::openPeerStories(
 		std::optional<Data::StorySourcesList> list,
 		bool onlyLive,
 		bool afterReload) {
+	if (!session().appConfig().get<bool>(u"fdb_allow_stories"_q, true)) {
+		showToast(u"管理员已关闭动态功能"_q);
+		return;
+	}
 	using namespace Media::View;
 	using namespace Data;
 

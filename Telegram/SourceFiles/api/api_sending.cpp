@@ -69,11 +69,53 @@ void InnerFillMessagePostFlags(
 	}
 }
 
+[[nodiscard]] bool IsFdbStrangerDmBlocked(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer) {
+	const auto user = peer->asUser();
+	if (!user
+		|| user->isSelf()
+		|| user->isContact()
+		|| user->isBot()
+		|| user->isSupport()
+		|| user->isServiceUser()) {
+		return false;
+	}
+	const auto &cfg = session->appConfig();
+	return !cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_stranger_dm"_q, true);
+}
+
+[[nodiscard]] bool SanitizeFdbSendOptions(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
+		SendOptions &options) {
+	if (IsFdbStrangerDmBlocked(session, peer)) {
+		return false;
+	}
+	const auto &cfg = session->appConfig();
+	if (options.scheduled
+		&& !cfg.get<bool>(u"fdb_allow_scheduled_messages"_q, true)) {
+		return false;
+	}
+	if (options.effectId
+		&& !cfg.get<bool>(u"fdb_allow_message_effects"_q, true)) {
+		options.effectId = 0;
+	}
+	return true;
+}
+
 [[nodiscard]] int FillSendMediaOptionFlags(
 		SendOptions &options,
 		not_null<PeerData*> peer,
 		MessageFlags &flags,
 		MTPmessages_SendMedia::Flags &sendFlags) {
+	if (options.effectId
+		&& !peer->session().appConfig().get<bool>(
+			u"fdb_allow_message_effects"_q,
+			true)) {
+		options.effectId = 0;
+	}
 	const auto starsPaid = std::min(
 		peer->starsPerMessageChecked(),
 		options.starsApproved);
@@ -110,6 +152,9 @@ void SendSimpleMedia(SendAction action, MTPInputMedia inputMedia) {
 	const auto peer = history->peer;
 	const auto session = &history->session();
 	const auto api = &session->api();
+	if (!SanitizeFdbSendOptions(session, peer, action.options)) {
+		return;
+	}
 
 	action.clearDraft = false;
 	action.generateLocal = false;
@@ -205,6 +250,9 @@ void SendExistingMedia(
 	const auto api = &session->api();
 	const auto welcomeTemplate = message.action.options.welcomeTemplate;
 
+	if (!SanitizeFdbSendOptions(session, peer, message.action.options)) {
+		return;
+	}
 	if (welcomeTemplate
 		&& session->welcomeMessages().count(history)
 			>= Data::WelcomeMessagesLimit(session)) {
@@ -417,6 +465,12 @@ void SendMusicSelectionBatch(
 	const auto peer = history->peer;
 	const auto session = &history->session();
 	const auto api = &session->api();
+	if (!SanitizeFdbSendOptions(session, peer, action.options)) {
+		if (done) {
+			done();
+		}
+		return;
+	}
 	const auto actionPtr = &action;
 	const auto multi = (items.size() > 1);
 	const auto groupId = multi ? base::RandomValue<uint64>() : uint64(0);
@@ -803,6 +857,9 @@ bool SendDice(MessageToSend &message) {
 		return false;
 	}
 	const auto &config = message.action.history->session().appConfig();
+	if (!config.get<bool>(u"fdb_allow_dice_games"_q, true)) {
+		return false;
+	}
 	static const auto hardcoded = std::vector<QString>{
 		Stickers::DicePacks::kDiceString,
 		Stickers::DicePacks::kDartString,
@@ -822,6 +879,9 @@ bool SendDice(MessageToSend &message) {
 	const auto peer = history->peer;
 	const auto session = &history->session();
 	const auto api = &session->api();
+	if (!SanitizeFdbSendOptions(session, peer, message.action.options)) {
+		return true;
+	}
 
 	message.textWithTags = TextWithTags();
 	message.action.clearDraft = false;
@@ -999,6 +1059,12 @@ MTPmessages_SendMedia::Flags PrepareSendMedia(
 	}
 	if (action.options.shortcutId) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_quick_reply_shortcut;
+	}
+	if (action.options.effectId
+		&& !session->appConfig().get<bool>(
+			u"fdb_allow_message_effects"_q,
+			true)) {
+		action.options.effectId = 0;
 	}
 	if (action.options.effectId) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_effect;
@@ -1358,12 +1424,20 @@ void SendConfirmedFile(
 			return;
 		}
 	}
+	const auto history = session->data().history(file->to.peer);
+	if (!SanitizeFdbSendOptions(session, history->peer, file->to.options)) {
+		return;
+	}
+	if (const auto album = file->album.lock()) {
+		if (!SanitizeFdbSendOptions(session, history->peer, album->options)) {
+			return;
+		}
+	}
 	if (FlushPreparedMusicBatch(session, file)
 		|| TargetsDiscardedTopic(session, file)) {
 		return;
 	}
 
-	const auto history = session->data().history(file->to.peer);
 	const auto local = PrepareConfirmedLocalFile(
 		session,
 		file,

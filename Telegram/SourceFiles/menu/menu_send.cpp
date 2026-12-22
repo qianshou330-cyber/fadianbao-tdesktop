@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_unread_things.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_single_player.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_checked_action.h"
 #include "settings/sections/settings_premium.h"
@@ -629,7 +630,10 @@ FillMenuResult AttachSendMenuEffect(
 	using namespace HistoryView::Reactions;
 	const auto effect = std::make_shared<base::weak_qptr<EffectPreview>>();
 	const auto position = desiredPositionOverride.value_or(QCursor::pos());
-	const auto selector = details.effectAllowed
+	const auto allowEffects = show->session().appConfig().get<bool>(
+		u"fdb_allow_message_effects"_q,
+		true);
+	const auto selector = (details.effectAllowed && allowEffects)
 		? AttachSelectorToMenu(
 			menu,
 			position,
@@ -771,7 +775,11 @@ FillMenuResult FillSendMenu(
 			details.silentByDefault,
 			[=](Api::SendOptions options) { action({ options }, details); });
 	}
-	if (sending && type != Type::SilentOnly) {
+	const auto allowScheduled = !maybeShow
+		|| maybeShow->session().appConfig().get<bool>(
+			u"fdb_allow_scheduled_messages"_q,
+			true);
+	if (sending && type != Type::SilentOnly && allowScheduled) {
 		menu->addAction(
 			((type == Type::Reminder)
 				? tr::lng_reminder_message(tr::now)
@@ -779,7 +787,7 @@ FillMenuResult FillSendMenu(
 			[=] { action({ .type = ActionType::Schedule }, details); },
 			&icons.menuSchedule);
 	}
-	if (sending && type == Type::ScheduledToUser) {
+	if (sending && type == Type::ScheduledToUser && allowScheduled) {
 		menu->addAction(
 			tr::lng_scheduled_send_until_online(tr::now),
 			[=] { action(

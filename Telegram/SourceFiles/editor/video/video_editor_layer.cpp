@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "editor/editor_layer_widget.h"
 #include "editor/photo_editor_layer_widget.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/media_video_frames.h"
 #include "storage/storage_media_prepare.h"
@@ -23,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/image/image_prepare.h"
 #include "window/window_controller.h"
+#include "window/window_session_controller.h"
 
 #include <QtCore/QFileInfo>
 
@@ -82,6 +84,14 @@ void PrepareProfileVideo(
 		EditorData data,
 		const QString &path,
 		Fn<void(ProfileMedia&&)> &&doneCallback) {
+	if (const auto sessionController = controller->sessionController()) {
+		if (!sessionController->session().appConfig().get<bool>(
+				u"fdb_allow_video_avatar"_q,
+				true)) {
+			sessionController->showToast(u"管理员已关闭视频头像功能"_q);
+			return;
+		}
+	}
 	const auto info = Media::Video::ReadFileInfo(path);
 	if (!info.valid() || !AcceptableDimensions(info.dimensions)) {
 		controller->show(Ui::MakeInformBox(tr::lng_bad_video()));
@@ -145,6 +155,14 @@ void PrepareProfileMediaFromFile(
 		not_null<Window::Controller*> controller,
 		EditorData data,
 		Fn<void(ProfileMedia&&)> &&doneCallback) {
+	const auto allowVideoAvatar = [=] {
+		if (const auto sessionController = controller->sessionController()) {
+			return sessionController->session().appConfig().get<bool>(
+				u"fdb_allow_video_avatar"_q,
+				true);
+		}
+		return true;
+	};
 	const auto callback = [=, done = std::move(doneCallback)](
 			const FileDialog::OpenResult &result) mutable {
 		if (result.paths.isEmpty() && result.remoteContent.isEmpty()) {
@@ -180,6 +198,12 @@ void PrepareProfileMediaFromFile(
 			controller->show(Ui::MakeInformBox(tr::lng_bad_photo()));
 			return;
 		}
+		if (!allowVideoAvatar()) {
+			if (const auto sessionController = controller->sessionController()) {
+				sessionController->showToast(u"管理员已关闭视频头像功能"_q);
+			}
+			return;
+		}
 		PrepareProfileVideo(
 			parent,
 			controller,
@@ -190,7 +214,9 @@ void PrepareProfileMediaFromFile(
 	FileDialog::GetOpenPath(
 		parent.get(),
 		tr::lng_choose_image(tr::now),
-		FileDialog::PhotoVideoFilesFilter(),
+		allowVideoAvatar()
+			? FileDialog::PhotoVideoFilesFilter()
+			: FileDialog::ImagesFilter(),
 		crl::guard(parent, callback));
 }
 

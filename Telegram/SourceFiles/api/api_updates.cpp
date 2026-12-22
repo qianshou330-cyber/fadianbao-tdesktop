@@ -1102,6 +1102,21 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 		}
 	}
 	auto ms = crl::now();
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_online_presence"_q,
+			true)) {
+		api().request(base::take(_onlineRequest)).cancel();
+		_lastWasOnline = false;
+		if (Core::Quitting()) {
+			Core::App().quitPreventFinished();
+		}
+		if (!isOnline) {
+			api().saveCurrentDraftToCloud();
+			session().data().maybeStopWatchForOffline(session().user());
+		}
+		_onlineTimer.callOnce(updateIn);
+		return;
+	}
 	if (isOnline != _lastWasOnline
 		|| (isOnline && _lastSetOnline + config.onlineUpdatePeriod <= ms)
 		|| (isOnline && gotOtherOffline)) {

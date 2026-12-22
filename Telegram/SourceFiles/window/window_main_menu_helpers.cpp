@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/bot_attach_web_view.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/layers/generic_box.h"
@@ -292,10 +293,18 @@ void SetupMenuBots(
 	rpl::single(
 		rpl::empty
 	) | rpl::then(
-		bots->attachBotsUpdates()
+		rpl::merge(
+			bots->attachBotsUpdates(),
+			controller->session().appConfig().refreshed())
 	) | rpl::on_next([=] {
 		const auto width = container->widthNoMargins();
 		wrap->clear();
+		if (!controller->session().appConfig().get<bool>(
+				u"fdb_allow_mini_apps"_q,
+				true)) {
+			wrap->resizeToWidth(width);
+			return;
+		}
 		for (const auto &bot : bots->attachBots()) {
 			const auto user = bot.user;
 			if (!bot.inMainMenu || !bot.media || user->isOldWalletBot()) {

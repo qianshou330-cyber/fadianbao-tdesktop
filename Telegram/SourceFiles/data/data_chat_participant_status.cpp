@@ -239,7 +239,10 @@ bool CanSendAnyOf(
 		mask |= Flag::SendPhotos;
 	}
 	if (!cfg.get<bool>(u"fdb_allow_send_video"_q, true)) {
-		mask |= Flag::SendVideos | Flag::SendVideoMessages;
+		mask |= Flag::SendVideos;
+	}
+	if (!cfg.get<bool>(u"fdb_allow_video_notes"_q, true)) {
+		mask |= Flag::SendVideoMessages;
 	}
 	if (!cfg.get<bool>(u"fdb_allow_send_voice"_q, true)) {
 		mask |= Flag::SendVoiceMessages;
@@ -268,6 +271,19 @@ bool CanSendAnyOf(
 	return mask;
 }
 
+[[nodiscard]] bool IsFdbStrangerDmBlocked(not_null<const UserData*> user) {
+	if (user->isSelf()
+		|| user->isContact()
+		|| user->isBot()
+		|| user->isSupport()
+		|| user->isServiceUser()) {
+		return false;
+	}
+	const auto &cfg = user->session().appConfig();
+	return !cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_stranger_dm"_q, true);
+}
+
 [[nodiscard]] SendError FdbRestrictionError(
 		const Main::AppConfig &cfg,
 		ChatRestriction right) {
@@ -279,9 +295,13 @@ bool CanSendAnyOf(
 		}
 		break;
 	case Flag::SendVideos:
-	case Flag::SendVideoMessages:
 		if (!cfg.get<bool>(u"fdb_allow_send_video"_q, true)) {
 			return u"管理员已关闭发送视频功能"_q;
+		}
+		break;
+	case Flag::SendVideoMessages:
+		if (!cfg.get<bool>(u"fdb_allow_video_notes"_q, true)) {
+			return u"管理员已关闭发送视频消息功能"_q;
 		}
 		break;
 	case Flag::SendVoiceMessages:
@@ -349,7 +369,8 @@ bool CanSendAnyOf(
 		if (user->isInaccessible()
 			|| user->isRepliesChat()
 			|| user->isVerifyCodes()
-			|| user->isNotificationsUser()) {
+			|| user->isNotificationsUser()
+			|| IsFdbStrangerDmBlocked(user)) {
 			return false;
 		} else if (user->requiresPremiumToWrite()
 			&& !user->session().premium()) {
@@ -414,6 +435,8 @@ SendError RestrictionError(
 	} else if (const auto user = peer->asUser()) {
 		if (user->isInaccessible()) {
 			return tr::lng_deleted(tr::now);
+		} else if (IsFdbStrangerDmBlocked(user)) {
+			return u"管理员已关闭向非联系人发起私聊功能"_q;
 		}
 	}
 	if (const auto fdbError = FdbRestrictionError(

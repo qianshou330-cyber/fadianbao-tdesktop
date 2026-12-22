@@ -712,6 +712,24 @@ void Panel::reinitWithCall(Call *call) {
 
 	_user = _call->user();
 
+	_user->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (!_call) {
+			return;
+		}
+		const auto &cfg = _user->session().appConfig();
+		if (_call->isSharingCamera()
+			&& !cfg.get<bool>(u"fdb_allow_video_call"_q, false)) {
+			_call->toggleCameraSharing(false);
+			uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
+		}
+		if (!_call->screenSharingDeviceId().isEmpty()
+			&& !cfg.get<bool>(u"fdb_allow_screen_share"_q, true)) {
+			_call->toggleScreenSharing(std::nullopt);
+			uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+		}
+	}, _callLifetime);
+
 	_background = std::make_unique<PanelBackground>(
 		_user,
 		[=] {

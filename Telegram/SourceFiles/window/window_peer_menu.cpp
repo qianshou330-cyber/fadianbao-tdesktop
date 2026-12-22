@@ -1129,7 +1129,6 @@ void Filler::addTranslate() {
 		return;
 	}
 	if (_peer->translationFlag() != PeerData::TranslationFlag::Disabled
-		|| !_peer->session().premium()
 		|| !Core::App().settings().translateChatEnabled()) {
 		return;
 	}
@@ -1368,9 +1367,18 @@ void Filler::addViewStatistics() {
 		const auto canViewEarn = (channel->flags() & Flag::CanViewRevenue);
 		const auto canViewCreditsEarn
 			= (channel->flags() & Flag::CanViewCreditsRevenue);
-		if (canGetStats) {
+		if (canGetStats
+			&& peer->session().appConfig().get<bool>(
+				u"fdb_allow_channel_stats"_q,
+				true)) {
 			_addAction(tr::lng_stats_title(tr::now), [=] {
 				if ([[maybe_unused]] const auto strong = weak.get()) {
+					if (!peer->session().appConfig().get<bool>(
+							u"fdb_allow_channel_stats"_q,
+							true)) {
+						controller->showToast(u"管理员已关闭频道统计功能"_q);
+						return;
+					}
 					using namespace Info;
 					controller->showSection(Statistics::Make(peer, {}, {}));
 				}
@@ -1475,7 +1483,7 @@ void Filler::addCreateTodoList() {
 		return;
 	}
 	const auto can = _topic
-		? (_peer->session().premium()
+		? (_peer->session().appConfig().get<bool>(u"fdb_allow_todo_lists"_q, true)
 			&& Data::CanSend(_topic, ChatRestriction::SendPolls))
 		: _peer->canCreateTodoLists();
 	if (!can) {
@@ -1505,6 +1513,11 @@ void Filler::addCreateTodoList() {
 }
 
 void Filler::addThemeEdit() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		return;
+	}
 	if (_peer->isVerifyCodes() || _peer->isRepliesChat()) {
 		return;
 	}
@@ -2492,6 +2505,12 @@ void PeerMenuCreateTodoList(
 		SuggestOptions suggest,
 		Api::SendType sendType,
 		SendMenu::Details sendMenuDetails) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭待办清单功能"_q);
+		return;
+	}
 	if (ShowEphemeralReplyTextOnlyError(
 			controller->uiShow(),
 			&peer->session(),
@@ -2519,6 +2538,12 @@ void PeerMenuCreateTodoList(
 	const auto weak = base::make_weak(box);
 	const auto state = box->lifetime().make_state<State>();
 	state->create = [=](const EditTodoListBox::Result &result) {
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_todo_lists"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭待办清单功能"_q);
+			return;
+		}
 		const auto withPaymentApproved = crl::guard(weak, [=](int stars) {
 			if (const auto onstack = state->create) {
 				auto copy = result;
@@ -2579,6 +2604,12 @@ void PeerMenuCreateTodoList(
 void PeerMenuEditTodoList(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item) {
+	if (!item->history()->session().appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭待办清单功能"_q);
+		return;
+	}
 	const auto media = item->media();
 	const auto todolist = media ? media->todolist() : nullptr;
 	if (!todolist) {
@@ -2588,6 +2619,12 @@ void PeerMenuEditTodoList(
 	const auto weak = base::make_weak(box);
 	box->submitRequests(
 	) | rpl::on_next([=](const EditTodoListBox::Result &result) {
+		if (!item->history()->session().appConfig().get<bool>(
+				u"fdb_allow_todo_lists"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭待办清单功能"_q);
+			return;
+		}
 		const auto api = &item->history()->session().api();
 		api->todoLists().edit(
 			item,
@@ -2609,6 +2646,9 @@ bool PeerMenuShowAddTodoListTasks(not_null<HistoryItem*> item) {
 	const auto media = item ? item->media() : nullptr;
 	const auto todolist = media ? media->todolist() : nullptr;
 	const auto appConfig = &item->history()->session().appConfig();
+	if (!appConfig->get<bool>(u"fdb_allow_todo_lists"_q, true)) {
+		return false;
+	}
 	return item->isRegular()
 		&& !item->Has<HistoryMessageForwarded>()
 		&& todolist
@@ -2622,6 +2662,12 @@ void PeerMenuAddTodoListTasks(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item) {
 	const auto session = &item->history()->session();
+	if (!session->appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)) {
+		controller->showToast(u"管理员已关闭待办清单功能"_q);
+		return;
+	}
 	const auto media = item->media();
 	const auto todolist = media ? media->todolist() : nullptr;
 	if (!todolist) {
@@ -2631,6 +2677,12 @@ void PeerMenuAddTodoListTasks(
 	const auto raw = box.data();
 	box->submitRequests(
 	) | rpl::on_next([=](const AddTodoListTasksBox::Result &result) {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_todo_lists"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭待办清单功能"_q);
+			return;
+		}
 		const auto show = raw->uiShow();
 		raw->closeBox();
 		session->api().todoLists().add(

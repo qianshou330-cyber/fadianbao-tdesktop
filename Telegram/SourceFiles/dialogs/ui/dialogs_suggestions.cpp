@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_wrap_widget.h"
 #include "inline_bots/bot_attach_web_view.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
@@ -2786,6 +2787,15 @@ void Suggestions::requestSearchList(not_null<SearchList*> search) {
 		}
 	});
 	const auto session = &_controller->session();
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_global_search"_q, true)) {
+		search->requestId = 0;
+		if (search == _channelsPosts.get()) {
+			_channelsLoading = false;
+		}
+		return;
+	}
 	if (search->key.tab != Tab::Channels) {
 		search->requestId = session->api().requestGlobalMedia(
 			search->key.mediaType,

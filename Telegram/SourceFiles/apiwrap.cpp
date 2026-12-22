@@ -218,6 +218,42 @@ void ShowChannelsLimitBox(not_null<PeerData*> peer) {
 		: QString::number(seconds);
 }
 
+[[nodiscard]] bool IsFdbStrangerDmBlocked(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer) {
+	const auto user = peer->asUser();
+	if (!user
+		|| user->isSelf()
+		|| user->isContact()
+		|| user->isBot()
+		|| user->isSupport()
+		|| user->isServiceUser()) {
+		return false;
+	}
+	const auto &cfg = session->appConfig();
+	return !cfg.get<bool>(u"fdb_is_admin"_q, false)
+		&& !cfg.get<bool>(u"fdb_allow_stranger_dm"_q, true);
+}
+
+[[nodiscard]] bool SanitizeFdbSendOptions(
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
+		Api::SendOptions &options) {
+	if (IsFdbStrangerDmBlocked(session, peer)) {
+		return false;
+	}
+	const auto &cfg = session->appConfig();
+	if (options.scheduled
+		&& !cfg.get<bool>(u"fdb_allow_scheduled_messages"_q, true)) {
+		return false;
+	}
+	if (options.effectId
+		&& !cfg.get<bool>(u"fdb_allow_message_effects"_q, true)) {
+		options.effectId = 0;
+	}
+	return true;
+}
+
 [[nodiscard]] MessageIdsList SentMessageIds(
 		const MTPUpdates &updates,
 		PeerId peerId) {
@@ -469,6 +505,11 @@ void ApiWrap::checkFilterInvite(
 		FnMut<void(const MTPchatlists_ChatlistInvite &)> done,
 		Fn<void(const MTP::Error &)> fail) {
 	request(base::take(_checkFilterInviteRequestId)).cancel();
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_shared_folders"_q,
+			true)) {
+		return;
+	}
 	_checkFilterInviteRequestId = request(
 		MTPchatlists_CheckChatlistInvite(MTP_string(slug))
 	).done(std::move(done)).fail(std::move(fail)).send();
@@ -1559,6 +1600,11 @@ void ApiWrap::markContentsRead(
 			markedIds.push_back(MTP_int(item->id));
 		}
 	}
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_read_receipts"_q,
+			true)) {
+		return;
+	}
 	if (!markedIds.isEmpty()) {
 		request(MTPmessages_ReadMessageContents(
 			MTP_vector<MTPint>(markedIds)
@@ -1576,6 +1622,11 @@ void ApiWrap::markContentsRead(
 
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 	if (!item->markContentsRead(true) || !item->isRegular()) {
+		return;
+	}
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_read_receipts"_q,
+			true)) {
 		return;
 	}
 	const auto ids = MTP_vector<MTPint>(1, MTP_int(item->id));
@@ -4099,6 +4150,12 @@ FullMsgId ApiWrap::forwardMessages(
 		Fn<void(const MessageIdsList&)> sentCallback) {
 	Expects(!draft.items.empty());
 
+	if (!SanitizeFdbSendOptions(
+			_session,
+			action.history->peer,
+			action.options)) {
+		return {};
+	}
 	auto &histories = _session->data().histories();
 
 	for (auto i = begin(draft.items); i != end(draft.items);) {
@@ -4714,6 +4771,11 @@ void ApiWrap::cancelLocalItem(not_null<HistoryItem*> item) {
 void ApiWrap::sendShortcutMessages(
 		not_null<PeerData*> peer,
 		BusinessShortcutId id) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_quick_replies"_q,
+			true)) {
+		return;
+	}
 	auto ids = QVector<MTPint>();
 	auto randomIds = QVector<MTPlong>();
 	request(MTPmessages_SendQuickReplyMessages(
@@ -4794,6 +4856,12 @@ void ApiWrap::sendRichMessage(
 		SendAction action) {
 	Expects(item->history() == action.history);
 
+	if (!SanitizeFdbSendOptions(
+			_session,
+			action.history->peer,
+			action.options)) {
+		return;
+	}
 	action.generateLocal = true;
 	sendAction(action);
 
@@ -4999,6 +5067,11 @@ void ApiWrap::sendMessage(
 	};
 
 	auto action = message.action;
+	if (!SanitizeFdbSendOptions(_session, peer, action.options)) {
+		report(false);
+		return;
+	}
+	message.action.options.effectId = action.options.effectId;
 	action.generateLocal = true;
 	if (!commandOnly) {
 		sendAction(action);
@@ -5367,10 +5440,15 @@ void ApiWrap::sendInlineResult(
 		std::optional<MsgId> localMessageId,
 		Fn<void(bool)> done) {
 	StripEphemeralReply(_session, action.replyTo);
-	sendAction(action);
-
 	const auto history = action.history;
 	const auto peer = history->peer;
+	if (!SanitizeFdbSendOptions(_session, peer, action.options)) {
+		if (done) {
+			done(false);
+		}
+		return;
+	}
+	sendAction(action);
 	const auto newId = FullMsgId(
 		peer->id,
 		localMessageId
@@ -5610,6 +5688,12 @@ void ApiWrap::sendMediaWithRandomId(
 	const auto replyTo = item->replyTo();
 	const auto peer = history->peer;
 
+	if (!SanitizeFdbSendOptions(_session, peer, options)) {
+		if (done) {
+			done(false);
+		}
+		return;
+	}
 	if (_session->ephemeralMessages().sendMedia(item, media)) {
 		if (done) {
 			done(true);
@@ -5707,6 +5791,13 @@ void ApiWrap::sendMultiPaidMedia(
 	const auto history = item->history();
 	const auto replyTo = item->replyTo();
 	const auto peer = history->peer;
+	if (!SanitizeFdbSendOptions(_session, peer, options)) {
+		_sendingAlbums.remove(groupId);
+		if (done) {
+			done(false);
+		}
+		return;
+	}
 
 	auto caption = item->originalText();
 	TextUtilities::Trim(caption);
@@ -5879,6 +5970,10 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 		return;
 	}
 	const auto history = sample->history();
+	if (!SanitizeFdbSendOptions(_session, history->peer, album->options)) {
+		_sendingAlbums.remove(groupId);
+		return;
+	}
 	const auto sendAs = album->options.sendAs;
 	const auto starsPaid = std::min(
 		history->peer->starsPerMessageChecked() * int(medias.size()),

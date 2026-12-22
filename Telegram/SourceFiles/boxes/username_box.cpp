@@ -56,6 +56,13 @@ const auto kOccupiedText = u"该用户名已被占用，请换一个"_q;
 		&& config.get<bool>(u"fdb_username_one_time_only"_q, false);
 }
 
+[[nodiscard]] bool UsernameChangeDisabled(not_null<PeerData*> peer) {
+	const auto &config = peer->session().appConfig();
+	return peer->isSelf()
+		&& !config.get<bool>(u"fdb_is_admin"_q, false)
+		&& !config.get<bool>(u"fdb_allow_change_username"_q, true);
+}
+
 class UsernameEditor final : public Ui::RpWidget {
 public:
 	UsernameEditor(not_null<Ui::RpWidget*>, not_null<PeerData*> peer);
@@ -177,6 +184,12 @@ bool UsernameEditor::validateForSave() {
 }
 
 rpl::producer<> UsernameEditor::save() {
+	if (UsernameChangeDisabled(_peer)) {
+		_goodText = QString();
+		_errorText = u"管理员已关闭修改用户名功能"_q;
+		checkInfoChange();
+		return _saved.events();
+	}
 	if (_saveRequestId) {
 		return _saved.events();
 	}
@@ -426,18 +439,25 @@ void UsernamesBox(
 
 	const auto container = box->verticalLayout();
 
-	const auto locked = !isBot && UsernameLocked(peer);
-	const auto oneTime = !isBot && !locked && UsernameOneTimeOnly(peer);
+	const auto disabled = !isBot && UsernameChangeDisabled(peer);
+	const auto locked = !isBot && !disabled && UsernameLocked(peer);
+	const auto readOnly = disabled || locked;
+	const auto oneTime = !isBot && !readOnly && UsernameOneTimeOnly(peer);
 
 	const auto editor = box->addRow(
 		object_ptr<UsernameEditor>(box, peer),
 		style::margins());
-	editor->setEnabled(!isBot && !locked);
+	editor->setEnabled(!isBot && !readOnly);
 	box->setFocusCallback([=] { editor->setInnerFocus(); });
 
 	AddUsernameCheckLabel(
 		container,
-		locked
+		disabled
+			? (rpl::single(UsernameCheckInfo{
+				.type = UsernameCheckInfo::Type::Error,
+				.text = { u"管理员已关闭修改用户名功能"_q },
+			}) | rpl::type_erased)
+			: locked
 			? (rpl::single(UsernameCheckInfo{
 				.type = UsernameCheckInfo::Type::Error,
 				.text = { u"用户名已锁定，不可修改"_q },
@@ -445,7 +465,11 @@ void UsernamesBox(
 			: editor->checkInfoChanged());
 
 	auto description = [&]() -> rpl::producer<TextWithEntities> {
-		if (locked) {
+		if (disabled) {
+			return rpl::single(TextWithEntities{
+				u"管理员已关闭修改用户名功能，如需变更请联系管理员"_q,
+			});
+		} else if (locked) {
 			return rpl::single(TextWithEntities{ kLockedText });
 		} else if (oneTime) {
 			return rpl::single(TextWithEntities{
@@ -490,6 +514,10 @@ void UsernamesBox(
 		style::margins());
 
 	const auto save = [=] {
+		if (UsernameChangeDisabled(peer)) {
+			box->uiShow()->showToast(u"管理员已关闭修改用户名功能"_q);
+			return;
+		}
 		list->save(
 		) | rpl::on_done([=] {
 			editor->save(
@@ -502,8 +530,11 @@ void UsernamesBox(
 		}, box->lifetime());
 	};
 	const auto finish = [=] {
-		if (locked) {
+		if (readOnly) {
 			box->closeBox();
+			return;
+		} else if (UsernameChangeDisabled(peer)) {
+			box->uiShow()->showToast(u"管理员已关闭修改用户名功能"_q);
 			return;
 		} else if (!editor->validateForSave()) {
 			return;
@@ -530,7 +561,7 @@ void UsernamesBox(
 	editor->submitted(
 	) | rpl::on_next(finish, editor->lifetime());
 
-	if (isBot || locked) {
+	if (isBot || readOnly) {
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	} else {
 		box->addButton(tr::lng_settings_save(), finish);

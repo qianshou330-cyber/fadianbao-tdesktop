@@ -1830,8 +1830,9 @@ Data::RestrictionCheckResult PeerData::amRestricted(
 		case ChatRestriction::SendPhotos:
 			return !cfg.get<bool>(u"fdb_allow_send_image"_q, true);
 		case ChatRestriction::SendVideos:
-		case ChatRestriction::SendVideoMessages:
 			return !cfg.get<bool>(u"fdb_allow_send_video"_q, true);
+		case ChatRestriction::SendVideoMessages:
+			return !cfg.get<bool>(u"fdb_allow_video_notes"_q, true);
 		case ChatRestriction::SendVoiceMessages:
 			return !cfg.get<bool>(u"fdb_allow_send_voice"_q, true);
 		case ChatRestriction::SendFiles:
@@ -1872,6 +1873,15 @@ Data::RestrictionCheckResult PeerData::amRestricted(
 		}
 	};
 	if (const auto user = asUser()) {
+		if (!user->isSelf()
+			&& !user->isContact()
+			&& !user->isBot()
+			&& !user->isSupport()
+			&& !user->isServiceUser()
+			&& !cfg.get<bool>(u"fdb_is_admin"_q, false)
+			&& !cfg.get<bool>(u"fdb_allow_stranger_dm"_q, true)) {
+			return Result::Explicit();
+		}
 		if (user->requiresPremiumToWrite() && !user->session().premium()) {
 			return Result::Explicit();
 		}

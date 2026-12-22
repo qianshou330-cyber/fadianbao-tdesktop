@@ -1705,7 +1705,11 @@ void Controller::fillManageSection() {
 		auto count = Info::Profile::MigratedOrMeValue(
 			_peer
 		) | rpl::map([=](not_null<PeerData*> peer) {
-			peer->session().api().inviteLinks().requestMyLinks(peer);
+			if (peer->session().appConfig().get<bool>(
+					u"fdb_allow_group_invite_link"_q,
+					true)) {
+				peer->session().api().inviteLinks().requestMyLinks(peer);
+			}
 			return peer->session().changes().peerUpdates(
 				peer,
 				Data::PeerUpdate::Flag::InviteLinks
@@ -1726,6 +1730,12 @@ void Controller::fillManageSection() {
 			tr::lng_manage_peer_invite_links(),
 			rpl::duplicate(count) | ToPositiveNumberString(),
 			[=] {
+				if (!_peer->session().appConfig().get<bool>(
+						u"fdb_allow_group_invite_link"_q,
+						true)) {
+					_navigation->uiShow()->showToast(u"管理员已关闭群邀请链接功能"_q);
+					return;
+				}
 				_navigation->parentController()->show(Box(
 					ManageInviteLinksBox,
 					_peer,
@@ -1734,7 +1744,15 @@ void Controller::fillManageSection() {
 					0));
 			},
 			{ &st::menuIconLinks });
-		wrap->toggle(true, anim::type::instant);
+		wrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				_peer->session().appConfig().refreshed()
+			) | rpl::map([=] {
+				return _peer->session().appConfig().get<bool>(
+					u"fdb_allow_group_invite_link"_q,
+					true);
+			}) | rpl::distinct_until_changed());
+		wrap->finishAnimating();
 	}
 	if (canViewAdmins) {
 		AddButtonWithCount(
@@ -1993,12 +2011,25 @@ void Controller::fillPendingRequestsButton() {
 			? tr::lng_manage_peer_requests()
 			: tr::lng_manage_peer_requests_channel()),
 		rpl::duplicate(pendingRequestsCount) | ToPositiveNumberString(),
-		[=] { RequestsBoxController::Start(_navigation, _peer); },
+		[=] {
+			if (!_peer->session().appConfig().get<bool>(
+					u"fdb_allow_group_join_requests"_q,
+					true)) {
+				_navigation->uiShow()->showToast(u"管理员已关闭群入群申请审批功能"_q);
+				return;
+			}
+			RequestsBoxController::Start(_navigation, _peer);
+		},
 		{ &st::menuIconInvite });
-	std::move(
-		pendingRequestsCount
-	) | rpl::on_next([=](int count) {
-		wrap->toggle(count > 0, anim::type::instant);
+	rpl::combine(
+		std::move(pendingRequestsCount),
+		rpl::single(rpl::empty) | rpl::then(
+			_peer->session().appConfig().refreshed())
+	) | rpl::on_next([=](int count, rpl::empty_value) {
+		const auto allowed = _peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_join_requests"_q,
+			true);
+		wrap->toggle(allowed && (count > 0), anim::type::instant);
 	}, wrap->lifetime());
 }
 
