@@ -1082,7 +1082,7 @@ function Remove-EphemeralStory {
     $headers = @{}
     try {
         $loginBody = @{
-            login = $User
+            username = $User
             password = $Pass
             device_name = "CI-StoryCleanup"
             platform = "desktop"

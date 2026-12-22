@@ -600,6 +600,7 @@ jobs:
         shell: powershell
         continue-on-error: false
         env:
+          FDB_CI_API_BASE: http://${{ secrets.FDB_MTPROTO_HOST }}:18800
           FDB_CI_TEST_USER: ${{ secrets.FDB_CI_TEST_USER }}
           FDB_CI_TEST_PASS: ${{ secrets.FDB_CI_TEST_PASS }}
           FDB_CI_ADMIN_USER: ${{ secrets.FDB_CI_ADMIN_USER }}
