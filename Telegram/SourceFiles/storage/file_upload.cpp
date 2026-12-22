@@ -866,8 +866,10 @@ bool Uploader::canUseDirectUpload(const Entry &entry) const {
 	}
 	if (Core::IsAppLaunched()) {
 		const auto &proxy = Core::App().settings().proxy();
+		const auto proxyType = proxy.selected().type;
 		if (proxy.isEnabled()
-			&& proxy.selected().type == MTP::ProxyData::Type::Mtproto) {
+			&& (proxyType == MTP::ProxyData::Type::Mtproto
+				|| proxyType == MTP::ProxyData::Type::Web)) {
 			return false;
 		}
 	}

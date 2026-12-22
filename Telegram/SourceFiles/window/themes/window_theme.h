@@ -102,7 +102,8 @@ void ToggleNightMode();
 void ToggleNightMode(const QString &themePath);
 void ToggleNightModeWithConfirmation(
 	not_null<Controller*> window,
-	Fn<void()> toggle);
+	Fn<void()> toggle,
+	Fn<void()> cancelled = nullptr);
 void ResetToSomeDefault();
 [[nodiscard]] bool IsNonDefaultBackground();
 // Counts a theme being applied but not kept yet.

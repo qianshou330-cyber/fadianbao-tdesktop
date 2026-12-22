@@ -498,35 +498,11 @@ void SetupPersonalChannel(
 		not_null<Window::SessionController*> controller,
 		not_null<UserData*> self,
 		InformationHighlightTargets *targets) {
-	Ui::AddSkip(container);
-
-	auto value = rpl::combine(
-		Info::Profile::PersonalChannelValue(self),
-		tr::lng_settings_channel_add()
-	) | rpl::map([](ChannelData *channel, const QString &add) {
-		return TextWithEntities{ channel ? channel->name() : add };
-	});
-	const auto edit = [=] {
-		Core::App().openInternalUrl(
-			u"internal:edit_personal_channel"_q,
-			QVariant::fromValue(ClickHandlerContext{
-				.sessionWindow = base::make_weak(controller),
-			}));
-	};
-	const auto channelButton = AddRow(
-		container,
-		tr::lng_settings_channel_label(),
-		std::move(value),
-		tr::lng_mediaview_copy(tr::now),
-		edit,
-		{ &st::menuIconChannel });
-
-	if (targets) {
-		targets->channelButton = channelButton;
-	}
-
-	Ui::AddSkip(container);
-	Ui::AddDivider(container);
+	// FaDianBao (R25-WIN-07): Personal channel is not supported in private deployments.
+	Q_UNUSED(container);
+	Q_UNUSED(controller);
+	Q_UNUSED(self);
+	Q_UNUSED(targets);
 }
 
 void SetupRows(

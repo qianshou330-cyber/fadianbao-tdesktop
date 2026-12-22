@@ -30,12 +30,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/calls_window.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "core/application.h"
+#include "core/core_screenshot_protection.h"
 #include "core/core_settings.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_file_origin.h"
 #include "data/data_group_call.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "info/profile/info_profile_values.h" // Info::Profile::Value.
@@ -370,6 +372,13 @@ void Panel::initWindow() {
 	window()->setAttribute(Qt::WA_OpaquePaintEvent);
 	window()->setAttribute(Qt::WA_NoSystemBackground);
 	window()->setTitleStyle(st::groupCallTitle);
+
+	Core::App().screenshotProtection().addContentReason(
+		window(),
+		Data::AllowsForwardingValue(_peer) | rpl::map([](bool allowed) {
+			return !allowed;
+		}),
+		lifetime());
 
 	if (_call->conference()) {
 		titleText() | rpl::on_next([=](const QString &text) {

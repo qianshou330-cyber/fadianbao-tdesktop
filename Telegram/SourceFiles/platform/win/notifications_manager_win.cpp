@@ -66,6 +66,67 @@ crl::time LastSettingsQueryMs/* = 0*/;
 	return true;
 }
 
+[[nodiscard]] uint64 MixToastHash(uint64 state, uint64 value) {
+	state ^= value + 0x9e3779b97f4a7c15ULL + (state << 6) + (state >> 2);
+	state ^= (state >> 30);
+	state *= 0xbf58476d1ce4e5b9ULL;
+	state ^= (state >> 27);
+	state *= 0x94d049bb133111ebULL;
+	return state ^ (state >> 31);
+}
+
+[[nodiscard]] std::wstring ToastGroupId(uint64 sessionId) {
+	// Base36 of uint64 is at most 13 chars; "s" + <=13 chars <= 14 chars
+	// (strictly within Win10 16-char and Win10+/11 64-char WinRT limits).
+	return L"s" + QString::number(sessionId, 36).toStdWString();
+}
+
+[[nodiscard]] std::wstring ToastTagId(
+		const Window::Notifications::Manager::ContextId &key,
+		MsgId itemId) {
+	auto hash = uint64(0x84222325cbf29ce4ULL);
+	hash = MixToastHash(hash, key.sessionId);
+	hash = MixToastHash(hash, key.peerId.value);
+	hash = MixToastHash(hash, uint64(key.topicRootId.bare));
+	hash = MixToastHash(hash, key.monoforumPeerId.value);
+	hash = MixToastHash(hash, uint64(itemId.bare));
+	return L"m" + QString::number(hash, 36).toStdWString();
+}
+
+void RemoveToastHistoryItem(
+		const std::wstring &tag,
+		const std::wstring &group) {
+	if (!Platform::IsWindows10OrGreater() || tag.empty() || group.empty()) {
+		return;
+	}
+	base::WinRT::Try([&] {
+		ToastNotificationManager::History().Remove(
+			tag,
+			group,
+			AppUserModelId::Id());
+	});
+}
+
+void RemoveToastHistoryGroup(const std::wstring &group) {
+	if (!Platform::IsWindows10OrGreater() || group.empty()) {
+		return;
+	}
+	base::WinRT::Try([&] {
+		ToastNotificationManager::History().RemoveGroup(
+			group,
+			AppUserModelId::Id());
+	});
+}
+
+void ClearToastHistoryAll() {
+	if (!Platform::IsWindows10OrGreater()) {
+		return;
+	}
+	base::WinRT::Try([&] {
+		ToastNotificationManager::History().Clear(AppUserModelId::Id());
+	});
+}
+
 [[nodiscard]] std::wstring NotificationTemplate(
 		QString id,
 		Window::Notifications::Manager::DisplayOptions options) {
@@ -565,6 +626,7 @@ void Manager::Private::clearAll() {
 			tryHide(notification);
 		}
 	}
+	ClearToastHistoryAll();
 }
 
 void Manager::Private::clearFromItem(not_null<HistoryItem*> item) {
@@ -572,20 +634,20 @@ void Manager::Private::clearFromItem(not_null<HistoryItem*> item) {
 		return;
 	}
 
-	auto i = _notifications.find(ItemContextId(item));
-	if (i == _notifications.cend()) {
-		return;
+	const auto key = ItemContextId(item);
+	auto i = _notifications.find(key);
+	if (i != _notifications.cend()) {
+		const auto j = i->second.find(item->id);
+		if (j != end(i->second)) {
+			const auto taken = std::exchange(j->second, nullptr);
+			i->second.erase(j);
+			if (i->second.empty()) {
+				_notifications.erase(i);
+			}
+			tryHide(taken);
+		}
 	}
-	const auto j = i->second.find(item->id);
-	if (j == end(i->second)) {
-		return;
-	}
-	const auto taken = std::exchange(j->second, nullptr);
-	i->second.erase(j);
-	if (i->second.empty()) {
-		_notifications.erase(i);
-	}
-	tryHide(taken);
+	RemoveToastHistoryItem(ToastTagId(key, item->id), ToastGroupId(key.sessionId));
 }
 
 void Manager::Private::clearFromTopic(not_null<Data::ForumTopic*> topic) {
@@ -632,6 +694,7 @@ void Manager::Private::clearFromHistory(not_null<History*> history) {
 
 	const auto sessionId = history->session().uniqueId();
 	const auto peerId = history->peer->id;
+	const auto group = ToastGroupId(sessionId);
 	auto i = _notifications.lower_bound(ContextId{
 		.sessionId = sessionId,
 		.peerId = peerId,
@@ -639,11 +702,13 @@ void Manager::Private::clearFromHistory(not_null<History*> history) {
 	while (i != _notifications.cend()
 		&& i->first.sessionId == sessionId
 		&& i->first.peerId == peerId) {
+		const auto key = i->first;
 		const auto temp = base::take(i->second);
 		i = _notifications.erase(i);
 
 		for (const auto &[msgId, notification] : temp) {
 			tryHide(notification);
+			RemoveToastHistoryItem(ToastTagId(key, msgId), group);
 		}
 	}
 }
@@ -665,6 +730,7 @@ void Manager::Private::clearFromSession(not_null<Main::Session*> session) {
 			tryHide(notification);
 		}
 	}
+	RemoveToastHistoryGroup(ToastGroupId(sessionId));
 }
 
 void Manager::Private::beforeNotificationActivated(NotificationId id) {
@@ -854,6 +920,12 @@ bool Manager::Private::showNotificationInTryCatch(
 	};
 
 	auto toast = ToastNotification(toastXml);
+	if (modern) {
+		base::WinRT::Try([&] {
+			toast.Tag(ToastTagId(key, info.itemId));
+			toast.Group(ToastGroupId(key.sessionId));
+		});
+	}
 	const auto token1 = toast.Activated([=](
 			const ToastNotification &sender,
 			const winrt::Windows::Foundation::IInspectable &object) {
@@ -940,9 +1012,24 @@ bool Manager::Private::showNotificationInTryCatch(
 }
 
 void Manager::Private::tryHide(const ToastNotification &notification) {
+	if (!notification) {
+		return;
+	}
 	base::WinRT::Try([&] {
 		_notifier.Hide(notification);
 	});
+	if (Platform::IsWindows10OrGreater()) {
+		base::WinRT::Try([&] {
+			const auto tag = notification.Tag();
+			const auto group = notification.Group();
+			if (!tag.empty() && !group.empty()) {
+				ToastNotificationManager::History().Remove(
+					tag,
+					group,
+					AppUserModelId::Id());
+			}
+		});
+	}
 }
 
 Manager::Manager(Window::Notifications::System *system)

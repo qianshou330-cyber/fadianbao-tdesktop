@@ -150,7 +150,7 @@ GifsListWidget::GifsListWidget(
 	}, lifetime());
 
 	_mosaic.setPadding(st::gifsPadding
-		+ QMargins(-st::emojiPanRadius, _search->height(), 0, 0));
+		+ QMargins(-st::emojiPanRadius, _search ? _search->height() : 0, 0, 0));
 	_mosaic.setRightSkip(st::inlineResultsSkip);
 }
 
@@ -279,7 +279,9 @@ GifsListWidget::~GifsListWidget() {
 }
 
 void GifsListWidget::cancelGifsSearch() {
-	_search->setLoading(false);
+	if (_search) {
+		_search->setLoading(false);
+	}
 	if (_inlineRequestId) {
 		_api.request(_inlineRequestId).cancel();
 		_inlineRequestId = 0;
@@ -291,7 +293,9 @@ void GifsListWidget::cancelGifsSearch() {
 }
 
 void GifsListWidget::inlineResultsDone(const MTPmessages_BotResults &result) {
-	_search->setLoading(false);
+	if (_search) {
+		_search->setLoading(false);
+	}
 	_inlineRequestId = 0;
 
 	auto it = _inlineCache.find(_inlineQuery);
@@ -853,6 +857,9 @@ bool GifsListWidget::refreshInlineRows(int32 *added) {
 }
 
 void GifsListWidget::setupSearch() {
+	if (session().serverConfig().gifSearchUsername.isEmpty()) {
+		return;
+	}
 	const auto session = &_show->session();
 	_search = MakeSearch(this, st(), [=](std::vector<QString> &&query) {
 		const auto accumulated = ranges::accumulate(query, QString(), [](
@@ -878,13 +885,21 @@ int32 GifsListWidget::showInlineRows(bool newResults) {
 }
 
 void GifsListWidget::searchForGifs(const QString &query) {
-	if (query.isEmpty()) {
+	if (query.isEmpty()
+		|| (!_searchBot
+			&& session().serverConfig().gifSearchUsername.isEmpty())) {
+		if (_chosenSetId != Data::Stickers::RecentSetId) {
+			_chosenSetId = Data::Stickers::RecentSetId;
+			refreshIcons();
+		}
 		cancelGifsSearch();
 		return;
 	}
 
 	if (_inlineQuery != query) {
-		_search->setLoading(false);
+		if (_search) {
+			_search->setLoading(false);
+		}
 		if (_inlineRequestId) {
 			_api.request(_inlineRequestId).cancel();
 			_inlineRequestId = 0;
@@ -907,6 +922,7 @@ void GifsListWidget::searchForGifs(const QString &query) {
 				MTP_string(username),
 				MTP_string()
 			)).done([=](const MTPcontacts_ResolvedPeer &result) {
+				_searchBotRequestId = 0;
 				auto &data = result.data();
 				session().data().processUsers(data.vusers());
 				session().data().processChats(data.vchats());
@@ -914,6 +930,17 @@ void GifsListWidget::searchForGifs(const QString &query) {
 					peerFromMTP(data.vpeer()));
 				if (const auto user = peer ? peer->asUser() : nullptr) {
 					_searchBot = user;
+				} else {
+					_inlineRequestTimer.stop();
+					if (_search) {
+						_search->setLoading(false);
+					}
+				}
+			}).fail([=] {
+				_searchBotRequestId = 0;
+				_inlineRequestTimer.stop();
+				if (_search) {
+					_search->setLoading(false);
 				}
 			}).send();
 		}
@@ -934,8 +961,18 @@ void GifsListWidget::sendInlineRequest() {
 	}
 
 	if (!_searchBot) {
+		if (session().serverConfig().gifSearchUsername.isEmpty()
+			|| !_searchBotRequestId) {
+			_inlineRequestTimer.stop();
+			if (_search) {
+				_search->setLoading(false);
+			}
+			return;
+		}
 		// Wait for the bot being resolved.
-		_search->setLoading(true);
+		if (_search) {
+			_search->setLoading(true);
+		}
 		_inlineRequestTimer.start(kSearchRequestDelay);
 		return;
 	}
@@ -947,12 +984,16 @@ void GifsListWidget::sendInlineRequest() {
 	if (it != _inlineCache.cend()) {
 		nextOffset = it->second->nextOffset;
 		if (nextOffset.isEmpty()) {
-			_search->setLoading(false);
+			if (_search) {
+				_search->setLoading(false);
+			}
 			return;
 		}
 	}
 
-	_search->setLoading(true);
+	if (_search) {
+		_search->setLoading(true);
+	}
 	_inlineRequestId = _api.request(MTPmessages_GetInlineBotResults(
 		MTP_flags(0),
 		_searchBot->inputUser(),
@@ -964,7 +1005,9 @@ void GifsListWidget::sendInlineRequest() {
 		inlineResultsDone(result);
 	}).fail([this] {
 		// show error?
-		_search->setLoading(false);
+		if (_search) {
+			_search->setLoading(false);
+		}
 		_inlineRequestId = 0;
 	}).handleAllErrors().send();
 }

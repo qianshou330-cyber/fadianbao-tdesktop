@@ -453,12 +453,11 @@ void UsernamesBox(
 					+ u"。\n\n用户名须以字母开头，可由英文字母、数字和下划线组成，长度 5-32 位。设置后其他人可以通过 @用户名 找到您。"_q,
 			});
 		} else if (!isBot) {
-			return rpl::combine(
-				tr::lng_username_description1(tr::rich),
-				tr::lng_username_description2(tr::rich)
-			) | rpl::map([](TextWithEntities d1, TextWithEntities d2) {
-				d2.text.replace(u"3 个字符"_q, u"5 个字符"_q);
-				return d1.append("\n\n").append(std::move(d2));
+			return tr::lng_username_description1(
+				tr::rich
+			) | rpl::map([](TextWithEntities d1) {
+				return d1.append(
+					u"\n\n用户名须以字母开头，可由英文字母、数字和下划线组成，长度 5-32 位。"_q);
 			});
 		}
 		if (const auto url = AppConfig::FragmentLink(&peer->session())) {

@@ -43,6 +43,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
 
+#ifdef Q_OS_WIN
+#include <chrono>
+#include <thread>
+#endif // Q_OS_WIN
+
 namespace Storage {
 namespace {
 
@@ -861,8 +866,31 @@ void Account::reset() {
 	_cacheBigFileTotalTimeLimit = Database::Settings().totalTimeLimit;
 	_mediaLastPlaybackPosition.clear();
 
-	const auto wvbots = _webviewStorageIdBots.path;
-	const auto wvother = _webviewStorageIdOther.path;
+	const auto legacyToken = Webview::LegacyStorageIdToken();
+	auto otherUsesLegacy = false;
+	for (const auto &[index, account] : _owner->domain().accounts()) {
+		if (account.get() != _owner.get()
+			&& account->local()._webviewStorageIdBots.token == legacyToken) {
+			otherUsesLegacy = true;
+			break;
+		}
+	}
+	auto wvbotsPaths = std::vector<QString>();
+	const auto pushUniquePath = [&](const QString &path) {
+		if (!path.isEmpty()
+			&& !ranges::contains(wvbotsPaths, path)) {
+			wvbotsPaths.push_back(path);
+		}
+	};
+	pushUniquePath(_webviewStorageIdBots.path);
+	if (_webviewStorageIdBots.token == legacyToken
+		|| (_webviewStorageIdBots.token.isEmpty() && !otherUsesLegacy)) {
+		pushUniquePath(BaseGlobalPath() + u"webview"_q);
+	}
+	pushUniquePath(_databasePath + u"wvbots"_q);
+	const auto wvother = !_webviewStorageIdOther.path.isEmpty()
+		? _webviewStorageIdOther.path
+		: (_databasePath + u"wvother"_q);
 	const auto wvclear = [](Webview::StorageId &storageId) {
 		Webview::ClearStorageDataByToken(
 			base::take(storageId).token.toStdString());
@@ -878,7 +906,7 @@ void Account::reset() {
 		base = _basePath,
 		temp = _tempPath,
 		names = std::move(names),
-		wvbots,
+		wvbotsPaths = std::move(wvbotsPaths),
 		wvother
 	] {
 		for (const auto &name : names) {
@@ -890,12 +918,22 @@ void Account::reset() {
 			}
 		}
 		QDir(LegacyTempDirectory()).removeRecursively();
-		if (!wvbots.isEmpty()) {
-			QDir(wvbots).removeRecursively();
+		const auto removeWebviewDir = [](const QString &dir) {
+			if (dir.isEmpty()) {
+				return;
+			}
+			QDir(dir).removeRecursively();
+#ifdef Q_OS_WIN
+			for (auto attempt = 0; attempt < 5 && QDir(dir).exists(); ++attempt) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(250));
+				QDir(dir).removeRecursively();
+			}
+#endif // Q_OS_WIN
+		};
+		for (const auto &dir : wvbotsPaths) {
+			removeWebviewDir(dir);
 		}
-		if (!wvother.isEmpty()) {
-			QDir(wvother).removeRecursively();
-		}
+		removeWebviewDir(wvother);
 		QDir(temp).removeRecursively();
 	});
 
@@ -3582,20 +3620,9 @@ Webview::StorageId Account::resolveStorageIdBots() {
 		auto &token = _webviewStorageIdBots.token;
 		const auto legacy = Webview::LegacyStorageIdToken();
 		if (token.isEmpty()) {
-			auto legacyTaken = false;
-			const auto &list = _owner->domain().accounts();
-			for (const auto &[index, account] : list) {
-				if (account.get() != _owner.get()) {
-					const auto &id = account->local()._webviewStorageIdBots;
-					if (id.token == legacy) {
-						legacyTaken = true;
-						break;
-					}
-				}
-			}
-			token = legacyTaken
-				? QByteArray::fromStdString(Webview::GenerateStorageToken())
-				: legacy;
+			// Always assign isolated per-account storage for new accounts
+			// so accounts never share global tdata/webview/ cookies.
+			token = QByteArray::fromStdString(Webview::GenerateStorageToken());
 			writeMapDelayed();
 		}
 		_webviewStorageIdBots.path = (token == legacy)

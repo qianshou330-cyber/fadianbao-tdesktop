@@ -880,10 +880,12 @@ DownloadMtprotoTask::FdbCdnTarget DownloadMtprotoTask::resolveFdbCdnTarget() con
 	}
 	if (Core::IsAppLaunched()) {
 		const auto &proxy = Core::App().settings().proxy();
+		const auto proxyType = proxy.selected().type;
 		if (proxy.isEnabled()
-			&& proxy.selected().type == MTP::ProxyData::Type::Mtproto) {
-			// MTProxy does not proxy plain HTTPS requests; fall back to
-			// MTProto file download so traffic never bypasses the proxy.
+			&& (proxyType == MTP::ProxyData::Type::Mtproto
+				|| proxyType == MTP::ProxyData::Type::Web)) {
+			// MTProxy and WebProxy do not proxy plain HTTPS requests; fall back
+			// to MTProto file download so traffic never bypasses the proxy.
 			return {};
 		}
 	}

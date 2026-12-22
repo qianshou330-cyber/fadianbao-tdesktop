@@ -55,6 +55,7 @@ namespace {
 		|| id.startsWith(u"chat/support"_q)
 		|| id == u"chat/peer-color"_q
 		|| id == u"edit/your-color"_q
+		|| id == u"edit/channel"_q
 		|| id == u"edit/chat-automation"_q
 		|| id == u"edit/phone"_q
 		|| id == u"security/passkeys"_q
@@ -63,6 +64,7 @@ namespace {
 		|| id == u"privacy/bots_payment"_q
 		|| id == u"privacy/new_unknown"_q
 		|| id == u"privacy/archive_and_mute"_q
+		|| id == u"advanced/export"_q
 		|| id.startsWith(u"privacy/self_destruct"_q)) {
 		return true;
 	}
@@ -74,11 +76,6 @@ namespace {
 	}
 	if (id == u"main/profile-photo"_q
 		&& !cfg.get<bool>(u"fdb_allow_change_avatar"_q, true)) {
-		return true;
-	}
-	if (id == u"advanced/export"_q
-		&& (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
-			|| cfg.get<bool>(u"fdb_global_protect_content"_q, false))) {
 		return true;
 	}
 	if (id == u"edit/add-account"_q

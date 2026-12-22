@@ -1521,7 +1521,8 @@ void ToggleNightMode(const QString &path) {
 
 void ToggleNightModeWithConfirmation(
 		not_null<Controller*> window,
-		Fn<void()> toggle) {
+		Fn<void()> toggle,
+		Fn<void()> cancelled) {
 	if (Background()->nightModeChangeAllowed()) {
 		toggle();
 	} else {
@@ -1531,9 +1532,16 @@ void ToggleNightModeWithConfirmation(
 			toggle();
 			close();
 		};
+		const auto cancelAndClose = [=](Fn<void()> &&close) {
+			if (cancelled) {
+				cancelled();
+			}
+			close();
+		};
 		window->show(Ui::MakeConfirmBox({
 			.text = tr::lng_settings_auto_night_warning(),
 			.confirmed = disableAndToggle,
+			.cancelled = cancelAndClose,
 			.confirmText = tr::lng_settings_auto_night_disable(),
 		}));
 	}

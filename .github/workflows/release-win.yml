@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.25)'
+        description: 'Release semver (e.g. 4.0.26)'
         required: false
-        default: '4.0.25'
+        default: '4.0.26'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.25"
+              VER="4.0.26"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -642,11 +642,11 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.25：
-          - 小程序锁屏清理与安全加固（Round 24）：修复密码锁屏后小程序悬浮球僵死与 WebView2 进程泄漏问题，锁屏时完整重置最小化状态并释放实例；补强注册密码日志脱敏（修复含 `}` 昵称及最长 2048 字符逃逸、`auth_signUp` 块级兜底及 `sig:`/`pwd:` 预检）；签名路由清单改为严格拒绝 `revision <= 0` 或缺失/过期的 `expires_at`
-          - 自动更新与下载健壮性升级：更新检查器新增可信前缀有序去重回退链（备线失效自动回落内置主源）及单前缀瞬态/5xx 退避重试；`AbstractDedicatedLoader::writeChunk()` 改为返回写入结果并在磁盘满或杀软锁文件时立即中止下载防止死循环；OTA 更新包同步补齐 `modules\x64\d3d\d3dcompiler_47.dll`
-          - 用户名校验统一与残余入口清理：注册页与资料用户名弹窗统一 `5-32` 位字母开头校验（含 `maxLength(32)`、`USERNAME_INVALID`/`USERNAME_OCCUPIED` 精准中文提示及不可逆确认弹窗前置拦截）；隐藏未实现的聊天菜单「导出聊天记录」，清理硬编码 `@BotFather`、`gif` 与 `fragment.com` 拼接引用
-          - 界面与汉化打磨：修复动态引导气泡向右溢出 40px 遮挡正文并在主菜单抽屉/弹窗出现时自动隐藏；汉化崩溃报告与代理设置弹窗剩余英文并移除重复保存按钮
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.26：
+          - 锁定码与隐私安全加固（Round 25）：退出登录后强制补全并重试清理 WebView2 磁盘目录（解决切换账号残留小程序会话问题），新账号默认启用独立隔离存储；密码锁屏及退出登录同步清空 Windows 操作中心历史通知预览；1v1 通话窗口与群通话窗口全面接入内容级防截屏保护（`WDA_EXCLUDEFROMCAPTURE`）
+          - 小程序与网络代理硬化：WebView2 初始/重载/同窗导航严格限制 `http(s)`/`about:blank` 白名单并拦截原始弹窗统一走安全外部确认，小程序文件下载受企业禁止下载/全局防转发策略管控；Direct-OSS 上传与 CDN 下载在启用 WebProxy 时同步回落代理防止直连泄漏真实 IP；分片直传遇 `HTTP 403` 签名过期改为整批刷新避免重签风暴
+          - 深链解析与高频交互修复：统一 `/u/` 与 `fdb://u/` 子命令、私有频道 `c/`、小程序直链 `/<appname>` 及 `#fragment` 解析；修复无在线 GIF 机器人时 GIF 面板 400ms 无限转圈死循环并隐藏无效在线搜索条；修复取消「关闭自动夜间模式」确认框后侧栏夜间模式开关视觉卡死问题
+          - 界面精简与文案对齐：隐藏不支持的「登录邮箱」「个人频道」「建议设置出生日期」入口并兜底对应深链与设置搜索；对齐未锁定用户名说明（字母开头、5–32 位）并无条件隐藏设置搜索中的导出数据项
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

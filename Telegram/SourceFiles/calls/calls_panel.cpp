@@ -25,10 +25,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/calls_video_incoming.h"
 #include "calls/calls_window.h"
 #include "core/application.h"
+#include "core/core_screenshot_protection.h"
 #include "core/core_settings.h"
 #include "data/data_changes.h"
 #include "data/data_cloud_file.h"
 #include "data/data_file_origin.h"
+#include "data/data_peer_values.h"
 #include "data/data_photo.h"
 #include "data/data_photo_media.h"
 #include "data/data_session.h"
@@ -286,6 +288,13 @@ void Panel::initWindow() {
 	window()->setAttribute(Qt::WA_NoSystemBackground);
 	window()->setTitle(_user->name());
 	window()->setTitleStyle(st::callTitle);
+
+	Core::App().screenshotProtection().addContentReason(
+		window(),
+		Data::AllowsForwardingValue(_user) | rpl::map([](bool allowed) {
+			return !allowed;
+		}),
+		lifetime());
 
 	base::install_event_filter(window().get(), [=](not_null<QEvent*> e) {
 		if (e->type() == QEvent::Close && handleClose()) {

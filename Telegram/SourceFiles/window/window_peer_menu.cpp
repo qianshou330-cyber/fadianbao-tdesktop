@@ -2213,18 +2213,7 @@ void Filler::addToggleFee() {
 }
 
 void Filler::addSetPersonalChannel() {
-	const auto channel = _peer->asChannel();
-	if (!channel
-		|| _peer->session().user()->personalChannelId()
-		|| channel->isMegagroup()
-		|| !channel->amCreator()
-		|| !channel->isPublic()) {
-		return;
-	}
-	_addAction(tr::lng_edit_channel_personal_channel(tr::now), [=] {
-		UrlClickHandler::Open(u"internal:edit_personal_channel:"_q
-			+ QString::number(channel->id.value));
-	}, &st::menuIconProfile);
+	// FaDianBao (R25-WIN-07): Personal channel is not supported in private deployments.
 }
 
 } // namespace

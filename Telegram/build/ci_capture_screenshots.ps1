@@ -516,6 +516,8 @@ $LabelClearPayment = New-Object System.String -ArgumentList (,[char[]]@(0x6E05, 
 $LabelEmojiToggle = New-Object System.String -ArgumentList (,[char[]]@(0x9009, 0x62E9, 0x8868, 0x60C5, 0x7B26, 0x53F7)) # choose emoji/sticker/gif toggle
 $LabelMessageInput = New-Object System.String -ArgumentList (,[char[]]@(0x8F93, 0x5165, 0x6D88, 0x606F)) # write a message input
 $LabelNightMode = New-Object System.String -ArgumentList (,[char[]]@(0x591C, 0x95F4, 0x6A21, 0x5F0F)) # night mode toggle
+$LabelAutoNightKeyword = New-Object System.String -ArgumentList (,[char[]]@(0x81EA, 0x52A8, 0x591C, 0x95F4)) # auto-night warning keyword
+$LabelDisableBtn = New-Object System.String -ArgumentList (,[char[]]@(0x5173, 0x95ED)) # disable button
 $LabelExportChat = New-Object System.String -ArgumentList (,[char[]]@(0x5BFC, 0x51FA, 0x804A, 0x5929, 0x8BB0, 0x5F55)) # export chat history
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -865,6 +867,244 @@ function Measure-PngDiffRatio {
     }
 }
 
+function Measure-PngMeanLuminance {
+    param([string]$FileName)
+    $path = Join-Path $OutDir $FileName
+    if (-not (Test-Path $path)) {
+        return -1.0
+    }
+    $bmp = New-Object System.Drawing.Bitmap($path)
+    try {
+        $w = $bmp.Width
+        $h = $bmp.Height
+        $stepX = [Math]::Max(4, [int]($w / 60))
+        $stepY = [Math]::Max(4, [int]($h / 60))
+        $total = 0
+        $sum = 0.0
+        for ($y = $stepY; $y -lt ($h - $stepY); $y += $stepY) {
+            for ($x = $stepX; $x -lt ($w - $stepX); $x += $stepX) {
+                $c = $bmp.GetPixel($x, $y)
+                $sum += (0.299 * [double]$c.R + 0.587 * [double]$c.G + 0.114 * [double]$c.B)
+                $total++
+            }
+        }
+        if ($total -le 0) { return -1.0 }
+        return ($sum / [double]$total)
+    } finally {
+        $bmp.Dispose()
+    }
+}
+
+function Try-ClickUiaInBody {
+    param([IntPtr]$Hwnd, [string[]]$Needles)
+    try {
+        $wr = New-Object FdbWinCapture+RECT
+        if (-not [FdbWinCapture]::GetWindowRect($Hwnd, [ref]$wr)) { return $false }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+        if (-not $root) { return $false }
+        $all = $root.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($needle in $Needles) {
+            foreach ($el in $all) {
+                $name = $el.Current.Name
+                if ($name -and $name.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $rect = $el.Current.BoundingRectangle
+                    if (-not $rect.IsEmpty -and $rect.Width -gt 4 -and $rect.Height -gt 4) {
+                        $cx = [int]($rect.Left + $rect.Width / 2)
+                        $cy = [int]($rect.Top + $rect.Height / 2)
+                        # Strictly exclude top window titlebar buttons (e.g. Close).
+                        if ($cy -gt ($wr.Top + 80) -and $cx -lt ($wr.Right - 40)) {
+                            [FdbWinCapture]::ClickScreen($cx, $cy)
+                            Write-Host "[UIA] Clicked body element '$name' at ($cx,$cy)"
+                            return $true
+                        }
+                    }
+                }
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Body click search error: $_"
+    }
+    return $false
+}
+
+function Resolve-LiveStoryDeepLink {
+    param([string]$User, [string]$Pass)
+    if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_STORY_DEEPLINK)) {
+        return @{ Url = $env:FDB_CI_STORY_DEEPLINK.Trim(); CreatedStoryId = $null; NewlyCreated = $false }
+    }
+    if ([string]::IsNullOrWhiteSpace($User) -or [string]::IsNullOrWhiteSpace($Pass)) {
+        return @{ Url = $null; CreatedStoryId = $null; NewlyCreated = $false }
+    }
+    $apiBase = if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_API_BASE)) {
+        $env:FDB_CI_API_BASE.TrimEnd('/')
+    } else {
+        "https://aiwl2027.com"
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $jwt = $null
+    $headers = @{}
+    try {
+        $loginBody = @{
+            login = $User
+            password = $Pass
+            device_name = "CI-StoryProbe"
+            platform = "desktop"
+        } | ConvertTo-Json -Compress
+        $loginResp = Invoke-RestMethod -Method Post -Uri "$apiBase/api/v1/auth/login" -ContentType "application/json" -Body $loginBody -TimeoutSec 20
+        $jwt = $loginResp.token
+        if ([string]::IsNullOrWhiteSpace($jwt)) {
+            Write-Warning "[R25-STORY] Login succeeded without JWT token"
+            return @{ Url = $null; CreatedStoryId = $null; NewlyCreated = $false }
+        }
+        $headers = @{ Authorization = "Bearer $jwt" }
+        $myUsername = if ($loginResp.user -and -not [string]::IsNullOrWhiteSpace($loginResp.user.username)) {
+            $loginResp.user.username
+        } else {
+            $User
+        }
+
+        # 1) Prefer an existing active story from the live feed
+        try {
+            $feedResp = Invoke-RestMethod -Method Get -Uri "$apiBase/api/v1/stories/feed" -Headers $headers -TimeoutSec 20
+            if ($feedResp -and $feedResp.stories) {
+                foreach ($st in $feedResp.stories) {
+                    if ($st.story_int_id -and ([int]$st.story_int_id -gt 0) -and (-not $st.is_expired)) {
+                        $owner = if (-not [string]::IsNullOrWhiteSpace($st.username)) { $st.username } else { $myUsername }
+                        $url = "https://aiwl2027.com/u/$owner/s/$($st.story_int_id)"
+                        Write-Host "[R25-STORY] Found active feed story: $url"
+                        return @{ Url = $url; CreatedStoryId = $null; NewlyCreated = $false }
+                    }
+                }
+            }
+        } catch {
+            Write-Warning "[R25-STORY] Feed query error: $_"
+        }
+
+        # 2) Check own stories archive (covers pinned or active stories)
+        try {
+            $archResp = Invoke-RestMethod -Method Get -Uri "$apiBase/api/v1/stories/archive" -Headers $headers -TimeoutSec 20
+            if ($archResp -and $archResp.stories) {
+                foreach ($st in $archResp.stories) {
+                    if ($st.story_int_id -and ([int]$st.story_int_id -gt 0) -and ((-not $st.is_expired) -or $st.is_pinned)) {
+                        $owner = if (-not [string]::IsNullOrWhiteSpace($st.username)) { $st.username } else { $myUsername }
+                        $url = "https://aiwl2027.com/u/$owner/s/$($st.story_int_id)"
+                        Write-Host "[R25-STORY] Found active/pinned archive story: $url"
+                        return @{ Url = $url; CreatedStoryId = $null; NewlyCreated = $false }
+                    }
+                }
+            }
+        } catch {
+            Write-Warning "[R25-STORY] Archive query error: $_"
+        }
+
+        # 3) Publish a fresh ephemeral active story via REST media upload + stories endpoint
+        $tmpPng = Join-Path $env:TEMP ("ci_story_" + [Guid]::NewGuid().ToString("N") + ".png")
+        try {
+            $bmp = New-Object System.Drawing.Bitmap(320, 320)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            try {
+                $g.Clear([System.Drawing.Color]::FromArgb(255, 28, 72, 138))
+            } finally {
+                $g.Dispose()
+            }
+            $bmp.Save($tmpPng, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+
+            Add-Type -AssemblyName System.Net.Http
+            $client = New-Object System.Net.Http.HttpClient
+            $client.Timeout = [TimeSpan]::FromSeconds(30)
+            $client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $jwt)
+            try {
+                $form = New-Object System.Net.Http.MultipartFormDataContent
+                $bytes = [System.IO.File]::ReadAllBytes($tmpPng)
+                $fileContent = New-Object System.Net.Http.ByteArrayContent -ArgumentList (,$bytes)
+                $fileContent.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse("image/png")
+                $form.Add($fileContent, "file", "ci_story.png")
+                $kindContent = New-Object System.Net.Http.StringContent("photo")
+                $form.Add($kindContent, "kind")
+                $upResp = $client.PostAsync("$apiBase/api/v1/media/upload", $form).GetAwaiter().GetResult()
+                $upText = $upResp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                if (-not $upResp.IsSuccessStatusCode) {
+                    throw "Media upload failed HTTP $([int]$upResp.StatusCode): $upText"
+                }
+                $upJson = $upText | ConvertFrom-Json
+                $fileId = if ($upJson.file) { $upJson.file.file_id } else { $null }
+                if ([string]::IsNullOrWhiteSpace($fileId)) {
+                    throw "Media upload response missing file.file_id"
+                }
+            } finally {
+                $client.Dispose()
+            }
+
+            $createBody = @{
+                media_file_id = $fileId
+                media_type = "photo"
+                caption = "CI Story Viewer Verification"
+                privacy = "everybody"
+                ttl_hours = 24
+            } | ConvertTo-Json -Compress
+            $createResp = Invoke-RestMethod -Method Post -Uri "$apiBase/api/v1/stories" -Headers $headers -ContentType "application/json" -Body $createBody -TimeoutSec 20
+            if ($createResp -and $createResp.story -and ([int]$createResp.story.story_int_id -gt 0)) {
+                $created = $createResp.story
+                $owner = if (-not [string]::IsNullOrWhiteSpace($created.username)) { $created.username } else { $myUsername }
+                $url = "https://aiwl2027.com/u/$owner/s/$($created.story_int_id)"
+                Write-Host "[R25-STORY] Published fresh active CI story: $url (id=$($created.story_id))"
+                return @{ Url = $url; CreatedStoryId = $created.story_id; NewlyCreated = $true }
+            }
+        } finally {
+            if (Test-Path $tmpPng) { Remove-Item $tmpPng -Force -ErrorAction SilentlyContinue }
+        }
+    } catch {
+        Write-Warning "[R25-STORY] Failed to resolve/publish live story: $_"
+    } finally {
+        if (-not [string]::IsNullOrWhiteSpace($jwt)) {
+            try {
+                Invoke-RestMethod -Method Post -Uri "$apiBase/api/v1/auth/logout" -Headers $headers -TimeoutSec 10 | Out-Null
+            } catch {}
+        }
+    }
+    return @{ Url = $null; CreatedStoryId = $null; NewlyCreated = $false }
+}
+
+function Remove-EphemeralStory {
+    param([string]$User, [string]$Pass, [string]$StoryId)
+    if ([string]::IsNullOrWhiteSpace($StoryId) -or [string]::IsNullOrWhiteSpace($User) -or [string]::IsNullOrWhiteSpace($Pass)) {
+        return
+    }
+    $apiBase = if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_API_BASE)) {
+        $env:FDB_CI_API_BASE.TrimEnd('/')
+    } else {
+        "https://aiwl2027.com"
+    }
+    $jwt = $null
+    $headers = @{}
+    try {
+        $loginBody = @{
+            login = $User
+            password = $Pass
+            device_name = "CI-StoryCleanup"
+            platform = "desktop"
+        } | ConvertTo-Json -Compress
+        $loginResp = Invoke-RestMethod -Method Post -Uri "$apiBase/api/v1/auth/login" -ContentType "application/json" -Body $loginBody -TimeoutSec 15
+        $jwt = $loginResp.token
+        if (-not [string]::IsNullOrWhiteSpace($jwt)) {
+            $headers = @{ Authorization = "Bearer $jwt" }
+            Invoke-RestMethod -Method Delete -Uri "$apiBase/api/v1/stories/$StoryId" -Headers $headers -TimeoutSec 15 | Out-Null
+            Write-Host "[R25-STORY] Cleaned up ephemeral CI story: $StoryId"
+        }
+    } catch {
+        Write-Warning "[R25-STORY] Ephemeral story cleanup warning: $_"
+    } finally {
+        if (-not [string]::IsNullOrWhiteSpace($jwt)) {
+            try {
+                Invoke-RestMethod -Method Post -Uri "$apiBase/api/v1/auth/logout" -Headers $headers -TimeoutSec 10 | Out-Null
+            } catch {}
+        }
+    }
+}
+
 function Try-ClickUiaBySubstring {
     param([IntPtr]$Hwnd, [string]$Needle)
     try {
@@ -1203,8 +1443,16 @@ try {
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
-            # 07c/07d (R16/R24): Stories top ribbon & real live StoryViewer overlay capture
+            # 07c/07d (R16/R25): Stories top ribbon & real live StoryViewer overlay capture
+            $ephemeralStoryId = $null
             try {
+                $storyInfo = Resolve-LiveStoryDeepLink -User $primaryUser -Pass $testPass
+                $liveStoryLink = $storyInfo.Url
+                $ephemeralStoryId = $storyInfo.CreatedStoryId
+                if ($storyInfo.NewlyCreated) {
+                    Start-Sleep -Milliseconds 1800
+                }
+
                 $mainUiaNames = Get-UiaNames -Hwnd $hwnd1
                 $hasStoriesUi = ($mainUiaNames | Where-Object {
                     $_.Contains($LabelMyStory) -or $_.Contains($LabelAddStory) -or $_.Contains($LabelPostStory) -or
@@ -1214,11 +1462,17 @@ try {
                 Capture-Screen -Hwnd $hwnd1 -FileName "07c_r16_stories_top_ribbon.png" -Required $false | Out-Null
 
                 $storyOverlay = [IntPtr]::Zero
-                if (-not [string]::IsNullOrWhiteSpace($env:FDB_CI_STORY_DEEPLINK)) {
-                    Send-DeepLink -WorkDir $workUser -Url $env:FDB_CI_STORY_DEEPLINK -WaitMs 2600
-                    $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
-                } else {
-                    # Expand collapsed stories circle (just left of Add Story button) and open the first live story
+                if (-not [string]::IsNullOrWhiteSpace($liveStoryLink)) {
+                    Send-DeepLink -WorkDir $workUser -Url $liveStoryLink -WaitMs 3000
+                    for ($attempt = 0; $attempt -lt 6 -and $storyOverlay -eq [IntPtr]::Zero; $attempt++) {
+                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
+                        if ($storyOverlay -eq [IntPtr]::Zero) {
+                            Start-Sleep -Milliseconds 600
+                        }
+                    }
+                }
+                if ($storyOverlay -eq [IntPtr]::Zero) {
+                    # Fallback: expand collapsed stories circle (just left of Add Story button) and open the first live story
                     [FdbWinCapture]::FocusWindow($hwnd1)
                     $addRect = Get-UiaElementRect -Hwnd $hwnd1 -Needles @($LabelAddStory, $LabelPostStory, "Add Story")
                     $menuRect = Get-UiaElementRect -Hwnd $hwnd1 -Needles @($LabelMainMenu, "Main menu")
@@ -1233,29 +1487,27 @@ try {
                         Start-Sleep -Milliseconds 2200
                         $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
                     }
-                    if ($storyOverlay -eq [IntPtr]::Zero) {
-                        Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$secondaryUser/s/1" -WaitMs 2400
-                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
-                    }
-                    if ($storyOverlay -eq [IntPtr]::Zero) {
-                        Send-DeepLink -WorkDir $workUser -Url "https://aiwl2027.com/u/$primaryUser/s/1" -WaitMs 2400
-                        $storyOverlay = Find-OverlayWindow -PidVal $proc1.Id -MainHwnd $hwnd1
-                    }
                 }
                 if ($storyOverlay -ne [IntPtr]::Zero) {
-                    Write-Host "[R24-CHECK] StoriesViewer: Captured real live StoryViewer overlay window"
+                    Write-Host "[R25-CHECK] StoriesViewer: Captured real live StoryViewer overlay window (link=$liveStoryLink)"
                     Capture-Screen -Hwnd $storyOverlay -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -FocusFirst $false | Out-Null
                     [FdbWinCapture]::FocusWindow($storyOverlay)
                     [FdbWinCapture]::PressKey(0x1B, $false) # VK_ESCAPE closes StoryViewer
                     Start-Sleep -Milliseconds 900
                 } else {
-                    Write-Host "[R24-CHECK] StoriesViewer: No live overlay window detected; capturing main window fallback"
+                    Write-Host "[R25-CHECK] StoriesViewer: No live overlay window detected; capturing main window diagnostic fallback"
                     Capture-Screen -Hwnd $hwnd1 -FileName "07d_r16_stories_viewer_deeplink.png" -Required $false -IncludePopups $true -FocusFirst $false | Out-Null
                     Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 800
+                    throw "[UIA-AUDIT FAIL] Step 07d StoryViewer overlay window did not open (liveStoryLink=$liveStoryLink)"
                 }
             } catch {
                 Write-Warning "[WARN] Step 07c/07d stories ribbon & viewer check error: $_"
                 Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
+            } finally {
+                if (-not [string]::IsNullOrWhiteSpace($ephemeralStoryId)) {
+                    Remove-EphemeralStory -User $primaryUser -Pass $testPass -StoryId $ephemeralStoryId
+                }
             }
 
             # 09 (G2): Global search
@@ -1687,27 +1939,73 @@ try {
                 if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
 
-            # 34b (R24): Toggle Night Mode (Dark Mode) via main menu drawer and capture dark-mode chat frame
+            # 34b (R24/R25): Toggle Night Mode (Dark Mode), confirm Auto-Night-Mode disable dialog, and assert dark luminance
             try {
-                Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$secondaryUser" -WaitMs 1600
-                Send-DeepLink -WorkDir $workUser -Url "fdb://settings/appearance/night-mode" -WaitMs 1400
-                [FdbWinCapture]::FocusWindow($hwnd1)
-                $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
-                if (-not $toggledDark) {
-                    $clickedMenuDark = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelMainMenu
-                    if ($clickedMenuDark) {
-                        Start-Sleep -Milliseconds 900
-                        $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
+                $lightLuma = Measure-PngMeanLuminance -FileName "34_g9_back_to_chat_verified.png"
+                $confirmAutoNightDialog = {
+                    Start-Sleep -Milliseconds 900
+                    $dlgNames = Get-UiaNames -Hwnd $hwnd1
+                    $hasAutoNightPrompt = ($dlgNames | Where-Object {
+                        $_.Contains($LabelAutoNightKeyword) -or
+                        $_.IndexOf("auto-night", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                    }).Count -gt 0
+                    if ($hasAutoNightPrompt) {
+                        Write-Host "[R25-CHECK] DarkMode: Auto-night confirmation box detected; confirming via Enter"
+                        [FdbWinCapture]::FocusWindow($hwnd1)
+                        [FdbWinCapture]::PressKey(0x0D, $false) # VK_RETURN confirms Ui::ConfirmBox
+                        Start-Sleep -Milliseconds 1400
+                        $afterNames = Get-UiaNames -Hwnd $hwnd1
+                        $stillPrompt = ($afterNames | Where-Object {
+                            $_.Contains($LabelAutoNightKeyword) -or
+                            $_.IndexOf("auto-night", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                        }).Count -gt 0
+                        if ($stillPrompt) {
+                            Write-Host "[R25-CHECK] DarkMode: Prompt still open after Enter; clicking body Disable button"
+                            Try-ClickUiaInBody -Hwnd $hwnd1 -Needles @($LabelDisableBtn, "Disable") | Out-Null
+                            Start-Sleep -Milliseconds 1400
+                        }
+                    } else {
+                        Start-Sleep -Milliseconds 1000
                     }
                 }
-                Start-Sleep -Milliseconds 1400
+
+                Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$secondaryUser" -WaitMs 1600
+                [FdbWinCapture]::FocusWindow($hwnd1)
+                $toggledDark = $false
+                $clickedMenuDark = Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelMainMenu
+                if ($clickedMenuDark) {
+                    Start-Sleep -Milliseconds 900
+                    $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
+                }
+                if ($toggledDark) {
+                    & $confirmAutoNightDialog
+                }
+                # Close the main menu drawer AFTER confirming the auto-night dialog
                 Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 900
                 Capture-Screen -Hwnd $hwnd1 -FileName "34b_r24_dark_mode_main_chat.png" -Required $false | Out-Null
+                $darkLuma = Measure-PngMeanLuminance -FileName "34b_r24_dark_mode_main_chat.png"
+
+                if ($darkLuma -lt 0 -or $darkLuma -ge 110.0) {
+                    Write-Host ("[R25-CHECK] DarkMode: First pass luma={0:N1}; retrying via settings/appearance/night-mode" -f $darkLuma)
+                    Send-DeepLink -WorkDir $workUser -Url "fdb://settings/appearance/night-mode" -WaitMs 1400
+                    [FdbWinCapture]::FocusWindow($hwnd1)
+                    $toggledDark = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelNightMode, "Night Mode")
+                    & $confirmAutoNightDialog
+                    Press-Escape -Hwnd $hwnd1 -Times 2 -DelayMs 700
+                    Send-DeepLink -WorkDir $workUser -Url "fdb://resolve?domain=$secondaryUser" -WaitMs 1600
+                    Capture-Screen -Hwnd $hwnd1 -FileName "34b_r24_dark_mode_main_chat.png" -Required $false | Out-Null
+                    $darkLuma = Measure-PngMeanLuminance -FileName "34b_r24_dark_mode_main_chat.png"
+                }
+
                 $darkDiff = Measure-PngDiffRatio -FileA "34_g9_back_to_chat_verified.png" -FileB "34b_r24_dark_mode_main_chat.png"
-                Write-Host ("[R24-CHECK] DarkMode: ToggleClicked={0}, DiffVsLight={1:P2}" -f $toggledDark, $darkDiff)
+                Write-Host ("[R25-CHECK] DarkMode: ToggleClicked={0}, LightLuma={1:N1}, DarkLuma={2:N1}, DiffVsLight={3:P2}" -f $toggledDark, $lightLuma, $darkLuma, $darkDiff)
+                if ($darkLuma -lt 0 -or $darkLuma -ge 110.0) {
+                    throw ("[UIA-AUDIT FAIL] Step 34b Dark Mode luminance too bright (DarkLuma={0:N1}, LightLuma={1:N1}, Diff={2:P2})" -f $darkLuma, $lightLuma, $darkDiff)
+                }
             } catch {
                 Write-Warning "[WARN] Step 34b dark mode capture error: $_"
                 Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 500
+                if ("$_" -match "UIA-AUDIT FAIL") { throw }
             }
         } catch {
             Write-Warning "[WARN] Session 1 primary member sequence error: $_"

@@ -2413,7 +2413,19 @@ void WebViewInstance::botSetEmojiStatus(
 void WebViewInstance::botDownloadFile(
 		Ui::BotWebView::DownloadFileRequest request) {
 	const auto callback = request.callback;
-	if (_confirmingDownload || !_panel) {
+	const auto &cfg = _session->appConfig();
+	const auto parsedUrl = QUrl(request.url.trimmed());
+	const auto scheme = parsedUrl.isValid()
+		? parsedUrl.scheme().toLower()
+		: QString();
+	const auto isHttpUrl = parsedUrl.isValid()
+		&& !parsedUrl.host().isEmpty()
+		&& (scheme == u"https"_q || scheme == u"http"_q);
+	if (_confirmingDownload
+		|| !_panel
+		|| !cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)
+		|| !isHttpUrl) {
 		callback(false);
 		return;
 	}

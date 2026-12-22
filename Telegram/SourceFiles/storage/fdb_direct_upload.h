@@ -1040,8 +1040,9 @@ private:
 		if (retries < kMaxPartRetries) {
 			++retries;
 			if (_mode == Mode::OssPresigned && status == 403) {
-				// Refresh presigned URL via /presign in case 15-min TTL elapsed.
-				_presignedUrls.remove(partNumber);
+				// Clear all cached presigned URLs via /presign in case 15-min
+				// TTL elapsed so the remaining batch refreshes in one request.
+				_presignedUrls.clear();
 			}
 			_delayedRetries.push_back(DelayedRetry{
 				.partNumber = partNumber,

@@ -242,62 +242,12 @@ Result ShowLogOutMenu(const Context &ctx) {
 	return Result::Handled;
 }
 
-Result ShowPasskeys(const Context &ctx, bool highlightCreate) {
-	Q_UNUSED(highlightCreate);
-	if (!ctx.controller) {
-		return Result::NeedsAuth;
-	}
-	return Result::Unsupported;
-}
-
 Result ShowAutoDeleteSetCustom(const Context &ctx) {
 	if (!ctx.controller) {
 		return Result::NeedsAuth;
 	}
 	ctx.controller->setHighlightControlId(u"auto-delete/set-custom"_q);
 	ctx.controller->showSettings(::Settings::GlobalTTLId());
-	return Result::Handled;
-}
-
-Result ShowLoginEmail(const Context &ctx) {
-	if (!ctx.controller) {
-		return Result::NeedsAuth;
-	}
-	const auto controller = ctx.controller;
-	controller->session().api().cloudPassword().reload();
-	controller->uiShow()->show(Box([=](not_null<Ui::GenericBox*> box) {
-		{
-			box->getDelegate()->setTitle(
-				controller->session().api().cloudPassword().state(
-				) | rpl::map([](const Core::CloudPasswordState &state) {
-					return state.loginEmailPattern;
-				}) | rpl::map([](QString email) {
-					if (email.contains(' ')) {
-						return tr::lng_settings_cloud_login_email_section_title(
-							tr::now,
-							tr::rich);
-					}
-					return Ui::Text::WrapEmailPattern(std::move(email));
-				}));
-			for (const auto &child : ranges::views::reverse(
-					box->parentWidget()->children())) {
-				if (child && child->isWidgetType()) {
-					(static_cast<QWidget*>(child))->setAttribute(
-						Qt::WA_TransparentForMouseEvents);
-					break;
-				}
-			}
-		}
-		Ui::ConfirmBox(box, Ui::ConfirmBoxArgs{
-			.text = tr::lng_settings_cloud_login_email_box_about(),
-			.confirmed = [=](Fn<void()> close) {
-				controller->showSettings(::Settings::CloudLoginEmailId());
-				controller->window().activate();
-				close();
-			},
-			.confirmText = tr::lng_settings_cloud_login_email_box_ok(),
-		});
-	}));
 	return Result::Handled;
 }
 
@@ -657,23 +607,17 @@ void RegisterSettingsHandlers(Router &router) {
 	});
 	router.add(u"settings"_q, {
 		.path = u"privacy/2sv/change-email"_q,
-		.action = CodeBlock{ [=](const Context &ctx) {
-			return openCloudPassword(ctx, u"2sv/change-email"_q);
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"privacy/passkey"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			return ShowPasskeys(ctx, false);
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
 		.path = u"privacy/passkey/create"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			return ShowPasskeys(ctx, true);
-		}},
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {
@@ -2076,7 +2020,7 @@ void RegisterSettingsHandlers(Router &router) {
 
 	router.add(u"settings"_q, {
 		.path = u"login_email"_q,
-		.action = CodeBlock{ ShowLoginEmail },
+		.action = CodeBlock{ ShowUnsupportedFeature },
 	});
 
 	router.add(u"settings"_q, {

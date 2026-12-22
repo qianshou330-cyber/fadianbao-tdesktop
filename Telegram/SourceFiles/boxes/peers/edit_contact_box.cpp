@@ -625,26 +625,7 @@ void Controller::setupPhotoButtons() {
 	const auto inner = _box->verticalLayout();
 	Ui::AddSkip(inner);
 
-	const auto suggestBirthdayWrap = inner->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			inner,
-			object_ptr<Ui::VerticalLayout>(inner)));
-
-	const auto suggestBirthdayButton = Settings::AddButtonWithIcon(
-		suggestBirthdayWrap->entity(),
-		tr::lng_suggest_birthday(),
-		st::settingsButtonLight,
-		{ &st::editContactSuggestBirthday });
-	suggestBirthdayButton->setClickedCallback([=] {
-		Core::App().openInternalUrl(
-			u"internal:edit_birthday:suggest:%1"_q.arg(
-				peerToUser(_user->id).bare),
-			QVariant::fromValue(ClickHandlerContext{
-				.sessionWindow = base::make_weak(_window),
-			}));
-	});
-	suggestBirthdayWrap->toggleOn(rpl::single(!_user->birthday().valid()
-		&& !_user->starsPerMessageChecked()));
+	// FaDianBao (R25-WIN-12): Suggest birthday is not supported in private deployments.
 
 	_suggestIcon = Ui::MakeAnimatedIcon({
 		.generator = [] {

@@ -879,9 +879,15 @@ void MainMenu::setupMenu() {
 				_nightThemeSwitch.callOnce(st::mainMenu.itemToggle.duration);
 			}
 		};
+		const auto cancelled = [weak, night] {
+			if (weak) {
+				weak->_nightThemeSwitches.fire(!night);
+			}
+		};
 		Window::Theme::ToggleNightModeWithConfirmation(
 			&_controller->window(),
-			toggle);
+			toggle,
+			cancelled);
 	}, _nightThemeToggle->lifetime());
 
 	Core::App().settings().systemDarkModeValue(

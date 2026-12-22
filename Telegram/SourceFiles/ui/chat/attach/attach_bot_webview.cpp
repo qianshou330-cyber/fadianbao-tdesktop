@@ -2497,6 +2497,8 @@ void Panel::fillNativePanelMenu(const Ui::Menu::MenuCallback &callback) {
 		.reload = [=] {
 			if (_webview && _webview->window.widget()) {
 				_webview->window.reload();
+			} else if (!IsHttpUrl(url)) {
+				LOG(("BotWebView Error: Blocked non-HTTP reload url."));
 			} else if (const auto params = _delegate->botThemeParams()
 				; createWebview(params)) {
 				showWebviewProgress();
@@ -2545,6 +2547,10 @@ void Panel::fillNativePanelMenu(const Ui::Menu::MenuCallback &callback) {
 }
 
 bool Panel::showWebview(Args &&args, const Webview::ThemeParams &params) {
+	if (!IsHttpUrl(args.url)) {
+		LOG(("BotWebView Error: Blocked non-HTTP initial url."));
+		return false;
+	}
 	_bottomText = std::move(args.bottom);
 	_externalUrl = args.url;
 	if (!args.fallbackUrl.trimmed().isEmpty()) {
@@ -3495,9 +3501,27 @@ bool Panel::createWebview(const Webview::ThemeParams &params) {
 		if (_delegate->botHandleLocalUri(uri, false)) {
 			return false;
 		} else if (newWindow) {
+			if (IsHttpUrl(uri) && _delegate->botValidateExternalLink(uri)) {
+				const auto safeUrl = SanitizeExternalBrowserUrl(uri);
+				if (IsHttpUrl(safeUrl)) {
+					crl::on_main(this, [=] {
+						requestOpenLink(safeUrl, [=] {
+							File::OpenUrl(safeUrl);
+						});
+					});
+				}
+			} else {
+				LOG(("BotWebView Error: Blocked unsafe newWindow uri."));
+			}
+			return false;
+		}
+		const auto trimmed = uri.trimmed();
+		if (IsHttpUrl(trimmed)
+			|| trimmed.compare(u"about:blank"_q, Qt::CaseInsensitive) == 0) {
 			return true;
 		}
-		return true;
+		LOG(("BotWebView Error: Blocked non-HTTP webview navigation."));
+		return false;
 	});
 	raw->setNavigationStartHandler([=] {
 		showWebviewProgress();

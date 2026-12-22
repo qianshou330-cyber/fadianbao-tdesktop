@@ -794,35 +794,7 @@ void BuildSecuritySection(
 		});
 	}
 
-	{
-		auto loginEmailShown = session->api().cloudPassword().state(
-		) | rpl::map([](const Core::CloudPasswordState &state) {
-			return !state.loginEmailPattern.isEmpty();
-		}) | rpl::distinct_until_changed();
-
-		auto loginEmailLabel = session->api().cloudPassword().state(
-		) | rpl::map([](const Core::CloudPasswordState &state) {
-			auto email = state.loginEmailPattern;
-			if (email.contains(' ')) {
-				return tr::lng_settings_cloud_password_off(tr::now);
-			}
-			return Ui::Text::WrapEmailPattern(
-				email.replace(QRegularExpression("\\*{4,}"), "****")).text;
-		});
-
-		builder.addButton({
-			.id = u"security/login_email"_q,
-			.title = tr::lng_settings_cloud_login_email_section_title(),
-			.st = &st::settingsButtonRightLabelSpoiler,
-			.icon = { &st::menuIconRecoveryEmail },
-			.label = std::move(loginEmailLabel),
-			.onClick = [=] {
-				UrlClickHandler::Open(u"fdb://settings/login_email"_q);
-			},
-			.keywords = { u"email"_q, u"login"_q },
-			.shown = std::move(loginEmailShown),
-		});
-	}
+	// FaDianBao (R25-WIN-06): Login email is not supported in private deployments.
 
 	auto blockedCount = rpl::combine(
 		session->api().blockedPeers().slice(
