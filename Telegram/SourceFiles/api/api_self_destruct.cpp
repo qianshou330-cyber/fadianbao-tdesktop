@@ -8,11 +8,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_self_destruct.h"
 
 #include "apiwrap.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 
 namespace Api {
 
 SelfDestruct::SelfDestruct(not_null<ApiWrap*> api)
-: _api(&api->instance()) {
+: _session(&api->session())
+, _api(&api->instance()) {
 }
 
 void SelfDestruct::reload() {
@@ -62,6 +65,9 @@ void SelfDestruct::updateAccountTTL(int days) {
 }
 
 void SelfDestruct::updateDefaultHistoryTTL(TimeId period) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_auto_delete"_q, true)) {
+		return;
+	}
 	_api.request(_defaultHistoryTTL.requestId).cancel();
 	_defaultHistoryTTL.requestId = _api.request(
 		MTPmessages_SetDefaultHistoryTTL(MTP_int(period))

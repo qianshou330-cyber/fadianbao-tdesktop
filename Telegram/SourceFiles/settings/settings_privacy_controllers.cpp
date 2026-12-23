@@ -706,7 +706,8 @@ object_ptr<Ui::RpWidget> LastSeenPrivacyController::setupBelowWidget(
 	Ui::AddDividerText(
 		content,
 		tr::lng_edit_lastseen_hide_read_time_about());
-	if (!controller->session().premium()) {
+	if (controller->session().premiumPossible()
+		&& !controller->session().premium()) {
 		Ui::AddSkip(content);
 		content->add(object_ptr<Ui::SettingsButton>(
 			content,

@@ -1781,6 +1781,10 @@ void OverlayWidget::updateControls() {
 			_docSaveAs->hide();
 			_docCancel->moveToLeft(_docRect.x() + 2 * st::mediaviewFilePadding + st::mediaviewFileIconSize, _docRect.y() + st::mediaviewFilePadding + st::mediaviewFileLinksTop);
 			_docCancel->show();
+		} else if (hasCopyMediaRestriction()) {
+			_docDownload->hide();
+			_docSaveAs->hide();
+			_docCancel->hide();
 		} else {
 			if (_documentMedia->loaded(true)) {
 				_docDownload->hide();

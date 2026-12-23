@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/local_url_handlers.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/web_proxy/web_proxy_transport.h"
 #include "mtproto/facade.h"
@@ -2276,6 +2277,15 @@ void ProxiesBoxController::ShowApplyConfirmation(
 		Window::SessionController *controller,
 		Type type,
 		const QMap<QString, QString> &fields) {
+	const auto &account = controller
+		? controller->session().account()
+		: Core::App().activeAccount();
+	if (!account.appConfig().get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
+		if (controller) {
+			controller->showToast(u"管理员已关闭自定义代理功能"_q);
+		}
+		return;
+	}
 	const auto proxy = ProxyDataFromFields(type, fields);
 	if (!proxy) {
 		const auto status = proxy.status();
@@ -2704,6 +2714,9 @@ void ProxiesBoxController::shareItems(const base::flat_set<int> &ids) {
 }
 
 void ProxiesBoxController::applyItem(int id) {
+	if (!_account->appConfig().get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
+		return;
+	}
 	auto item = findById(id);
 	if (_settings.isEnabled() && (_settings.selected() == item->data)) {
 		return;
@@ -2878,6 +2891,9 @@ bool ProxiesBoxController::contains(const ProxyData &proxy) const {
 }
 
 void ProxiesBoxController::addNewItem(const ProxyData &proxy) {
+	if (!_account->appConfig().get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
+		return;
+	}
 	_settings.addToList(proxy);
 
 	_list.push_back({ ++_idCounter, proxy });
@@ -2889,6 +2905,11 @@ bool ProxiesBoxController::setProxySettings(ProxyData::Settings value) {
 	if (_settings.settings() == value) {
 		return true;
 	} else if (value == ProxyData::Settings::Enabled) {
+		if (!_account->appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false)) {
+			return false;
+		}
 		if (_settings.list().empty()) {
 			return false;
 		} else if (!_settings.selected()) {
@@ -3014,6 +3035,12 @@ void ProxiesBoxController::share(const ProxyData &proxy, bool qr) {
 void ProxiesBoxController::Show(
 		not_null<Window::SessionController*> controller,
 		const QString &highlightId) {
+	if (!controller->session().appConfig().get<bool>(
+			u"fdb_allow_custom_proxy"_q,
+			false)) {
+		controller->showToast(u"管理员已关闭自定义代理功能"_q);
+		return;
+	}
 	controller->show(
 		CreateOwningBox(&controller->session().account(), highlightId));
 }

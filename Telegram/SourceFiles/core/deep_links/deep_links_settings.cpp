@@ -259,6 +259,12 @@ Result ShowAutoDeleteSetCustom(const Context &ctx) {
 	if (!ctx.controller) {
 		return Result::NeedsAuth;
 	}
+	if (!ctx.controller->session().appConfig().get<bool>(
+			u"fdb_allow_auto_delete"_q,
+			true)) {
+		ctx.controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+		return Result::Handled;
+	}
 	ctx.controller->setHighlightControlId(u"auto-delete/set-custom"_q);
 	ctx.controller->showSettings(::Settings::GlobalTTLId());
 	return Result::Handled;
@@ -602,7 +608,19 @@ void RegisterSettingsHandlers(Router &router) {
 
 	router.add(u"settings"_q, {
 		.path = u"privacy/auto-delete"_q,
-		.action = SettingsSection{ ::Settings::GlobalTTLId() },
+		.action = CodeBlock{ [](const Context &ctx) {
+			if (!ctx.controller) {
+				return Result::NeedsAuth;
+			}
+			if (!ctx.controller->session().appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				ctx.controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				return Result::Handled;
+			}
+			ctx.controller->showSettings(::Settings::GlobalTTLId());
+			return Result::Handled;
+		} },
 	});
 
 	const auto openCloudPassword = [](const Context &ctx, const QString &highlight) {
@@ -1235,34 +1253,37 @@ void RegisterSettingsHandlers(Router &router) {
 		},
 	});
 
+	const auto showProxy = [](
+			const Context &ctx,
+			const QString &highlight = QString()) {
+		if (!ctx.controller) {
+			return Result::NeedsAuth;
+		}
+		if (!ctx.controller->session().appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false)) {
+			ctx.controller->showToast(u"管理员已关闭自定义代理功能"_q);
+			return Result::Handled;
+		}
+		ProxiesBoxController::Show(ctx.controller, highlight);
+		return Result::Handled;
+	};
 	router.add(u"settings"_q, {
 		.path = u"data/proxy"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			ProxiesBoxController::Show(ctx.controller);
-			return Result::Handled;
+		.action = CodeBlock{ [=](const Context &ctx) {
+			return showProxy(ctx);
 		}},
 	});
 	router.add(u"settings"_q, {
 		.path = u"data/proxy/add-proxy"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			ProxiesBoxController::Show(ctx.controller, u"proxy/add-proxy"_q);
-			return Result::Handled;
+		.action = CodeBlock{ [=](const Context &ctx) {
+			return showProxy(ctx, u"proxy/add-proxy"_q);
 		}},
 	});
 	router.add(u"settings"_q, {
 		.path = u"data/proxy/share-list"_q,
-		.action = CodeBlock{ [](const Context &ctx) {
-			if (!ctx.controller) {
-				return Result::NeedsAuth;
-			}
-			ProxiesBoxController::Show(ctx.controller, u"proxy/share-list"_q);
-			return Result::Handled;
+		.action = CodeBlock{ [=](const Context &ctx) {
+			return showProxy(ctx, u"proxy/share-list"_q);
 		}},
 	});
 

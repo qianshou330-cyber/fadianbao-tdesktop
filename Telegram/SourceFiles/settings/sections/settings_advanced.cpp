@@ -134,10 +134,23 @@ void BuildDataStorageSection(SectionBuilder &builder) {
 			tr::lng_connection_auto_connecting() | rpl::to_empty
 		) | rpl::map(connectionType),
 		.onClick = [=] {
+			if (!account->appConfig().get<bool>(
+					u"fdb_allow_custom_proxy"_q,
+					false)) {
+				controller->showToast(u"管理员已关闭自定义代理功能"_q);
+				return;
+			}
 			controller->window().show(
 				ProxiesBoxController::CreateOwningBox(account));
 		},
 		.keywords = { u"connection"_q, u"proxy"_q, u"network"_q, u"vpn"_q },
+		.shown = rpl::single(rpl::empty) | rpl::then(
+			account->appConfig().refreshed()
+		) | rpl::map([=] {
+			return account->appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false);
+		}) | rpl::distinct_until_changed(),
 	});
 
 	const auto showDownloadPath = container
@@ -1495,8 +1508,12 @@ void SetupConnectionType(
 				: tr::lng_connection_proxy(tr::now, lt_transport, transport);
 		}
 	};
+	const auto wrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
 	const auto button = AddButtonWithLabel(
-		container,
+		wrap->entity(),
 		tr::lng_settings_connection_type(),
 		rpl::merge(
 			Core::App().settings().proxy().connectionTypeChanges(),
@@ -1505,8 +1522,22 @@ void SetupConnectionType(
 		st::settingsButton,
 		{ &st::menuIconNetwork });
 	button->addClickHandler([=] {
+		if (!account->appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false)) {
+			controller->showToast(u"管理员已关闭自定义代理功能"_q);
+			return;
+		}
 		controller->show(ProxiesBoxController::CreateOwningBox(account));
 	});
+	wrap->setDuration(0)->toggleOn(
+		rpl::single(rpl::empty) | rpl::then(
+			account->appConfig().refreshed()
+		) | rpl::map([=] {
+			return account->appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false);
+		}) | rpl::distinct_until_changed());
 }
 
 bool HasUpdate() {

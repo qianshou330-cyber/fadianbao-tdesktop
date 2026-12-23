@@ -290,7 +290,7 @@ Tasks::Task::Task(
 , _field(
 	Ui::CreateChild<Ui::InputField>(
 		_content.get(),
-		session->user()->isPremium()
+		session->appConfig().get<bool>(u"fdb_allow_todo_lists"_q, true)
 			? st::createTodoOptionField
 			: st::createPollOptionField,
 		Ui::InputField::Mode::MultiLine,
@@ -936,7 +936,9 @@ not_null<Ui::InputField*> EditTodoListBox::setupTitle(
 	using namespace Settings;
 
 	const auto session = &_controller->session();
-	const auto isPremium = session->premium();
+	const auto isPremium = session->appConfig().get<bool>(
+		u"fdb_allow_todo_lists"_q,
+		true);
 	const auto title = container->add(
 		object_ptr<Ui::InputField>(
 			container,
@@ -1243,7 +1245,9 @@ object_ptr<Ui::RpWidget> AddTodoListTasksBox::setupContent() {
 	auto result = object_ptr<Ui::VerticalLayout>(this);
 	const auto container = result.data();
 
-	if (_controller->session().premium()) {
+	if (_controller->session().appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)) {
 		_emojiPanel = MakeEmojiPanel(
 			getDelegate()->outerContainer(),
 			_controller);

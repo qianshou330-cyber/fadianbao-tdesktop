@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/business/settings_location.h"
 #include "settings/business/settings_quick_replies.h"
 #include "settings/business/settings_working_hours.h"
+#include "settings/sections/settings_folders.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_premium_common.h"
@@ -225,6 +226,12 @@ void AddBusinessSummary(
 					true)) {
 				continue;
 			}
+			if (key == u"folder_tags"_q
+				&& !session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				continue;
+			}
 			auto it = entryMap.find(key);
 			if (it == end(entryMap)) {
 				continue;
@@ -286,6 +293,12 @@ void BuildBusinessFeatures(SectionBuilder &builder) {
 		if (key == u"quick_replies"_q
 			&& !session->appConfig().get<bool>(
 				u"fdb_allow_quick_replies"_q,
+				true)) {
+			continue;
+		}
+		if (key == u"folder_tags"_q
+			&& !session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
 				true)) {
 			continue;
 		}
@@ -451,7 +464,12 @@ void BuildBusinessSectionContent(
 
 			const auto showFeature = [=](PremiumFeature feature) {
 				if (feature == PremiumFeature::FilterTags) {
-					ShowPremiumPreviewToBuy(controller, feature);
+					if (!session->appConfig().get<bool>(
+							u"fdb_allow_chat_folders"_q,
+							true)) {
+						return;
+					}
+					showOther(FoldersId());
 					return;
 				}
 				showOther([&] {
@@ -518,7 +536,15 @@ void BuildBusinessSectionContent(
 
 			AddBusinessSummary(content, controller, state, [=](PremiumFeature feature) {
 				const auto alwaysAvailable
-					= (feature == PremiumFeature::BusinessBots);
+					= (feature == PremiumFeature::BusinessBots)
+					|| (feature == PremiumFeature::QuickReplies
+						&& session->appConfig().get<bool>(
+							u"fdb_allow_quick_replies"_q,
+							true))
+					|| (feature == PremiumFeature::FilterTags
+						&& session->appConfig().get<bool>(
+							u"fdb_allow_chat_folders"_q,
+							true));
 				if (!alwaysAvailable && !session->premium()) {
 					ShowPremiumPreviewToBuy(controller, feature, nullptr);
 					return;

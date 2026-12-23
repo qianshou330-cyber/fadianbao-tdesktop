@@ -177,6 +177,11 @@ UserData::UserData(not_null<Data::Session*> owner, PeerId id)
 UserData::~UserData() = default;
 
 bool UserData::canShareThisContact() const {
+	if (!session().appConfig().get<bool>(
+			u"fdb_allow_contact_share"_q,
+			false)) {
+		return false;
+	}
 	return canShareThisContactFast()
 		|| !owner().findContactPhone(peerToUser(id)).isEmpty();
 }

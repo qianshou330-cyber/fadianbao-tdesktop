@@ -454,12 +454,16 @@ bool CanReportBot(not_null<UserData*> user) {
 }
 
 rpl::producer<bool> CanShareContactValue(not_null<UserData*> user) {
-	return user->session().changes().peerFlagsValue(
-		user,
-		UpdateFlag::CanShareContact
-	) | rpl::map([=] {
+	return rpl::combine(
+		user->session().changes().peerFlagsValue(
+			user,
+			UpdateFlag::CanShareContact
+		),
+		rpl::single(rpl::empty)
+			| rpl::then(user->session().appConfig().refreshed())
+	) | rpl::map([=](auto, rpl::empty_value) {
 		return user->canShareThisContact();
-	});
+	}) | rpl::distinct_until_changed();
 }
 
 rpl::producer<bool> CanAddContactValue(not_null<UserData*> user) {

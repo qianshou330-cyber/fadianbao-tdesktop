@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/view/reactions/history_view_reactions.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/effects/animation_value.h"
 #include "ui/text/text_utilities.h"
@@ -40,17 +41,6 @@ namespace {
 		result.append(QString::number(tag.count));
 	}
 	return TextUtilities::SingleLine(result);
-}
-
-[[nodiscard]] ClickHandlerPtr MakePromoLink() {
-	return std::make_shared<LambdaClickHandler>([=](ClickContext context) {
-		const auto my = context.other.value<ClickHandlerContext>();
-		if (const auto controller = my.sessionWindow.get()) {
-			ShowPremiumPreviewBox(
-				controller,
-				PremiumFeature::TagsForMessages);
-		}
-	});
 }
 
 [[nodiscard]] Ui::Text::String FillAdditionalText(int width) {
@@ -90,13 +80,20 @@ SearchTags::SearchTags(
 	std::vector<Data::ReactionId> selected)
 : _owner(owner)
 , _added(selected) {
+	auto allowSavedTags = rpl::single(rpl::empty)
+		| rpl::then(owner->session().appConfig().refreshed())
+		| rpl::map([=] {
+			return owner->session().appConfig().get<bool>(
+				u"fdb_allow_saved_messages"_q,
+				true);
+		}) | rpl::distinct_until_changed();
 	rpl::combine(
 		std::move(tags),
-		Data::AmPremiumValue(&owner->session())
+		std::move(allowSavedTags)
 	) | rpl::on_next([=](
 			const std::vector<Data::Reaction> &list,
-			bool premium) {
-		fill(list, premium);
+			bool allowed) {
+		fill(list, allowed);
 	}, _lifetime);
 
 	// Mark the `selected` reactions as selected in `_tags`.
@@ -117,17 +114,21 @@ SearchTags::~SearchTags() = default;
 
 void SearchTags::fill(
 		const std::vector<Data::Reaction> &list,
-		bool premium) {
+		bool allowed) {
 	const auto selected = collectSelected();
 	_tags.clear();
+	if (!allowed) {
+		if (_width > 0) {
+			layout();
+			_repaintRequests.fire({});
+		}
+		return;
+	}
 	_tags.reserve(list.size());
 	const auto link = [&](Data::ReactionId id) {
 		return std::make_shared<GenericClickHandler>(crl::guard(this, [=](
 				ClickContext context) {
-			if (!premium) {
-				MakePromoLink()->onClick(context);
-				return;
-			} else if (context.button == Qt::RightButton) {
+			if (context.button == Qt::RightButton) {
 				_menuRequests.fire_copy(id);
 				return;
 			}
@@ -161,18 +162,6 @@ void SearchTags::fill(
 			_owner->reactions().preloadReactionImageFor(id);
 		}
 	};
-	if (!premium) {
-		const auto text = (list.empty() && _added.empty())
-			? tr::lng_add_tag_button(tr::now)
-			: tr::lng_unlock_tags(tr::now);
-		_tags.push_back({
-			.id = Data::ReactionId(),
-			.text = text,
-			.textWidth = st::reactionInlineTagFont->width(text),
-			.link = MakePromoLink(),
-			.promo = true,
-		});
-	}
 	for (const auto &reaction : list) {
 		if (reaction.count > 0
 			|| ranges::contains(_added, reaction.id)

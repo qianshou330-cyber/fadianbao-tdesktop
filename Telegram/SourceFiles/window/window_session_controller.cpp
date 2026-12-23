@@ -1402,6 +1402,13 @@ void SessionNavigation::showRepliesForMessage(
 		MsgId rootId,
 		MsgId commentId,
 		const SectionShow &params) {
+	if (history->peer->isBroadcast()
+		&& !_session->appConfig().get<bool>(
+			u"fdb_allow_channel_comments"_q,
+			true)) {
+		showToast(u"管理员已关闭频道评论区功能"_q);
+		return;
+	}
 	if (const auto topic = history->peer->forumTopicFor(rootId)) {
 		auto replies = topic->replies();
 		if (replies->unreadCountKnown()) {

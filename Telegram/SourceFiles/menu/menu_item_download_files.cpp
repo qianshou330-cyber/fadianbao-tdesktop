@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_inner_widget.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "storage/storage_account.h"
@@ -255,6 +256,12 @@ void AddAction(
 		};
 		const auto controller = weak.get();
 		if (!controller) {
+			return;
+		}
+		if (!controller->session().appConfig().get<bool>(
+				u"fdb_allow_media_download"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭媒体下载与保存功能"_q);
 			return;
 		}
 		if (Core::App().settings().askDownloadPath()) {

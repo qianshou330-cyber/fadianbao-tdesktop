@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -1539,7 +1540,11 @@ void LanguageBox::prepare() {
 }
 
 void LanguageBox::showFinished() {
-	if (_controller && !_highlightId.isEmpty()) {
+	if (_controller
+		&& !_highlightId.isEmpty()
+		&& _controller->session().appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true)) {
 		if (const auto window = Core::App().findWindow(this)) {
 			window->checkHighlightControl(
 				u"language/show-button"_q,
@@ -1558,9 +1563,24 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	if (!_controller) {
 		return;
 	}
-	const auto translateEnabled = container->add(
-		object_ptr<Ui::SettingsButton>(
+	const auto translateWrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto inner = translateWrap->entity();
+	const auto session = &_controller->session();
+	translateWrap->setDuration(0)->toggleOn(
+		rpl::single(rpl::empty) | rpl::then(
+			session->appConfig().refreshed()
+		) | rpl::map([=] {
+			return session->appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true);
+		}) | rpl::distinct_until_changed());
+
+	const auto translateEnabled = inner->add(
+		object_ptr<Ui::SettingsButton>(
+			inner,
 			tr::lng_translate_settings_show(),
 			st::settingsButtonNoIcon))->toggleOn(
 				rpl::single(Core::App().settings().translateButtonEnabled()));
@@ -1575,10 +1595,10 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	}, translateEnabled->lifetime());
 
 	if (Platform::IsTranslateProviderAvailable()) {
-		const auto platformTranslateWrap = container->add(
+		const auto platformTranslateWrap = inner->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-				container,
-				object_ptr<Ui::VerticalLayout>(container)));
+				inner,
+				object_ptr<Ui::VerticalLayout>(inner)));
 		platformTranslateWrap->toggle(
 			translateEnabled->toggled(),
 			anim::type::instant);
@@ -1609,8 +1629,8 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 		}
 	}
 
-	const auto translateChat = container->add(object_ptr<Ui::SettingsButton>(
-		container,
+	const auto translateChat = inner->add(object_ptr<Ui::SettingsButton>(
+		inner,
 		tr::lng_translate_settings_chat(),
 		st::settingsButtonNoIcon
 	))->toggleOn(Core::App().settings().translateChatEnabledValue());
@@ -1625,10 +1645,10 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	}, translateChat->lifetime());
 
 	using Languages = std::vector<LanguageId>;
-	const auto translateSkipWrap = container->add(
+	const auto translateSkipWrap = inner->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			container,
-			object_ptr<Ui::VerticalLayout>(container)));
+			inner,
+			object_ptr<Ui::VerticalLayout>(inner)));
 	translateSkipWrap->toggle(
 		translateEnabled->toggled(),
 		anim::type::normal);
@@ -1651,8 +1671,8 @@ void LanguageBox::setupTop(not_null<Ui::VerticalLayout*> container) {
 	translateSkip->setClickedCallback([=] {
 		uiShow()->showBox(Ui::EditSkipTranslationLanguages());
 	});
-	Ui::AddSkip(container);
-	Ui::AddDividerText(container, tr::lng_translate_settings_about());
+	Ui::AddSkip(inner);
+	Ui::AddDividerText(inner, tr::lng_translate_settings_about());
 }
 
 void LanguageBox::keyPressEvent(QKeyEvent *e) {

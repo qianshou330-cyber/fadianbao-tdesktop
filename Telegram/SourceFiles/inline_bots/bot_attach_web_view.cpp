@@ -3234,6 +3234,12 @@ void ChooseAndSendLocation(
 		Api::SendAction action) {
 	const auto weak = base::make_weak(controller);
 	const auto session = &controller->session();
+	if (!session->appConfig().get<bool>(
+			u"fdb_allow_location_share"_q,
+			false)) {
+		controller->showToast(u"管理员已关闭发送位置功能"_q);
+		return;
+	}
 	if (const auto picker = session->locationPickers().lookup(action)) {
 		picker->activate();
 		return;
@@ -3363,7 +3369,8 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 	const auto session = &controller->session();
 	const auto locationType = ChatRestriction::SendOther;
 	const auto config = Ui::ResolveMapsConfig(session);
-	if (Data::CanSendAnyOf(peer, locationType, false)
+	if (session->appConfig().get<bool>(u"fdb_allow_location_share"_q, false)
+		&& Data::CanSendAnyOf(peer, locationType, false)
 		&& Ui::LocationPicker::Available(config)) {
 		raw->addAction(tr::lng_maps_point(tr::now), [=] {
 			Ui::PreventDelayedActivation();

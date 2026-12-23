@@ -21,6 +21,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "info/profile/info_profile_cover.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "mainwidget.h"
 #include "menu/menu_ttl_validator.h"
 #include "ui/chat/chat_style.h"
@@ -884,13 +886,21 @@ TextState Service::textState(QPoint point, StateRequest request) const {
 					result.link = call->link;
 				}
 			} else if (const auto theme = item->Get<HistoryServiceChatThemeChange>()) {
-				result.link = theme->link;
+				if (history()->session().appConfig().get<bool>(
+						u"fdb_allow_chat_themes"_q,
+						true)) {
+					result.link = theme->link;
+				}
 			} else if (const auto ttl = item->Get<HistoryServiceTTLChange>()) {
 				if (TTLMenu::TTLValidator(nullptr, history()->peer).can()) {
 					result.link = ttl->link;
 				}
 			} else if (const auto same = item->Get<HistoryServiceSameBackground>()) {
-				result.link = same->lnk;
+				if (history()->session().appConfig().get<bool>(
+						u"fdb_allow_chat_themes"_q,
+						true)) {
+					result.link = same->lnk;
+				}
 			} else if (const auto results = item->Get<HistoryServiceGiveawayResults>()) {
 				result.link = results->lnk;
 			} else if (const auto custom = item->Get<HistoryServiceCustomLink>()) {

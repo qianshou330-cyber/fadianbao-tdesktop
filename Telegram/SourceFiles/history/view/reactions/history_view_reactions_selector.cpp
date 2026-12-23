@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "menu/menu_send.h"
@@ -1504,17 +1505,12 @@ auto AttachSelectorToMenu(
 }
 
 TextWithEntities ItemReactionsAbout(not_null<HistoryItem*> item) {
-	return !item->reactionsAreTags()
+	return (!item->reactionsAreTags()
+		|| !item->history()->session().appConfig().get<bool>(
+			u"fdb_allow_saved_messages"_q,
+			true))
 		? TextWithEntities()
-		: item->history()->session().premium()
-		? TextWithEntities{ tr::lng_add_tag_about(tr::now) }
-		: tr::lng_subscribe_tag_about(
-			tr::now,
-			lt_link,
-			tr::link(
-				tr::lng_subscribe_tag_link(tr::now),
-				u"internal:about_tags"_q),
-			tr::marked);
+		: TextWithEntities{ tr::lng_add_tag_about(tr::now) };
 }
 
 } // namespace HistoryView::Reactions

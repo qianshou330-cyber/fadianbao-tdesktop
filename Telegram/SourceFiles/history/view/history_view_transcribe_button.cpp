@@ -332,29 +332,15 @@ void TranscribeButton::paint(
 }
 
 bool TranscribeButton::hasLock() const {
+	if (!_summarize) {
+		return false;
+	}
 	const auto session = &_item->history()->session();
 	if (session->premium()) {
 		return false;
 	}
 	const auto transcribes = &session->api().transcribes();
-	if (_summarize) {
-		return transcribes->summary(_item).premiumRequired;
-	}
-	if (session->appConfig().get<bool>(
-			u"fdb_allow_voice_transcription"_q,
-			false)) {
-		return false;
-	}
-	if (transcribes->onDevice(_item)
-		|| transcribes->freeFor(_item)
-		|| transcribes->trialsCount()) {
-		return false;
-	}
-	const auto until = transcribes->trialsRefreshAt();
-	if (!until || base::unixtime::now() >= until) {
-		return false;
-	}
-	return true;
+	return transcribes->summary(_item).premiumRequired;
 }
 
 void TranscribeButton::setOpened(bool opened, Fn<void()> update) {
@@ -396,42 +382,16 @@ ClickHandlerPtr TranscribeButton::link() {
 			}
 			return transcribes.toggle(item);
 		}
-		if (session->premium()
-			|| (!summarize && transcribes.onDevice(item))) {
-			return summarize
-				? transcribes.toggleSummary(item)
-				: transcribes.toggle(item);
+		if (session->premium()) {
+			return transcribes.toggleSummary(item);
 		}
 		const auto my = context.other.value<ClickHandlerContext>();
 		if (hasLock()) {
 			if (const auto controller = my.sessionWindow.get()) {
-				if (summarize) {
-					Settings::ShowPremium(controller, u"summary"_q);
-				} else {
-					ShowPremiumPreviewBox(
-						controller,
-						PremiumFeature::VoiceToText);
-				}
+				Settings::ShowPremium(controller, u"summary"_q);
 			}
 		} else {
-			const auto max = session->api().transcribes().trialsMaxLengthMs();
-			const auto doc = _item->media()
-				? _item->media()->document()
-				: nullptr;
-			if (doc && (doc->isVoiceMessage() || doc->isVideoMessage())) {
-				if (doc->duration() > max) {
-					if (const auto controller = my.sessionWindow.get()) {
-						controller->uiShow()->showToast(
-							tr::lng_audio_transcribe_long(tr::now));
-						return;
-					}
-				}
-			}
-			if (summarize) {
-				session->api().transcribes().toggleSummary(item);
-			} else {
-				session->api().transcribes().toggle(item);
-			}
+			transcribes.toggleSummary(item);
 		}
 	});
 	return _link;

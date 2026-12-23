@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "boxes/connection_box.h"
+#include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "storage/localstorage.h"
 #include "storage/storage_domain.h"
@@ -334,6 +336,11 @@ void ShowUndoToast(const QString &text, Fn<void()> undo) {
 }
 
 [[nodiscard]] QByteArray HandleProxyAdd(const QString &link) {
+	if (!App().activeAccount().appConfig().get<bool>(
+			u"fdb_allow_custom_proxy"_q,
+			false)) {
+		return Error(u"custom proxy disabled"_q);
+	}
 	const auto proxy = ProxiesBoxController::ProxyFromLink(link);
 	if (proxy.type == MTP::ProxyData::Type::None) {
 		return Error(u"invalid proxy link"_q);
@@ -410,6 +417,11 @@ void ShowUndoToast(const QString &text, Fn<void()> undo) {
 }
 
 [[nodiscard]] QByteArray HandleProxySelect(MTP::ProxyData proxy) {
+	if (!App().activeAccount().appConfig().get<bool>(
+			u"fdb_allow_custom_proxy"_q,
+			false)) {
+		return Error(u"custom proxy disabled"_q);
+	}
 	auto &proxies = App().settings().proxy();
 	const auto wasSelected = proxies.selected();
 	const auto wasSettings = proxies.settings();

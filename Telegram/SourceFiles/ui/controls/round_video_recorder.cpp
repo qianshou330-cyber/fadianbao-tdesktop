@@ -12,7 +12,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ffmpeg/ffmpeg_bytes_io_wrap.h"
 #include "ffmpeg/ffmpeg_utility.h"
 #include "media/audio/media_audio_capture.h"
-#include "ui/controls/round_video_recorder_data.h"
 #include "ui/image/image_prepare.h"
 #include "ui/arc_angles.h"
 #include "ui/dynamic_image.h"
@@ -42,14 +41,9 @@ constexpr auto kMinithumbsInRow = 16;
 constexpr auto kFadeDuration = crl::time(150);
 constexpr auto kSkipFrames = 8;
 constexpr auto kMinScale = 0.7;
-constexpr auto &kPlainLogoFrames = RoundVideoData::kLogoFrames;
-constexpr auto kLogoSize = RoundVideoData::kLogoSize;
-constexpr auto kLogoXShift = -10;
-constexpr auto kLogoYShift = 10;
 constexpr auto kOverlayOpacity = 0.1;
 constexpr auto kOverlayOpaque = 1. - kOverlayOpacity;
 constexpr auto kOverlayUVOpaque = 128 * kOverlayOpaque;
-constexpr auto kTextOpaque = 100;
 
 using namespace FFmpeg;
 
@@ -59,115 +53,6 @@ using namespace FFmpeg;
 	const auto outer = full - margin.top() - margin.bottom();
 	const auto inner = outer - 2 * st::msgWaveformMin;
 	return inner * style::DevicePixelRatio();
-}
-
-[[nodiscard]] QImage CircularTextImage(
-		const QString &text,
-		int width,
-		int height,
-		int radius,
-		float64 startAngle = 0.0,
-		float64 endAngle = 360.0,
-		const QColor &textColor = Qt::black,
-		const QColor &bgColor = Qt::white,
-		const QFont &font = QFont(),
-		bool reverseDirection = false) {
-	auto image = QImage(width, height, QImage::Format_ARGB32);
-	image.fill(bgColor);
-
-	auto painter = QPainter(&image);
-	painter.setRenderHint(QPainter::Antialiasing, true);
-	painter.setPen(textColor);
-	painter.setFont(font);
-
-	auto center = QPoint(width / 2, height / 2);
-	painter.translate(center);
-
-	if (endAngle < startAngle) {
-		std::swap(startAngle, endAngle);
-	}
-
-	const auto startRad = float64(startAngle - 90) * M_PI / 180.0;
-	const auto endRad = float64(endAngle - 90) * M_PI / 180.0;
-	const auto angleRange = float64(endRad) - float64(startRad);
-
-	const auto &metrics = QFontMetrics(font);
-
-	for (auto i = 0; i < text.length(); ++i) {
-		const auto ratio = (text.length() <= 1)
-			? 0.5
-			: reverseDirection
-			? 1.0 - static_cast<float64>(i) / (text.length() - 1)
-			: static_cast<float64>(i) / (text.length() - 1);
-
-		const auto angle = startRad + ratio * angleRange;
-
-		const auto x = radius * std::cos(angle);
-		const auto y = radius * std::sin(angle);
-
-		const auto degrees = (angle * 180.0 / M_PI) - 90;
-		painter.save();
-		painter.translate(x, y);
-		painter.rotate(degrees);
-		const auto offset = (i == text.length() - 1) ? 2. : 0.;
-		painter.drawText(
-			-metrics.horizontalAdvance(text[i]) / 2 + offset,
-			metrics.ascent() / 2,
-			QString(text[i]));
-		painter.restore();
-	}
-
-	return image;
-}
-
-using PrecomputedLogo = std::array<std::array<float, kLogoSize>, kLogoSize>;
-[[nodiscard]] const std::vector<PrecomputedLogo> &PrecomputedLogos() {
-	static std::vector<PrecomputedLogo> precomputedLogos;
-
-	if (!precomputedLogos.empty()) {
-		return precomputedLogos;
-	}
-	constexpr auto kAntialiasRadius = 0.4;
-	precomputedLogos.resize(kPlainLogoFrames.size());
-	const auto antialiasFactor = 1.0
-		/ (2. * kAntialiasRadius * kAntialiasRadius);
-
-	for (auto index = size_t(0); index < kPlainLogoFrames.size(); ++index) {
-		uint8_t logoFrame[kLogoSize][kLogoSize] = {{ 0 }};
-		RoundVideoData::DecompressLogoRLEFrame(
-			kPlainLogoFrames[index],
-			logoFrame);
-
-		for (auto y = 0; y < kLogoSize; ++y) {
-			for (auto x = 0; x < kLogoSize; ++x) {
-				auto blendedValue = 0.;
-				auto weightSum = 0.;
-
-				const auto minY = std::max(0, y - 1);
-				const auto maxY = std::min(kLogoSize - 1, y + 1);
-				const auto minX = std::max(0, x - 1);
-				const auto maxX = std::min(kLogoSize - 1, x + 1);
-
-				for (auto sampleY = minY; sampleY <= maxY; ++sampleY) {
-					const auto dy = sampleY - y;
-					for (auto sampleX = minX; sampleX <= maxX; ++sampleX) {
-						const auto dx = sampleX - x;
-						const auto distanceSq = dx * dx + dy * dy;
-						const auto weight
-							= std::exp(-distanceSq * antialiasFactor);
-
-						blendedValue += logoFrame[sampleY][sampleX] * weight;
-						weightSum += weight;
-					}
-				}
-
-				precomputedLogos[index][y][x] = (weightSum > 0)
-					? (blendedValue / weightSum)
-					: 0;
-			}
-		}
-	}
-	return precomputedLogos;
 }
 
 } // namespace
@@ -198,7 +83,6 @@ private:
 
 	void initEncoding();
 	void initCircleMask();
-	void initCircularTextAdd();
 	void initMinithumbsCanvas();
 	void maybeSaveMinithumb(
 		not_null<AVFrame*> frame,
@@ -280,9 +164,6 @@ private:
 
 	ReadBytesWrap _forConcat1, _forConcat2;
 
-	uint8_t _logoFrameCounter = 0;
-	std::vector<uint8_t> _circularTextAdd;
-
 	std::vector<bool> _circleMask; // Always nice to use vector<bool>! :D
 
 	base::ConcurrentTimer _timeoutTimer;
@@ -303,7 +184,6 @@ RoundVideoRecorder::Private::Private(
 , _timeoutTimer(_weak, [=] { timeout(); }) {
 	initEncoding();
 	initCircleMask();
-	initCircularTextAdd();
 	initMinithumbsCanvas();
 
 	_timeoutTimer.callOnce(kInitTimeout);
@@ -855,32 +735,6 @@ void RoundVideoRecorder::Private::initCircleMask() {
 	}
 }
 
-void RoundVideoRecorder::Private::initCircularTextAdd() {
-	constexpr auto kCircularTextRadius = kSide / 2 + 17;
-	constexpr auto kCircularTextStartAngle = 125;
-	constexpr auto kCircularTextEndAngle = 145;
-	const auto image = CircularTextImage(
-		u"Telegram"_q.toUpper(),
-		kSide,
-		kSide,
-		kCircularTextRadius,
-		kCircularTextStartAngle,
-		kCircularTextEndAngle,
-		Qt::white,
-		Qt::transparent,
-		st::roundVideoFont,
-		true);
-	_circularTextAdd.resize(kSide * kSide);
-	auto to = _circularTextAdd.data();
-	for (auto y = 0; y != kSide; ++y) {
-		const auto from = reinterpret_cast<const QRgb*>(
-			image.constScanLine(y));
-		for (auto x = 0; x != kSide; ++x) {
-			*to++ = uint8_t(qAlpha(from[x]) * kTextOpaque / 255);
-		}
-	}
-}
-
 void RoundVideoRecorder::Private::initMinithumbsCanvas() {
 	const auto width = kMinithumbsInRow * _minithumbSize;
 	const auto seconds = (kMaxDuration + 999) / 1000;
@@ -911,15 +765,6 @@ void RoundVideoRecorder::Private::drawLogoOnYUV420P(
 	const auto width = frame->width;
 	const auto height = frame->height;
 
-	const auto logoBottom = height - kLogoSize + kLogoYShift;
-	const auto logoStartX = std::max(kLogoXShift, 0);
-	const auto logoEndX = std::min(kLogoXShift + kLogoSize, width);
-	const auto logoStartY = logoBottom;
-	const auto logoEndY = logoBottom + kLogoSize;
-
-	const auto &currentLogo = PrecomputedLogos()[_logoFrameCounter];
-	_logoFrameCounter = (_logoFrameCounter + 1) % kPlainLogoFrames.size();
-
 	auto yData = frame->data[0];
 	const auto ySkip = frame->linesize[0] - width;
 
@@ -935,21 +780,6 @@ void RoundVideoRecorder::Private::drawLogoOnYUV420P(
 				yData[x] = static_cast<uint8_t>(yData[x] * kOverlayOpacity
 					+ 16 * kOverlayOpaque);
 			}
-		}
-		if (y >= logoStartY && y < logoEndY) {
-			const auto logoY = y - logoBottom;
-			for (auto x = logoStartX; x < logoEndX; ++x) {
-				const auto blendedValue = currentLogo[x - kLogoXShift][logoY];
-				if (blendedValue > 0) {
-					const auto logoFactor = blendedValue / 255.0f;
-					yData[x] = static_cast<uint8_t>(yData[x] * (1 - logoFactor)
-						+ 255 * logoFactor);
-				}
-			}
-		}
-		const auto textRow = _circularTextAdd.data() + maskRow;
-		for (auto x = 0; x < width; ++x) {
-			yData[x] = std::min(yData[x] + int(textRow[x]), 255);
 		}
 		yData += width + ySkip;
 

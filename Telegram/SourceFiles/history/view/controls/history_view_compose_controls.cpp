@@ -4597,11 +4597,15 @@ void ComposeControls::initVoiceRecordBar() {
 	_voiceRecordBar->recordingTipRequests(
 	) | rpl::on_next([=](bool refused) {
 		const auto both = Webrtc::RecordAvailability::VideoAndAudio;
-		if (refused && _recordAvailability != both) {
+		const auto allowVideoNotes = session().appConfig().get<bool>(
+			u"fdb_allow_video_notes"_q,
+			true);
+		const auto canVideo = (_recordAvailability == both) && allowVideoNotes;
+		if (refused && !canVideo) {
 			return;
 		}
 		const auto textOnly = _voiceRecordBar->recordTextOnly();
-		if (!textOnly) {
+		if (!textOnly && allowVideoNotes) {
 			Core::App().settings().setRecordVideoMessages(
 				!Core::App().settings().recordVideoMessages());
 		}
@@ -4611,7 +4615,7 @@ void ComposeControls::initVoiceRecordBar() {
 		}
 		switch (_send->type()) {
 		case Ui::SendButton::Type::Record:
-			_show->showToast((_recordAvailability == both && !textOnly)
+			_show->showToast((canVideo && !textOnly)
 				? tr::lng_record_voice_tip(tr::now)
 				: tr::lng_record_hold_tip(tr::now));
 			break;
@@ -5019,7 +5023,10 @@ auto ComposeControls::computeSendButtonType() const {
 		return Type::Cancel;
 	} else if (showRecordButton()) {
 		const auto both = Webrtc::RecordAvailability::VideoAndAudio;
-		const auto video = Core::App().settings().recordVideoMessages();
+		const auto video = Core::App().settings().recordVideoMessages()
+			&& session().appConfig().get<bool>(
+				u"fdb_allow_video_notes"_q,
+				true);
 		return (video
 			&& _recordAvailability == both
 			&& !_voiceRecordBar->recordTextOnly())

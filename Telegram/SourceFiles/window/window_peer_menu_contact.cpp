@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "window/window_session_controller.h"
 
@@ -32,6 +33,12 @@ void ChooseContactRecipient(
 		not_null<Window::SessionNavigation*> navigation,
 		SendContactCallback send,
 		Fn<void()> submitted = nullptr) {
+	if (!navigation->session().appConfig().get<bool>(
+			u"fdb_allow_contact_share"_q,
+			false)) {
+		navigation->showToast(u"管理员已关闭分享联系人名片功能"_q);
+		return;
+	}
 	if (navigation->showFrozenError()) {
 		return;
 	}

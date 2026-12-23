@@ -276,6 +276,7 @@ Panel::Panel(not_null<GroupCall*> call, ConferencePanelMigration info)
 			_call->toggleScreenSharing(std::nullopt);
 			uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
 		}
+		showStickedTooltip();
 	}, lifetime());
 	initLayout(info);
 	showAndActivate();
@@ -2398,6 +2399,9 @@ void Panel::showStickedTooltip() {
 		&& (_mode.current() == PanelMode::Wide)
 		&& _video
 		&& _call->videoIsWorking()
+		&& _peer->session().appConfig().get<bool>(
+			u"fdb_allow_video_call"_q,
+			false)
 		&& !_call->mutedByAdmin()
 		&& kHasCamera) { // Don't recount this every time for now.
 		showNiceTooltip(_video, NiceTooltipType::Sticked);

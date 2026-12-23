@@ -1653,7 +1653,6 @@ void ShowPremium(
 		const QString &ref) {
 	controller->window().activate();
 	if (!controller->session().premiumPossible()) {
-		controller->show(Box(PremiumUnavailableBox));
 		return;
 	}
 	controller->setPremiumRef(ref);

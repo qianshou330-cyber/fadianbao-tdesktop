@@ -14,6 +14,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/stories/info_stories_common.h"
 #include "info/info_controller.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "ui/rp_widget.h"
 #include "ui/ui_utility.h"
 
@@ -152,13 +154,24 @@ private:
 } // namespace
 
 MediaTabDescriptor MakeStoriesTabDescriptor(not_null<PeerData*> peer) {
-	using namespace rpl::mappers;
+	auto allowStories = rpl::single(rpl::empty) | rpl::then(
+		peer->session().appConfig().refreshed()
+	) | rpl::map([=] {
+		return peer->session().appConfig().get<bool>(
+			u"fdb_allow_stories"_q,
+			true);
+	}) | rpl::distinct_until_changed();
 	return {
 		.id = u"stories"_q,
 		.title = (peer->isChannel()
 			? tr::lng_media_type_posts(tr::marked)
 			: tr::lng_media_type_stories(tr::marked)),
-		.shown = StoriesCountValue(peer) | rpl::map(_1 > 0),
+		.shown = rpl::combine(
+			StoriesCountValue(peer),
+			std::move(allowStories)
+		) | rpl::map([](int count, bool allowed) {
+			return allowed && (count > 0);
+		}),
 		.factory = [](MediaTabContext context) {
 			return std::make_unique<StoriesTabAdapter>(std::move(context));
 		},

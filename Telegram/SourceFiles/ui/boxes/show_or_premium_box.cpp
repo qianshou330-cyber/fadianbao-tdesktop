@@ -71,10 +71,6 @@ void ShowOrPremiumBox(
 		rpl::producer<QString> showTitle;
 		rpl::producer<TextWithEntities> showAbout;
 		rpl::producer<QString> showButton;
-		rpl::producer<QString> orPremium;
-		rpl::producer<QString> premiumTitle;
-		rpl::producer<TextWithEntities> premiumAbout;
-		rpl::producer<QString> premiumButton;
 		QString toast;
 		QString lottie;
 	};
@@ -86,13 +82,6 @@ void ShowOrPremiumBox(
 				rpl::single(TextWithEntities{ shortName }),
 				tr::rich),
 			tr::lng_lastseen_show_button(),
-			tr::lng_lastseen_or(),
-			tr::lng_lastseen_premium_title(),
-			tr::lng_lastseen_premium_about(
-				lt_user,
-				rpl::single(TextWithEntities{ shortName }),
-				tr::rich),
-			tr::lng_lastseen_premium_button(),
 			tr::lng_lastseen_shown_toast(tr::now),
 			u"show_or_premium_lastseen"_q,
 		}
@@ -103,13 +92,6 @@ void ShowOrPremiumBox(
 				rpl::single(TextWithEntities{ shortName }),
 				tr::rich),
 			tr::lng_readtime_show_button(),
-			tr::lng_readtime_or(),
-			tr::lng_readtime_premium_title(),
-			tr::lng_readtime_premium_about(
-				lt_user,
-				rpl::single(TextWithEntities{ shortName }),
-				tr::rich),
-			tr::lng_readtime_premium_button(),
 			tr::lng_readtime_shown_toast(tr::now),
 			u"show_or_premium_readtime"_q,
 		};
@@ -160,60 +142,18 @@ void ShowOrPremiumBox(
 			std::move(skin.showButton),
 			st::showOrShowButton),
 		buttonPadding);
-	box->addRow(
-		MakeShowOrLabel(box, std::move(skin.orPremium)),
-		st::showOrLabelPadding + buttonPadding,
-		style::al_justify);
-	box->addRow(
-		object_ptr<FlatLabel>(
-			box,
-			std::move(skin.premiumTitle),
-			st::boostCenteredTitle),
-		st::showOrTitlePadding + buttonPadding,
-		style::al_top);
-	box->addRow(
-		object_ptr<FlatLabel>(
-			box,
-			std::move(skin.premiumAbout),
-			st::boostText),
-		st::showOrPremiumAboutPadding + buttonPadding,
-		style::al_top);
+	Ui::AddSkip(box->verticalLayout());
 
-	const auto premium = CreateChild<GradientButton>(
-		box.get(),
-		Premium::ButtonGradientStops());
-
-	premium->resize(st::showOrShowButton.width, st::showOrShowButton.height);
-
-	const auto label = CreateChild<FlatLabel>(
-		premium,
-		std::move(skin.premiumButton),
-		st::premiumPreviewButtonLabel);
-	label->setAttribute(Qt::WA_TransparentForMouseEvents);
-	rpl::combine(
-		premium->widthValue(),
-		label->widthValue()
-	) | rpl::on_next([=](int outer, int width) {
-		label->moveToLeft(
-			(outer - width) / 2,
-			st::premiumPreviewBox.button.textTop,
-			outer);
-	}, label->lifetime());
-
-	box->setShowFinishedCallback([=, animate = std::move(icon.animate)] {
-		premium->startGlareAnimation();
+	Q_UNUSED(toPremium);
+	box->setShowFinishedCallback([animate = std::move(icon.animate)] {
 		animate(anim::repeat::once);
 	});
-
-	box->addButton(
-		object_ptr<AbstractButton>::fromRaw(premium));
 
 	show->setClickedCallback([box, justShow, toast = skin.toast] {
 		justShow();
 		box->uiShow()->showToast(toast);
 		box->closeBox();
 	});
-	premium->setClickedCallback(std::move(toPremium));
 }
 
 } // namespace Ui

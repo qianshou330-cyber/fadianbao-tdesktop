@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/userpic/info_userpic_emoji_builder_common.h"
 #include "info/userpic/info_userpic_emoji_builder_menu_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/streaming/media_streaming_document.h"
 #include "media/streaming/media_streaming_instance.h"
@@ -69,6 +70,26 @@ namespace {
 	return (Core::App().calls().currentCall() == nullptr)
 		&& !Core::App().mediaDevices().defaultId(
 			Webrtc::DeviceType::Camera).isEmpty();
+}
+
+[[nodiscard]] bool VideoAvatarAllowed(
+		bool allowed,
+		PeerData *peer,
+		::Window::SessionController *controller,
+		::Window::Controller *window) {
+	if (!allowed) {
+		return false;
+	}
+	const auto session = peer
+		? &peer->session()
+		: controller
+		? &controller->session()
+		: (window && window->sessionController())
+		? &window->sessionController()->session()
+		: nullptr;
+	return !session || session->appConfig().get<bool>(
+		u"fdb_allow_video_avatar"_q,
+		true);
 }
 
 void CameraBox(
@@ -367,7 +388,11 @@ void UserpicButton::choosePhotoLocally() {
 		base::call_delayed(
 			_st.changeButton.ripple.hideDuration,
 			crl::guard(this, [=] {
-				if (_videoAllowed) {
+				if (VideoAvatarAllowed(
+						_videoAllowed,
+						_peer,
+						_controller,
+						_window)) {
 					Editor::PrepareProfileMediaFromFile(
 						this,
 						_window,
@@ -449,7 +474,11 @@ void UserpicButton::choosePhotoLocally() {
 		const auto hasCamera = IsCameraAvailable();
 		if (hasCamera || _controller) {
 			// Say what can actually be picked, which depends on the caller.
-			const auto choose = _videoAllowed
+			const auto choose = VideoAvatarAllowed(
+					_videoAllowed,
+					_peer,
+					_controller,
+					_window)
 				? tr::lng_attach_photo_or_video(tr::now)
 				: tr::lng_attach_file(tr::now);
 			_menu->addAction(choose, [=] {

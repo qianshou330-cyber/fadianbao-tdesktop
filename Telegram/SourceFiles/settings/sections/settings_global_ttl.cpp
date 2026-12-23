@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl_validator.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -228,6 +229,14 @@ void RebuildButtons(
 	const auto showSure = [=](TimeId ttl, bool rebuild) {
 		const auto ttlText = Ui::FormatTTLAfter(ttl);
 		const auto confirmed = [=] {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				state->group->setChangedCallback(nullptr);
+				controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				state->show->hideLayer();
+				return;
+			}
 			if (rebuild) {
 				RebuildButtons(state, controller, ttl);
 			}
@@ -271,6 +280,12 @@ void RebuildButtons(
 					rpl::single(ttlText)),
 			st::settingsButtonNoIcon));
 		button->setClickedCallback([=] {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				return;
+			}
 			if (state->group->current() == ttl) {
 				return;
 			}
@@ -337,6 +352,14 @@ void BuildCustomButton(
 		const auto showSure = [=](TimeId ttl, bool rebuild) {
 			const auto ttlText = Ui::FormatTTLAfter(ttl);
 			const auto confirmed = [=] {
+				if (!controller->session().appConfig().get<bool>(
+						u"fdb_allow_auto_delete"_q,
+						true)) {
+					state->group->setChangedCallback(nullptr);
+					controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+					state->show->hideLayer();
+					return;
+				}
 				if (rebuild) {
 					RebuildButtons(state, controller, ttl);
 				}
@@ -373,6 +396,12 @@ void BuildCustomButton(
 			tr::lng_settings_ttl_after_custom(),
 			st::settingsButtonNoIcon));
 		state->customButton->setClickedCallback([=] {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				return;
+			}
 			show->showBox(Box(TTLMenu::TTLBox, TTLMenu::Args{
 				.show = show,
 				.startTtl = state->group->current(),
@@ -415,10 +444,23 @@ void BuildApplyToExisting(
 				tr::marked),
 			st::boxDividerLabel);
 		footer->setLink(1, std::make_shared<LambdaClickHandler>([=] {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_auto_delete"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+				return;
+			}
 			auto boxController = std::make_unique<TTLChatsBoxController>(session);
 			auto initBox = [=, ctrl = boxController.get()](
 					not_null<PeerListBox*> box) {
 				box->addButton(tr::lng_settings_apply(), [=] {
+					if (!session->appConfig().get<bool>(
+							u"fdb_allow_auto_delete"_q,
+							true)) {
+						controller->showToast(u"管理员已关闭消息自动删除功能"_q);
+						box->closeBox();
+						return;
+					}
 					const auto &peers = box->collectSelectedRows();
 					if (peers.empty()) {
 						return;

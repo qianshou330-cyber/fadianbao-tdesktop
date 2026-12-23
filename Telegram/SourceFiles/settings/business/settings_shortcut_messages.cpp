@@ -531,10 +531,10 @@ void ShortcutMessages::fillTopBarMenu(
 	const auto messages = &owner->shortcutMessages();
 
 	addAction(tr::lng_context_edit_shortcut(tr::now), [=] {
-		if (!_controller->session().premium()) {
-			ShowPremiumPreviewToBuy(
-				_controller,
-				PremiumFeature::QuickReplies);
+		if (!_controller->session().appConfig().get<bool>(
+				u"fdb_allow_quick_replies"_q,
+				true)) {
+			_controller->showToast(u"管理员已关闭快捷回复功能"_q);
 			return;
 		}
 		const auto submit = [=](QString name, Fn<void()> close) {
@@ -1596,8 +1596,10 @@ FullReplyTo ShortcutMessages::replyTo() const {
 }
 
 bool ShortcutMessages::showPremiumRequired() const {
-	if (!_controller->session().premium()) {
-		ShowPremiumPreviewToBuy(_controller, PremiumFeature::QuickReplies);
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_quick_replies"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭快捷回复功能"_q);
 		return true;
 	}
 	return false;

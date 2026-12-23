@@ -1137,6 +1137,9 @@ int Histories::sendRequest(
 void Histories::sendCreateTopicRequest(
 		not_null<History*> history,
 		MsgId rootId) {
+	if (!session().appConfig().get<bool>(u"fdb_allow_forum_topics"_q, true)) {
+		return;
+	}
 	const auto forum = history->asForum();
 	Assert(forum != nullptr);
 	const auto topic = forum->topicFor(rootId);

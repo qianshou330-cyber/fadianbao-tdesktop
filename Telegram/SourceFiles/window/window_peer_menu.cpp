@@ -1080,6 +1080,11 @@ void Filler::addBanFromChannel() {
 }
 
 void Filler::addViewDiscussion() {
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_channel_comments"_q,
+			true)) {
+		return;
+	}
 	const auto channel = _peer->asBroadcast();
 	if (!channel) {
 		return;

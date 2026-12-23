@@ -3027,13 +3027,11 @@ void Element::refreshReactions() {
 					item->chosenReactions(),
 					id);
 				if (item->reactionsAreTags()) {
-					if (item->history()->session().premium()) {
+					if (item->history()->session().appConfig().get<bool>(
+							u"fdb_allow_saved_messages"_q,
+							true)) {
 						const auto tag = Data::SearchTagToQuery(id);
 						HashtagClickHandler(tag).onClick(context);
-					} else if (controller) {
-						ShowPremiumPreviewBox(
-							controller,
-							PremiumFeature::TagsForMessages);
 					}
 					return;
 				}

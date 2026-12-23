@@ -11,6 +11,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class ApiWrap;
 
+namespace Main {
+class Session;
+} // namespace Main
+
 namespace Api {
 
 class SelfDestruct final {
@@ -26,6 +30,7 @@ public:
 	[[nodiscard]] TimeId periodDefaultHistoryTTLCurrent() const;
 
 private:
+	const not_null<Main::Session*> _session;
 	MTP::Sender _api;
 	struct {
 		mtpRequestId requestId = 0;

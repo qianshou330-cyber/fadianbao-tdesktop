@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -647,10 +648,11 @@ bool ShowReactPremiumError(
 		not_null<HistoryItem*> item,
 		const Data::ReactionId &id) {
 	if (item->reactionsAreTags()) {
-		if (controller->session().premium()) {
+		if (controller->session().appConfig().get<bool>(
+				u"fdb_allow_saved_messages"_q,
+				true)) {
 			return false;
 		}
-		ShowPremiumPreviewBox(controller, PremiumFeature::TagsForMessages);
 		return true;
 	} else if (!item->canReact()) {
 		ShowReactRestrictionToast(controller);

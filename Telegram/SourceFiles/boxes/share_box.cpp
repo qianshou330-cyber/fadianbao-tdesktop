@@ -2159,7 +2159,9 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 			msgIds);
 		const auto showRecentForwardsToSelf = result.size() == 1
 			&& result.front()->peer()->isSelf()
-			&& history->session().premium();
+			&& history->session().appConfig().get<bool>(
+				u"fdb_allow_saved_messages"_q,
+				true);
 		for (const auto &thread : result) {
 			const auto peer = thread->peer();
 			const auto threadHistory = thread->owningHistory();

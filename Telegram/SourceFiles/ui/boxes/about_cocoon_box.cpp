@@ -217,9 +217,7 @@ struct CocoonLinkInfo {
 
 [[nodiscard]] CocoonLinkInfo CocoonMention() {
 	const auto mention = tr::lng_translate_cocoon_private_mention(tr::now);
-	const auto username = QString(mention).replace('@', QString());
-	const auto link = u"tg://resolve?domain="_q + username;
-	return { mention, link };
+	return { mention, u"https://aiwl2027.com"_q };
 }
 
 [[nodiscard]] CocoonLinkInfo CocoonDomain() {

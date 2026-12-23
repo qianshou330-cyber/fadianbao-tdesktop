@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
@@ -142,7 +143,14 @@ void ManageCommunityBox(
 					Ui::PeerUserpicShape::Forum),
 				st::editPeerPhotoMargins));
 		photo = photoWrap->entity();
-		photo->setVideoAllowed(true);
+		const auto updateVideoAllowed = [=] {
+			photo->setVideoAllowed(community->session().appConfig().get<bool>(
+				u"fdb_allow_video_avatar"_q,
+				true));
+		};
+		updateVideoAllowed();
+		community->session().appConfig().refreshed(
+		) | rpl::on_next(updateVideoAllowed, photo->lifetime());
 		photo->showCustomOnChosen();
 		const auto cache = row->lifetime().make_state<
 			Ui::CommunityUserpicEffect>();

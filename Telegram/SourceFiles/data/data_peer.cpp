@@ -736,6 +736,9 @@ bool PeerData::canCreateTopics() const {
 }
 
 bool PeerData::canManageTopics() const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_forum_topics"_q, true)) {
+		return false;
+	}
 	if (const auto bot = asBot()) {
 		return bot->isForum();
 	} else if (const auto channel = asChannel()) {

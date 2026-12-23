@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/suggestions/suggestion.h"
 #include "dialogs/ui/dialogs_top_bar_suggestion_content.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/text/text_utilities.h"
@@ -29,7 +30,8 @@ constexpr auto kSugSetUserpic = "USERPIC_SETUP"_cs;
 
 bool Available(const Context &context) {
 	const auto session = context.session.get();
-	return session->promoSuggestions().current(kSugSetUserpic.utf8())
+	return session->appConfig().get<bool>(u"fdb_allow_change_avatar"_q, true)
+		&& session->promoSuggestions().current(kSugSetUserpic.utf8())
 		&& !session->user()->userpicPhotoId();
 }
 
@@ -47,7 +49,14 @@ void Activate(ActivateArgs args) {
 		Ui::UserpicButton::Role::ChoosePhoto,
 		st::uploadUserpicButton);
 	content->setLeadingWidget(upload);
-	upload->setVideoAllowed(true);
+	const auto updateVideoAllowed = [=] {
+		upload->setVideoAllowed(session->appConfig().get<bool>(
+			u"fdb_allow_video_avatar"_q,
+			true));
+	};
+	updateVideoAllowed();
+	session->appConfig().refreshed(
+	) | rpl::on_next(updateVideoAllowed, upload->lifetime());
 	upload->chosenImages() | rpl::on_next([=](
 			Ui::UserpicButton::ChosenImage &&chosen) {
 		if (chosen.type == Ui::UserpicButton::ChosenType::Set) {

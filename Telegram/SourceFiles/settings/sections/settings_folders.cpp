@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
@@ -404,6 +405,12 @@ void SetupFilterRowButton(
 		Fn<FilterRow*(not_null<FilterRowButton*>)> find) {
 	button->restoreRequests(
 	) | rpl::on_next([=] {
+		if (!controller->session().appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+			return;
+		}
 		if (showLimitReached()) {
 			return;
 		}
@@ -411,17 +418,35 @@ void SetupFilterRowButton(
 		find(button)->removed = false;
 	}, button->lifetime());
 	button->setClickedCallback([=] {
+		if (!controller->session().appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+			return;
+		}
 		const auto found = find(button);
 		if (found->removed) {
 			return;
 		}
 		const auto doneCallback = [=](const Data::ChatFilter &result) {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return;
+			}
 			find(button)->filter = result;
 			button->updateData(result);
 		};
 		const auto saveAnd = [=](
 				const Data::ChatFilter &data,
 				Fn<void(Data::ChatFilter)> next) {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return;
+			}
 			doneCallback(data);
 			state->save(button, next);
 		};
@@ -506,6 +531,12 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		}
 	};
 	const auto remove = [=](not_null<FilterRowButton*> button) {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+			return;
+		}
 		const auto row = find(button);
 		if (row->removed || row->removePeersRequestId > 0) {
 			return;
@@ -612,11 +643,23 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		highlights->push_back({ u"folders/create"_q, { createButton.get() } });
 	}
 	createButton->setClickedCallback([=] {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+			return;
+		}
 		if (showLimitReached()) {
 			return;
 		}
 		const auto created = std::make_shared<FilterRowButton*>(nullptr);
 		const auto doneCallback = [=](const Data::ChatFilter &result) {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return;
+			}
 			if (const auto button = *created) {
 				find(button)->filter = result;
 				button->updateData(result);
@@ -627,6 +670,12 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		const auto saveAnd = [=](
 				const Data::ChatFilter &data,
 				Fn<void(Data::ChatFilter)> next) {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return;
+			}
 			doneCallback(data);
 			state->save(*created, next);
 		};
@@ -662,9 +711,20 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 		return result;
 	};
 
+	const auto weakController = base::make_weak(controller);
 	state->save = [=](
 			const FilterRowButton *single,
 			Fn<void(Data::ChatFilter)> next) {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			if (single || next) {
+				if (const auto strong = weakController.get()) {
+					strong->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				}
+			}
+			return;
+		}
 		auto ids = prepareGoodIdsForNewFilters();
 
 		auto updated = Data::ChatFilter();
@@ -770,6 +830,11 @@ not_null<Ui::VerticalLayout*> SetupFoldersList(
 			removeRequests = std::move(removeRequests),
 			removeChatlistRequests = std::move(removeChatlistRequests)
 		] {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				return;
+			}
 			const auto api = &session->api();
 			const auto filters = &session->data().chatsFilters();
 			const auto ids = std::make_shared<
@@ -848,6 +913,12 @@ void SetupRecommendedSection(
 			object_ptr<FilterRowButton>(filtersWrap, session, filter));
 		button->removeRequests(
 		) | rpl::on_next([=] {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+				return;
+			}
 			const auto row = find(button);
 			row->removed = true;
 			button->setRemoved(true);
@@ -918,6 +989,12 @@ void SetupRecommendedSection(
 				suggestion.description));
 			button->addRequests(
 				) | rpl::on_next([=] {
+				if (!session->appConfig().get<bool>(
+						u"fdb_allow_chat_folders"_q,
+						true)) {
+					controller->showToast(u"管理员已关闭聊天文件夹功能"_q);
+					return;
+				}
 				if (showLimitReached()) {
 					return;
 				}
@@ -1006,7 +1083,9 @@ void BuildFoldersListSection(
 }
 
 void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
-	if (!builder.session()->premiumPossible()) {
+	if (!builder.session()->appConfig().get<bool>(
+			u"fdb_allow_chat_folders"_q,
+			true)) {
 		return;
 	}
 
@@ -1016,7 +1095,6 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 	const auto session = builder.session();
 
 	builder.add([=](const WidgetContext &ctx) {
-		const auto controller = ctx.controller;
 		const auto content = ctx.container;
 
 		struct TagsState final {
@@ -1025,7 +1103,13 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 			Fn<void()> sendCallback;
 		};
 
-		auto premium = Data::AmPremiumValue(session);
+		auto allowFolders = rpl::single(rpl::empty)
+			| rpl::then(session->appConfig().refreshed())
+			| rpl::map([=] {
+				return session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true);
+			}) | rpl::distinct_until_changed();
 		const auto tagsButton = content->add(
 			object_ptr<Ui::SettingsButton>(
 				content,
@@ -1038,15 +1122,20 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 		tagsButton->toggleOn(rpl::merge(
 			rpl::combine(
 				session->data().chatsFilters().tagsEnabledValue(),
-				rpl::duplicate(premium),
+				rpl::duplicate(allowFolders),
 				rpl::mappers::_1 && rpl::mappers::_2),
 			tagsState->tagsTurnOff.events()));
-		rpl::duplicate(premium) | rpl::on_next([=](bool value) {
+		rpl::duplicate(allowFolders) | rpl::on_next([=](bool value) {
 			tagsButton->setToggleLocked(!value);
 		}, tagsButton->lifetime());
 
 		const auto send = [=,
 				weak = base::make_weak(tagsButton)](bool checked) {
+			if (!session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true)) {
+				return;
+			}
 			session->data().chatsFilters().requestToggleTags(checked, [=] {
 				if ([[maybe_unused]] const auto strong = weak.get()) {
 					tagsState->tagsTurnOff.fire(!checked);
@@ -1056,17 +1145,18 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 
 		tagsButton->toggledValue(
 		) | rpl::filter([=](bool checked) {
-			const auto premium = session->premium();
-			if (checked && !premium) {
-				ShowPremiumPreviewToBuy(controller, PremiumFeature::FilterTags);
+			const auto allowed = session->appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true);
+			if (checked && !allowed) {
 				tagsState->tagsTurnOff.fire(false);
 			}
-			if (!premium) {
+			if (!allowed) {
 				state->tagsButtonEnabled.fire(false);
 			} else {
 				state->tagsButtonEnabled.fire_copy(checked);
 			}
-			const auto proceed = premium
+			const auto proceed = allowed
 				&& (checked != session->data().chatsFilters().tagsEnabled());
 			if (!proceed) {
 				tagsState->requestTimer.cancel();
@@ -1092,29 +1182,16 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 		return SearchEntry{
 			.id = u"folders/show-tags"_q,
 			.title = tr::lng_filters_enable_tags(tr::now),
-			.keywords = { u"tags"_q, u"colors"_q, u"premium"_q },
+			.keywords = { u"tags"_q, u"colors"_q },
 		};
 	});
 
 	builder.addSkip();
 
 	builder.add([=](const WidgetContext &ctx) {
-		auto premium = Data::AmPremiumValue(session);
-		const auto about = Ui::AddDividerText(
+		Ui::AddDividerText(
 			ctx.container,
-			rpl::conditional(
-				rpl::duplicate(premium),
-				tr::lng_filters_enable_tags_about(tr::rich),
-				tr::lng_filters_enable_tags_about_premium(
-					lt_link,
-					tr::lng_effect_premium_link() | rpl::map([](QString t) {
-						return tr::link(std::move(t), u"internal:"_q);
-					}),
-					tr::rich)));
-		about->setClickHandlerFilter([=](const auto &...) {
-			Settings::ShowPremium(ctx.controller, u"folder_tags"_q);
-			return true;
-		});
+			tr::lng_filters_enable_tags_about(tr::rich));
 		return SectionBuilder::WidgetToAdd{};
 	});
 }
@@ -1319,12 +1396,14 @@ const auto kMeta = BuildHelper({
 		};
 	});
 
-	if (builder.session()->premiumPossible()) {
+	if (builder.session()->appConfig().get<bool>(
+			u"fdb_allow_chat_folders"_q,
+			true)) {
 		builder.add(nullptr, [] {
 			return SearchEntry{
 				.id = u"folders/show-tags"_q,
 				.title = tr::lng_filters_enable_tags(tr::now),
-				.keywords = { u"tags"_q, u"colors"_q, u"premium"_q },
+				.keywords = { u"tags"_q, u"colors"_q },
 			};
 		});
 	}

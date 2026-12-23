@@ -316,6 +316,11 @@ bool HasEditMessageAction(
 }
 
 void SavePhotoToFile(not_null<PhotoData*> photo) {
+	if (!photo->session().appConfig().get<bool>(
+			u"fdb_allow_media_download"_q,
+			true)) {
+		return;
+	}
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;
@@ -1905,7 +1910,10 @@ void FillContextMenuItems(
 			: nullptr) {
 			if (view->data()->allowsForward()
 				&& !list->hasCopyRestriction(view->data())
-				&& !contact->vcard.isEmpty()) {
+				&& !contact->vcard.isEmpty()
+				&& owner->session().appConfig().get<bool>(
+					u"fdb_allow_contact_share"_q,
+					false)) {
 				const auto share = [=] {
 					const auto item = owner->message(itemId);
 					const auto media = item

@@ -239,6 +239,9 @@ void AddShareButton(
 			: nullptr;
 		if (!item
 			|| !item->allowsForward()
+			|| !controller->session().appConfig().get<bool>(
+				u"fdb_allow_contact_share"_q,
+				false)
 			|| CopyRestrictionTypeFor(item->history()->peer, item)
 				!= CopyRestrictionType::None) {
 			return nullptr;

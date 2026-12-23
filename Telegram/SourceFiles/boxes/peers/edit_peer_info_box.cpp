@@ -735,7 +735,14 @@ object_ptr<Ui::RpWidget> Controller::createPhotoEdit() {
 			st::defaultUserpicButton),
 		st::editPeerPhotoMargins);
 	_controls.photo = photoWrap->entity();
-	_controls.photo->setVideoAllowed(true);
+	const auto updateVideoAllowed = [photo = _controls.photo, peer = _peer] {
+		photo->setVideoAllowed(peer->session().appConfig().get<bool>(
+			u"fdb_allow_video_avatar"_q,
+			true));
+	};
+	updateVideoAllowed();
+	_peer->session().appConfig().refreshed(
+	) | rpl::on_next(updateVideoAllowed, _controls.photo->lifetime());
 	_controls.photo->showCustomOnChosen();
 
 	return photoWrap;
@@ -1269,6 +1276,12 @@ void Controller::fillForumButton() {
 			{ .icon = &st::menuIconTopics }));
 
 	button->setClickedCallback(crl::guard(this, [=] {
+		if (!_peer->session().appConfig().get<bool>(
+				u"fdb_allow_forum_topics"_q,
+				true)) {
+			_navigation->showToast(u"管理员已关闭群话题功能"_q);
+			return;
+		}
 		if (!*_forumSavedValue && _controls.forumToggleLocked) {
 			if (_discussionLinkSavedValue && *_discussionLinkSavedValue) {
 				ShowForumForDiscussionError(_navigation);
@@ -1328,12 +1341,13 @@ void Controller::fillAutoTranslateButton() {
 	Expects(_controls.buttonsLayout != nullptr);
 
 	const auto channel = _peer->asBroadcast();
-	if (!channel) {
+	if (!channel
+		|| !_peer->session().appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true)) {
 		return;
 	}
 
-	const auto requiredLevel = Data::LevelLimits(&channel->session())
-		.channelAutoTranslateLevelMin();
 	const auto autotranslate = _controls.buttonsLayout->add(
 		EditPeerInfoBox::CreateButton(
 			_controls.buttonsLayout,
@@ -1342,45 +1356,7 @@ void Controller::fillAutoTranslateButton() {
 			[] {},
 			st::manageGroupTopicsButton,
 			{ &st::menuIconTranslate }));
-	struct State {
-		rpl::event_stream<bool> toggled;
-		rpl::variable<bool> isLocked = false;
-	};
-	const auto state = autotranslate->lifetime().make_state<State>();
-	autotranslate->toggleOn(rpl::single(
-		channel->autoTranslation()
-	) | rpl::then(state->toggled.events()));
-	state->isLocked = (channel->levelHint() < requiredLevel);
-	const auto reason = Ui::AskBoostReason{
-		.data = Ui::AskBoostAutotranslate{ .requiredLevel = requiredLevel },
-	};
-
-	state->isLocked.value() | rpl::on_next([=](bool locked) {
-		autotranslate->setToggleLocked(locked);
-	}, autotranslate->lifetime());
-
-	autotranslate->toggledChanges(
-	) | rpl::on_next([=](bool value) {
-		if (!state->isLocked.current()) {
-			_autotranslateSavedValue = value;
-		} else if (value) {
-			state->toggled.fire(false);
-			auto weak = base::make_weak(autotranslate);
-			CheckBoostLevel(
-				_navigation->uiShow(),
-				_peer,
-				[=](int level) {
-					if (weak.get()) {
-						state->isLocked = (level < requiredLevel);
-					}
-					return (level < requiredLevel)
-						? std::make_optional(reason)
-						: std::nullopt;
-				},
-				[] {});
-		}
-	}, autotranslate->lifetime());
-
+	autotranslate->toggleOn(rpl::single(channel->autoTranslation()));
 	autotranslate->toggledValue(
 	) | rpl::on_next([=](bool toggled) {
 		_autotranslateSavedValue = toggled;
@@ -1545,15 +1521,22 @@ void Controller::fillManageSection() {
 		&& channel->canEditSignatures()
 		&& !channel->isMegagroup();
 	const auto canEditAutoTranslate = isChannel
-		&& channel->canEditAutoTranslate();
+		&& channel->canEditAutoTranslate()
+		&& _peer->session().appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true);
 	const auto canEditPreHistoryHidden = isChannel
 		? channel->canEditPreHistoryHidden()
 		: chat->canEditPreHistoryHidden();
-	const auto canEditForum = isChannel
-		? (channel->isMegagroup()
-			&& !channel->isGigagroup()
-			&& channel->amCreator())
-		: chat->amCreator();
+	const auto allowForumTopics = _peer->session().appConfig().get<bool>(
+		u"fdb_allow_forum_topics"_q,
+		true);
+	const auto canEditForum = allowForumTopics
+		&& (isChannel
+			? (channel->isMegagroup()
+				&& !channel->isGigagroup()
+				&& channel->amCreator())
+			: chat->amCreator());
 	const auto canEditPermissions = isChannel
 		? channel->canEditPermissions()
 		: chat->canEditPermissions();
@@ -1581,6 +1564,9 @@ void Controller::fillManageSection() {
 		: chat->amCreator();
 	const auto canEditColorIndex = isChannel && channel->canEditEmoji();
 	const auto canViewOrEditDiscussionLink = isChannel
+		&& _peer->session().appConfig().get<bool>(
+			u"fdb_allow_channel_comments"_q,
+			true)
 		&& (channel->discussionLink()
 			|| (channel->isBroadcast() && channel->canEditInformation()));
 	const auto canEditDirectMessages = isChannel
@@ -2631,6 +2617,12 @@ void Controller::saveDiscussionLink() {
 		|| *_savingData.discussionLink == channel->discussionLink()) {
 		return continueSave();
 	}
+	if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_channel_comments"_q,
+			true)) {
+		_navigation->showToast(u"管理员已关闭频道评论区功能"_q);
+		return cancelSave();
+	}
 
 	const auto chat = *_savingData.discussionLink;
 	if (channel->isBroadcast() && chat && chat->hiddenPreHistory()) {
@@ -2904,6 +2896,11 @@ void Controller::saveForum() {
 		|| (*_savingData.forum == nowForum
 			&& *_savingData.forumTabs == nowForumTabs)) {
 		return continueSave();
+	} else if (!_peer->session().appConfig().get<bool>(
+			u"fdb_allow_forum_topics"_q,
+			true)) {
+		_navigation->showToast(u"管理员已关闭群话题功能"_q);
+		return cancelSave();
 	} else if (!channel) {
 		const auto saveForChannel = [=](not_null<ChannelData*> channel) {
 			if (_peer->asChannel() == channel) {

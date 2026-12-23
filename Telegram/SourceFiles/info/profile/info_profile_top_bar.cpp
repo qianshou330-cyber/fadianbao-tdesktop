@@ -1360,7 +1360,11 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 		return;
 	}
 	if (const auto chat = channel ? channel->discussionLink() : nullptr;
-			chat && chat->isMegagroup()) {
+			chat
+			&& chat->isMegagroup()
+			&& channel->session().appConfig().get<bool>(
+				u"fdb_allow_channel_comments"_q,
+				true)) {
 		const auto discuss = Ui::CreateChild<TopBarActionButton>(
 			this,
 			tr::lng_profile_action_short_discuss(tr::now),

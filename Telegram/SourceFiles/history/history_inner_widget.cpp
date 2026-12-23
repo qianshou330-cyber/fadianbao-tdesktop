@@ -4087,6 +4087,11 @@ void HistoryInner::editCaptionUploadLayer(not_null<HistoryItem*> item) {
 }
 
 void HistoryInner::savePhotoToFile(not_null<PhotoData*> photo) {
+	if (!photo->session().appConfig().get<bool>(
+			u"fdb_allow_media_download"_q,
+			true)) {
+		return;
+	}
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;

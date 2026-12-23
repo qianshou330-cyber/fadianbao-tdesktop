@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/business/settings_recipients_helper.h"
 #include "settings/business/settings_shortcut_messages.h"
@@ -98,10 +99,10 @@ void QuickReplies::setupContent(
 			));
 
 			add->setClickedCallback([=] {
-				if (!controller->session().premium()) {
-					ShowPremiumPreviewToBuy(
-						controller,
-						PremiumFeature::QuickReplies);
+				if (!controller->session().appConfig().get<bool>(
+						u"fdb_allow_quick_replies"_q,
+						true)) {
+					controller->showToast(u"管理员已关闭快捷回复功能"_q);
 					return;
 				}
 				const auto submit = [=](QString name, Fn<void()> close) {

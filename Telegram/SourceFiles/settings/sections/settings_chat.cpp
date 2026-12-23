@@ -460,6 +460,12 @@ BackgroundRow::BackgroundRow(
 	updateImage();
 
 	_chooseFromGallery->addClickHandler([=] {
+		if (!controller->session().appConfig().get<bool>(
+				u"fdb_allow_chat_themes"_q,
+				true)) {
+			controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+			return;
+		}
 		controller->show(Box<BackgroundBox>(controller));
 	});
 	_chooseFromFile->addClickHandler([=] {
@@ -471,6 +477,7 @@ BackgroundRow::BackgroundRow(
 		const auto allowed = controller->session().appConfig().get<bool>(
 			u"fdb_allow_chat_themes"_q,
 			true);
+		_chooseFromGallery->setVisible(allowed);
 		_chooseFromFile->setVisible(allowed);
 	}, lifetime());
 
@@ -1285,6 +1292,11 @@ rpl::producer<QString> Chat::title() {
 }
 
 void Chat::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
+	if (!controller()->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		return;
+	}
 	const auto window = &controller()->window();
 	const auto createTheme = addAction(
 		tr::lng_settings_bg_theme_create(tr::now),
@@ -2385,7 +2397,6 @@ void SetupCloudThemes(
 		not_null<Ui::VerticalLayout*> container,
 		HighlightRegistry *highlights) {
 	using namespace Window::Theme;
-	using namespace rpl::mappers;
 
 	const auto wrap = container->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -2476,7 +2487,20 @@ void SetupCloudThemes(
 
 	Ui::AddSkip(inner, 2 * st::defaultVerticalListSkip);
 
-	wrap->setDuration(0)->toggleOn(list->empty() | rpl::map(!_1));
+	auto allowChatThemes = rpl::single(rpl::empty) | rpl::then(
+		controller->session().appConfig().refreshed()
+	) | rpl::map([=] {
+		return controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true);
+	}) | rpl::distinct_until_changed();
+
+	wrap->setDuration(0)->toggleOn(rpl::combine(
+		list->empty(),
+		std::move(allowChatThemes)
+	) | rpl::map([](bool empty, bool allowed) {
+		return !empty && allowed;
+	}));
 }
 
 void SetupThemeSettings(

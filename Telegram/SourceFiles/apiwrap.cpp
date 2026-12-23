@@ -141,6 +141,9 @@ using UpdatedFileReferences = Data::UpdatedFileReferences;
 [[nodiscard]] bool ShouldSkipPlainDraftCloudSave(
 		not_null<Main::Session*> session,
 		not_null<Data::Thread*> thread) {
+	if (!session->appConfig().get<bool>(u"fdb_allow_cloud_drafts"_q, true)) {
+		return true;
+	}
 	const auto history = thread->owningHistory();
 	const auto topicRootId = thread->topicRootId();
 	const auto monoforumPeerId = thread->monoforumPeerId();
@@ -2595,6 +2598,9 @@ mtpRequestId ApiWrap::savePreparedDraftToCloud(
 		bool clearOnFail,
 		Fn<void()> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_cloud_drafts"_q, true)) {
+		return 0;
+	}
 	const auto weak = base::make_weak(thread);
 	const auto history = thread->owningHistory();
 	const auto topicRootId = thread->topicRootId();
@@ -4350,7 +4356,10 @@ FullMsgId ApiWrap::forwardMessages(
 				if (shared && !--shared->requestsLeft) {
 					shared->callback();
 				}
-				if (peer->isSelf() && _session->premium()) {
+				if (peer->isSelf()
+					&& _session->appConfig().get<bool>(
+						u"fdb_allow_saved_messages"_q,
+						true)) {
 					ProcessRecentSelfForwards(
 						_session,
 						result,
@@ -4495,6 +4504,17 @@ void ApiWrap::sendSharedContact(
 		const TextWithTags &caption,
 		const SendAction &action,
 		Fn<void(bool)> done) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_contact_share"_q,
+			false)) {
+		if (const auto show = ShowForPeer(action.history->peer)) {
+			show->showToast(u"管理员已关闭分享联系人名片功能"_q);
+		}
+		if (done) {
+			done(false);
+		}
+		return;
+	}
 	sendAction(action);
 
 	const auto history = action.history;

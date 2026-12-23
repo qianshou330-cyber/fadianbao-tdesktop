@@ -286,16 +286,15 @@ void SetupPhoto(
 	}
 
 	const auto updateUploadVisible = [=] {
-		const auto allowed = self->session().appConfig().get<bool>(
-			u"fdb_allow_change_avatar"_q,
-			true);
-		upload->setVisible(allowed);
+		const auto &cfg = self->session().appConfig();
+		upload->setVisible(cfg.get<bool>(u"fdb_allow_change_avatar"_q, true));
+		upload->setVideoAllowed(
+			cfg.get<bool>(u"fdb_allow_video_avatar"_q, true));
 	};
 	updateUploadVisible();
 	self->session().appConfig().refreshed(
 	) | rpl::on_next(updateUploadVisible, upload->lifetime());
 
-	upload->setVideoAllowed(true);
 	upload->chosenImages(
 	) | rpl::on_next([=](Ui::UserpicButton::ChosenImage &&chosen) {
 		if (!self->session().appConfig().get<bool>(

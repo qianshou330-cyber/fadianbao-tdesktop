@@ -4947,6 +4947,11 @@ int HistoryItem::repliesCount() const {
 }
 
 bool HistoryItem::repliesAreComments() const {
+	if (!_history->session().appConfig().get<bool>(
+			u"fdb_allow_channel_comments"_q,
+			true)) {
+		return false;
+	}
 	if (const auto views = Get<HistoryMessageViews>()) {
 		return (views->commentsMegagroupId != 0)
 			&& checkDiscussionLink(views->commentsMegagroupId);

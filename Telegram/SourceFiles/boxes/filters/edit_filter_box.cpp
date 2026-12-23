@@ -725,13 +725,12 @@ void EditFilterBox(
 		const auto info = data.document->sticker();
 		if (info
 			&& info->setType == Data::StickersType::Emoji
-			&& !window->session().premium()) {
-			ShowPremiumPreviewBox(
-				window,
-				PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(name, data.document);
+			&& !window->session().appConfig().get<bool>(
+				u"fdb_allow_chat_folders"_q,
+				true)) {
+			return;
 		}
+		Data::InsertCustomEmoji(name, data.document);
 	}, name->lifetime());
 
 	const auto emojiButton = Ui::AddEmojiToggleToField(
@@ -851,19 +850,27 @@ void EditFilterBox(
 				object_ptr<Ui::VerticalLayout>(content)));
 		const auto colors = wrap->entity();
 		const auto session = &window->session();
+		auto allowFolders = rpl::single(rpl::empty)
+			| rpl::then(session->appConfig().refreshed())
+			| rpl::map([=] {
+				return session->appConfig().get<bool>(
+					u"fdb_allow_chat_folders"_q,
+					true);
+			}) | rpl::distinct_until_changed();
 
 		wrap->toggleOn(
 			rpl::combine(
-				session->premiumPossibleValue(),
-				session->data().chatsFilters().tagsEnabledValue(),
-				Data::AmPremiumValue(session)
-			) | rpl::map([=] (bool possible, bool tagsEnabled, bool premium) {
-				return possible && (tagsEnabled || !premium);
+				std::move(allowFolders),
+				session->data().chatsFilters().tagsEnabledValue()
+			) | rpl::map([=](bool allowed, bool tagsEnabled) {
+				return allowed && tagsEnabled;
 			}),
 			anim::type::instant);
 
 		const auto &padding = st::defaultSubsectionTitlePadding;
-		const auto isPremium = session->premium();
+		const auto tagsAllowed = session->appConfig().get<bool>(
+			u"fdb_allow_chat_folders"_q,
+			true);
 		const auto titleWrap = colors->add(
 			object_ptr<Ui::FixedHeightWidget>(
 				colors,
@@ -952,7 +959,7 @@ void EditFilterBox(
 			const auto button = Ui::CreateChild<UserpicBuilder::CircleButton>(
 				line);
 			button->resize(side, side);
-			const auto progress = isPremium
+			const auto progress = tagsAllowed
 				? (state->colorIndex.current() == i)
 				: (i == kNoTag);
 			button->setSelectedProgress(progress);
@@ -972,6 +979,11 @@ void EditFilterBox(
 		for (auto i = 0; i < kColorsCount; ++i) {
 			const auto &button = buttons[i];
 			button->setClickedCallback([=] {
+				if (!session->appConfig().get<bool>(
+						u"fdb_allow_chat_folders"_q,
+						true)) {
+					return;
+				}
 				const auto was = state->colorIndex.current();
 				const auto now = i;
 				if (was != now) {
@@ -995,11 +1007,6 @@ void EditFilterBox(
 				}
 				state->colorIndex = now;
 			});
-			if (!session->premium()) {
-				button->setClickedCallback([w = window] {
-					ShowPremiumPreviewToBuy(w, PremiumFeature::FilterTags);
-				});
-			}
 		}
 		line->sizeValue() | rpl::on_next([=](const QSize &size) {
 			const auto count = int(buttons.size());
@@ -1017,7 +1024,9 @@ void EditFilterBox(
 			icon->resize(side, side);
 			icon->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(icon);
-				(session->premium()
+				(session->appConfig().get<bool>(
+						u"fdb_allow_chat_folders"_q,
+						true)
 					? st::windowFilterSmallRemove.icon
 					: st::historySendDisabledIcon).paintInCenter(
 						p,

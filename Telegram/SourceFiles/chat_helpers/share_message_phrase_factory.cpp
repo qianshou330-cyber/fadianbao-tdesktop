@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/text/text_utilities.h"
 #include "window/window_session_controller.h"
@@ -23,7 +24,10 @@ rpl::producer<TextWithEntities> ForwardedMessagePhrase(
 		Assert(args.to1);
 
 		if (args.to1->isSelf()) {
-			if (args.toSelfWithPremiumIsEmpty && args.to1->isPremium()) {
+			if (args.toSelfWithPremiumIsEmpty
+				&& args.to1->session().appConfig().get<bool>(
+					u"fdb_allow_saved_messages"_q,
+					true)) {
 				return {};
 			}
 			return (args.singleMessage

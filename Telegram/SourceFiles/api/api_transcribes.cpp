@@ -315,9 +315,7 @@ void Transcribes::load(not_null<HistoryItem*> item) {
 			if (refreshAtChanged) {
 				_trialsRefreshAt = data.vtrial_remains_until_date()->v;
 			}
-			if (trialsCountChanged) {
-				ShowTrialTranscribesToast(_trialsCount, _trialsRefreshAt);
-			}
+			// FaDianBao: no trial-wall toast when voice transcription is enabled.
 		}
 
 		auto &entry = _map[id];
@@ -420,7 +418,9 @@ void Transcribes::setOnDevice(bool onDevice) {
 	for (const auto &id : forgotten) {
 		forget(id);
 	}
-	if (_session->premium()) {
+	if (_session->appConfig().get<bool>(
+			u"fdb_allow_voice_transcription"_q,
+			false)) {
 		for (const auto &id : forgotten) {
 			requestResize(id);
 		}

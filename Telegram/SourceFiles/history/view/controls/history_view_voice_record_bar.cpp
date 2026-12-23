@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_record_keys.h"
 #include "history/history_item_components.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h" // MainWidget::stopAndClosePlayer
 #include "mainwindow.h"
@@ -2849,7 +2850,10 @@ void VoiceRecordBar::init() {
 void VoiceRecordBar::prepareOnSendPress() {
 	_recordingTipRequire = crl::now();
 	_recordingTipRefused = false;
-	_recordingVideo = (_send->type() == Ui::SendButton::Type::Round);
+	_recordingVideo = (_send->type() == Ui::SendButton::Type::Round)
+		&& _show->session().appConfig().get<bool>(
+			u"fdb_allow_video_notes"_q,
+			true);
 	_fullRecord = false;
 	_ttlButton = nullptr;
 	clearResumeState();
@@ -3025,6 +3029,12 @@ void VoiceRecordBar::initLevelGeometry() {
 }
 
 void VoiceRecordBar::startRecordingAndLock(bool round) {
+	if (round && !_show->session().appConfig().get<bool>(
+			u"fdb_allow_video_notes"_q,
+			true)) {
+		_show->showToast(u"管理员已关闭圆形短视频功能"_q);
+		return;
+	}
 	const auto was = _send->state();
 	{
 		auto sendState = was;
@@ -3781,6 +3791,7 @@ rpl::producer<not_null<QEvent*>> VoiceRecordBar::lockViewportEvents() const {
 rpl::producer<> VoiceRecordBar::updateSendButtonTypeRequests() const {
 	const auto &catalog = Core::App().speechCatalog();
 	return rpl::merge(
+		_show->session().appConfig().refreshed(),
 		::Media::Capture::instance()->startedChanges(
 		) | rpl::filter([=] {
 			// Perhaps a voice is recording from another place.
@@ -3974,6 +3985,12 @@ void VoiceRecordBar::showDiscardBox(
 }
 
 bool VoiceRecordBar::createVideoRecorder() {
+	if (!_show->session().appConfig().get<bool>(
+			u"fdb_allow_video_notes"_q,
+			true)) {
+		_show->showToast(u"管理员已关闭圆形短视频功能"_q);
+		return false;
+	}
 	if (_videoRecorder) {
 		return true;
 	}

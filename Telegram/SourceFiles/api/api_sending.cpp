@@ -1003,6 +1003,11 @@ bool SendDice(MessageToSend &message) {
 }
 
 void SendLocation(SendAction action, float64 lat, float64 lon) {
+	if (!action.history->session().appConfig().get<bool>(
+			u"fdb_allow_location_share"_q,
+			false)) {
+		return;
+	}
 	SendSimpleMedia(
 		action,
 		MTP_inputMediaGeoPoint(

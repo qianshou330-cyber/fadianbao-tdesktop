@@ -419,10 +419,6 @@ ChatWidget::ChatWidget(
 			const auto shortcutId = messages->lookupShortcutId(shortcut);
 			if (shortcut.isEmpty()) {
 				controller->showSettings(Settings::QuickRepliesId());
-			} else if (!_peer->session().premium()) {
-				ShowPremiumPreviewToBuy(
-					controller,
-					PremiumFeature::QuickReplies);
 			} else if (shortcutId) {
 				session().api().sendShortcutMessages(_peer, shortcutId);
 				session().api().finishForwarding(prepareSendAction({}));

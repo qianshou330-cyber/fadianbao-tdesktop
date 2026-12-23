@@ -728,6 +728,12 @@ void BackgroundPreviewBox::checkLevelForChannel() {
 void BackgroundPreviewBox::applyForPeer() {
 	Expects(_forPeer != nullptr);
 
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	if (!Data::IsCustomWallPaper(_paper)) {
 		if (const auto already = _forPeer->wallPaper()) {
 			if (already->equals(_paper)) {
@@ -844,6 +850,12 @@ void BackgroundPreviewBox::applyForPeer(bool both) {
 }
 
 void BackgroundPreviewBox::applyForEveryone() {
+	if (!_controller->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
+		_controller->showToast(u"管理员已关闭聊天主题与自定义壁纸功能"_q);
+		return;
+	}
 	const auto install = (_paper.id() != Window::Theme::Background()->id())
 		&& Data::IsCloudWallPaper(_paper);
 	_controller->content()->setChatBackground(_paper, std::move(_full));

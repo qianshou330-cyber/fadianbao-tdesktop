@@ -411,10 +411,26 @@ bool ConfirmPhone(
 	return true;
 }
 
+[[nodiscard]] bool AllowCustomProxy(Window::SessionController *controller) {
+	const auto &account = controller
+		? controller->session().account()
+		: Core::App().activeAccount();
+	if (account.appConfig().get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
+		return true;
+	}
+	if (controller) {
+		controller->showToast(u"管理员已关闭自定义代理功能"_q);
+	}
+	return false;
+}
+
 bool ApplySocksProxy(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
+	if (!AllowCustomProxy(controller)) {
+		return true;
+	}
 	auto params = url_parse_params(
 		match->captured(1),
 		qthelp::UrlParamNameTransform::ToLower);
@@ -432,6 +448,9 @@ bool ApplyMtprotoProxy(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
+	if (!AllowCustomProxy(controller)) {
+		return true;
+	}
 	auto params = url_parse_params(
 		match->captured(1),
 		qthelp::UrlParamNameTransform::ToLower);
@@ -451,6 +470,9 @@ bool ApplyWebProxy(
 		Window::SessionController *controller,
 		const Match &match,
 		const QVariant &context) {
+	if (!AllowCustomProxy(controller)) {
+		return true;
+	}
 	auto params = url_parse_params(
 		match->captured(1),
 		qthelp::UrlParamNameTransform::ToLower);

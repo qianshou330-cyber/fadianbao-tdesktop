@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_credits.h"
 #include "settings/sections/settings_folders.h"
+#include "settings/sections/settings_global_ttl.h"
 #include "settings/sections/settings_passkeys.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -32,18 +33,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Settings::Builder {
 namespace {
 
-[[nodiscard]] bool IsHiddenSearchSection(Type sectionId) {
-	return (sectionId == ::Settings::PremiumId())
+[[nodiscard]] bool IsHiddenSearchSection(
+		not_null<::Main::Session*> session,
+		Type sectionId) {
+	if ((sectionId == ::Settings::PremiumId())
 		|| (sectionId == ::Settings::CreditsId())
 		|| (sectionId == ::Settings::CurrencyId())
 		|| (sectionId == ::Settings::BusinessId())
-		|| (sectionId == ::Settings::PasskeysId());
+		|| (sectionId == ::Settings::PasskeysId())) {
+		return true;
+	}
+	const auto &cfg = session->appConfig();
+	if (sectionId == ::Settings::GlobalTTLId()
+		&& !cfg.get<bool>(u"fdb_allow_auto_delete"_q, true)) {
+		return true;
+	}
+	if (sectionId == ::Settings::FoldersId()
+		&& !cfg.get<bool>(u"fdb_allow_chat_folders"_q, true)) {
+		return true;
+	}
+	return false;
 }
 
 [[nodiscard]] bool IsHiddenSearchEntry(
 		not_null<::Main::Session*> session,
 		const SearchEntry &entry) {
-	if (IsHiddenSearchSection(entry.section)) {
+	if (IsHiddenSearchSection(session, entry.section)) {
 		return true;
 	}
 	const auto &id = entry.id;
@@ -85,8 +100,18 @@ namespace {
 		&& !cfg.get<bool>(u"fdb_allow_chat_folders"_q, true)) {
 		return true;
 	}
-	if (id == u"chat/wallpapers-choose-photo"_q
+	if ((id == u"chat/wallpapers-choose-photo"_q
+			|| id == u"chat/wallpapers-set"_q
+			|| id == u"chat/cloud-themes"_q)
 		&& !cfg.get<bool>(u"fdb_allow_chat_themes"_q, true)) {
+		return true;
+	}
+	if ((id == u"security/ttl"_q || id.startsWith(u"auto-delete/"_q))
+		&& !cfg.get<bool>(u"fdb_allow_auto_delete"_q, true)) {
+		return true;
+	}
+	if (id == u"advanced/connection_type"_q
+		&& !cfg.get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
 		return true;
 	}
 	if (id == u"main/profile-photo"_q
@@ -174,7 +199,7 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 		not_null<Main::Session*> session) const {
 	auto result = std::vector<SearchEntry>();
 	for (const auto &[sectionId, meta] : _sections) {
-		if (meta->parentId && !IsHiddenSearchSection(sectionId)) {
+		if (meta->parentId && !IsHiddenSearchSection(session, sectionId)) {
 			result.push_back({
 				.title = (*meta->title)(tr::now),
 				.section = sectionId,
@@ -183,7 +208,7 @@ std::vector<SearchEntry> SearchRegistry::collectAll(
 		}
 	}
 	for (const auto &entry : _indexers) {
-		if (IsHiddenSearchSection(entry.sectionId)) {
+		if (IsHiddenSearchSection(session, entry.sectionId)) {
 			continue;
 		}
 		auto entries = entry.indexer(session);

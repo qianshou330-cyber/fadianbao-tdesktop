@@ -1473,11 +1473,15 @@ void HistoryWidget::initVoiceRecordBar() {
 	_voiceRecordBar->recordingTipRequests(
 	) | rpl::on_next([=](bool refused) {
 		const auto can = Webrtc::RecordAvailability::VideoAndAudio;
-		if (refused && _recordAvailability != can) {
+		const auto allowVideoNotes = session().appConfig().get<bool>(
+			u"fdb_allow_video_notes"_q,
+			true);
+		const auto canVideo = (_recordAvailability == can) && allowVideoNotes;
+		if (refused && !canVideo) {
 			return;
 		}
 		const auto textOnly = _voiceRecordBar->recordTextOnly();
-		if (!textOnly) {
+		if (!textOnly && allowVideoNotes) {
 			Core::App().settings().setRecordVideoMessages(
 				!Core::App().settings().recordVideoMessages());
 		}
@@ -1487,7 +1491,7 @@ void HistoryWidget::initVoiceRecordBar() {
 		}
 		switch (_send->type()) {
 		case Ui::SendButton::Type::Record:
-			controller()->showToast((_recordAvailability == can && !textOnly)
+			controller()->showToast((canVideo && !textOnly)
 				? tr::lng_record_voice_tip(tr::now)
 				: tr::lng_record_hold_tip(tr::now));
 			break;
@@ -2116,10 +2120,6 @@ void HistoryWidget::initFieldAutocomplete() {
 		const auto shortcutId = messages->lookupShortcutId(shortcut);
 		if (shortcut.isEmpty()) {
 			controller()->showSettings(Settings::QuickRepliesId());
-		} else if (!_peer->session().premium()) {
-			ShowPremiumPreviewToBuy(
-				controller(),
-				PremiumFeature::QuickReplies);
 		} else if (shortcutId) {
 			session().api().sendShortcutMessages(_peer, shortcutId);
 			session().api().finishForwarding(prepareSendAction({}));
@@ -6352,7 +6352,10 @@ auto HistoryWidget::computeSendButtonType() const {
 		return Type::Cancel;
 	} else if (showRecordButton()) {
 		const auto both = Webrtc::RecordAvailability::VideoAndAudio;
-		const auto video = Core::App().settings().recordVideoMessages();
+		const auto video = Core::App().settings().recordVideoMessages()
+			&& session().appConfig().get<bool>(
+				u"fdb_allow_video_notes"_q,
+				true);
 		return (video
 			&& _recordAvailability == both
 			&& !_voiceRecordBar->recordTextOnly())

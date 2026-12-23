@@ -113,7 +113,9 @@ constexpr auto kPaidAccumulatePeriod = 5 * crl::time(1000) + 500;
 [[nodiscard]] int SentReactionsLimit(not_null<HistoryItem*> item) {
 	const auto session = &item->history()->session();
 	const auto config = &session->appConfig();
-	return session->premium()
+	const auto allowMultiTags = item->reactionsAreTags()
+		&& config->get<bool>(u"fdb_allow_saved_messages"_q, true);
+	return (session->premium() || allowMultiTags)
 		? config->get<int>("reactions_user_max_premium", 3)
 		: config->get<int>("reactions_user_max_default", 1);
 }
@@ -223,17 +225,19 @@ PossibleItemReactionsRef LookupPossibleReactions(
 	};
 	reactions->clearTemporary();
 	if (item->reactionsAreTags()) {
-		auto &&all = ranges::views::concat(myTags, tags);
-		result.recent.reserve(myTags.size() + tags.size());
-		for (const auto &reaction : all) {
-			if (premiumPossible
-				|| ranges::contains(tags, reaction.id, &Reaction::id)) {
+		const auto tagsAllowed = session->appConfig().get<bool>(
+			u"fdb_allow_saved_messages"_q,
+			true);
+		if (tagsAllowed) {
+			auto &&all = ranges::views::concat(myTags, tags);
+			result.recent.reserve(myTags.size() + tags.size());
+			for (const auto &reaction : all) {
 				if (added.emplace(reaction.id).second) {
 					result.recent.push_back(&reaction);
 				}
 			}
+			result.customAllowed = true;
 		}
-		result.customAllowed = premiumPossible;
 		result.tags = true;
 	} else if (limited) {
 		result.recent.reserve((allowed.paidEnabled ? 1 : 0) + all.size());

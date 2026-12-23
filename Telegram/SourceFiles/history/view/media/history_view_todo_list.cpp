@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/message_bubble.h"
@@ -173,6 +174,9 @@ QSize TodoList::countOptimalSize() {
 
 bool TodoList::canComplete() const {
 	return (_parent->context() != Context::MediaEditor)
+		&& _parent->history()->session().appConfig().get<bool>(
+			u"fdb_allow_todo_lists"_q,
+			true)
 		&& (_parent->data()->out()
 		|| _parent->history()->peer->isSelf()
 		|| _todolist->othersCanComplete())

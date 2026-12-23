@@ -2596,6 +2596,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			std::shared_ptr<PollMediaState> media) {
 		const auto session = &_controller->session();
 		const auto &appConfig = session->appConfig();
+		if (!appConfig.get<bool>(u"fdb_allow_location_share"_q, false)) {
+			return;
+		}
 		auto map = appConfig.get<base::flat_map<QString, QString>>(
 			u"tdesktop_config_map"_q,
 			base::flat_map<QString, QString>());
@@ -2677,7 +2680,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 				[=] { chooseDocument(media); },
 				&st::menuIconFile);
 		}
-		{
+		if (_controller->session().appConfig().get<bool>(
+				u"fdb_allow_location_share"_q,
+				false)) {
 			const auto &appConfig = _controller->session().appConfig();
 			auto map = appConfig.get<base::flat_map<QString, QString>>(
 				u"tdesktop_config_map"_q,

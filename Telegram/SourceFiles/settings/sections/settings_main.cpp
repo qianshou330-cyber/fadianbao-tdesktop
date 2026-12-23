@@ -209,7 +209,6 @@ Cover::Cover(
 	initViewers();
 	setupChildGeometry();
 
-	_userpic->setVideoAllowed(true);
 	_userpic->chosenImages(
 	) | rpl::on_next([=](Ui::UserpicButton::ChosenImage &&chosen) {
 		if (!_user->session().appConfig().get<bool>(
@@ -234,11 +233,12 @@ Cover::Cover(
 		}
 	}, _userpic->lifetime());
 	const auto updateAvatarOverlay = [=] {
+		const auto &cfg = _user->session().appConfig();
 		const auto allowAvatar = _user->isSelf()
-			&& _user->session().appConfig().get<bool>(
-				u"fdb_allow_change_avatar"_q,
-				true);
+			&& cfg.get<bool>(u"fdb_allow_change_avatar"_q, true);
 		_userpic->switchChangePhotoOverlay(allowAvatar, nullptr);
+		_userpic->setVideoAllowed(
+			cfg.get<bool>(u"fdb_allow_video_avatar"_q, true));
 	};
 	updateAvatarOverlay();
 	_user->session().appConfig().refreshed(

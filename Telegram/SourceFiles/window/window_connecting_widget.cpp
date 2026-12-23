@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "mtproto/facade.h"
 #include "mtproto/mtp_instance.h"
 #include "ui/effects/radial_animation.h"
@@ -519,6 +520,11 @@ ConnectionState::Widget::Widget(
 	_progress = Ui::CreateChild<Progress>(this);
 
 	addClickHandler([=] {
+		if (!account->appConfig().get<bool>(
+				u"fdb_allow_custom_proxy"_q,
+				false)) {
+			return;
+		}
 		Ui::show(ProxiesBoxController::CreateOwningBox(account));
 	});
 
