@@ -122,6 +122,7 @@ public static class FdbWinCapture {
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
     private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
     private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
+    private const uint MOUSEEVENTF_WHEEL = 0x0800;
     private const int SW_RESTORE = 9;
     private const uint PW_RENDERFULLCONTENT = 0x00000002;
     private const int GWL_EXSTYLE = -20;
@@ -198,6 +199,13 @@ public static class FdbWinCapture {
         Thread.Sleep(60);
         mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(180);
+    }
+
+    public static void MouseWheelAt(int x, int y, int delta) {
+        SetCursorPos(x, y);
+        Thread.Sleep(40);
+        mouse_event(MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)delta), UIntPtr.Zero);
+        Thread.Sleep(160);
     }
 
     public static void PressKey(ushort vk, bool withCtrl) {
@@ -519,6 +527,10 @@ $LabelNightMode = New-Object System.String -ArgumentList (,[char[]]@(0x591C, 0x9
 $LabelAutoNightKeyword = New-Object System.String -ArgumentList (,[char[]]@(0x81EA, 0x52A8, 0x591C, 0x95F4)) # auto-night warning keyword
 $LabelDisableBtn = New-Object System.String -ArgumentList (,[char[]]@(0x5173, 0x95ED)) # disable button
 $LabelExportChat = New-Object System.String -ArgumentList (,[char[]]@(0x5BFC, 0x51FA, 0x804A, 0x5929, 0x8BB0, 0x5F55)) # export chat history
+$LabelCurrentPwHint = New-Object System.String -ArgumentList (,[char[]]@(0x8BF7, 0x8F93, 0x5165, 0x5F53, 0x524D, 0x5BC6, 0x7801)) # please enter current password
+$LabelCheckingUpdate = New-Object System.String -ArgumentList (,[char[]]@(0x6B63, 0x5728, 0x68C0, 0x67E5, 0x66F4, 0x65B0)) # checking for updates
+$LabelUpdateReady = New-Object System.String -ArgumentList (,[char[]]@(0x65B0, 0x7248, 0x672C, 0x5DF2, 0x5C31, 0x7EEA)) # new version ready
+$LabelDownloading = New-Object System.String -ArgumentList (,[char[]]@(0x6B63, 0x5728, 0x4E0B, 0x8F7D)) # downloading
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 New-Item -ItemType Directory -Force -Path $WorkRoot | Out-Null
@@ -1153,6 +1165,107 @@ function Try-ClickUiaByAnySubstring {
     return $false
 }
 
+function Try-ClickSettingsRow {
+    param(
+        [IntPtr]$Hwnd,
+        [string[]]$Needles,
+        [bool]$TryInvokeFallback = $true
+    )
+    try {
+        [FdbWinCapture]::FocusWindow($Hwnd)
+        $wr = New-Object FdbWinCapture+RECT
+        if (-not [FdbWinCapture]::GetWindowRect($Hwnd, [ref]$wr)) { return $false }
+        $midX = [int](($wr.Left + $wr.Right) / 2)
+        $midY = [int](($wr.Top + $wr.Bottom) / 2)
+        $minY = $wr.Top + 72
+        $maxY = $wr.Bottom - 20
+
+        $findMatch = {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
+            if (-not $root) { return $null }
+            $all = $root.FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                [System.Windows.Automation.Condition]::TrueCondition)
+            $bestVisible = $null
+            $bestAny = $null
+            foreach ($el in $all) {
+                $name = $el.Current.Name
+                if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                $matched = $false
+                foreach ($needle in $Needles) {
+                    if ($name.IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                        $matched = $true
+                        break
+                    }
+                }
+                if (-not $matched) { continue }
+                $rect = $el.Current.BoundingRectangle
+                if ($rect.IsEmpty -or $rect.Width -le 4 -or $rect.Height -le 4) { continue }
+                $bestAny = $el
+                $cy = [int]($rect.Top + $rect.Height / 2)
+                $cx = [int]($rect.Left + $rect.Width / 2)
+                if ((-not $el.Current.IsOffscreen) -and $cy -ge $minY -and $cy -le $maxY -and $cx -ge ($wr.Left + 20) -and $cx -le ($wr.Right - 20)) {
+                    $bestVisible = $el
+                }
+            }
+            if ($bestVisible) { return $bestVisible }
+            return $bestAny
+        }
+
+        $target = & $findMatch
+        if (-not $target) { return $false }
+
+        $rect = $target.Current.BoundingRectangle
+        $cy = [int]($rect.Top + $rect.Height / 2)
+        if ($target.Current.IsOffscreen -or $cy -lt $minY -or $cy -gt $maxY) {
+            $scrollPat = $null
+            if ($target.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollPat)) {
+                try {
+                    $scrollPat.ScrollIntoView()
+                    Start-Sleep -Milliseconds 300
+                } catch {}
+            }
+            $target = & $findMatch
+            if ($target) {
+                $rect = $target.Current.BoundingRectangle
+                $cy = [int]($rect.Top + $rect.Height / 2)
+            }
+            for ($step = 0; $step -lt 5 -and $target -and ($target.Current.IsOffscreen -or $cy -lt $minY -or $cy -gt $maxY); $step++) {
+                $delta = if ($cy -gt $maxY) { -240 } else { 240 }
+                [FdbWinCapture]::MouseWheelAt($midX, $midY, $delta)
+                Start-Sleep -Milliseconds 200
+                $target = & $findMatch
+                if ($target) {
+                    $rect = $target.Current.BoundingRectangle
+                    $cy = [int]($rect.Top + $rect.Height / 2)
+                }
+            }
+        }
+
+        if (-not $target) { return $false }
+        $rect = $target.Current.BoundingRectangle
+        $cx = [int]($rect.Left + $rect.Width / 2)
+        $cy = [int]($rect.Top + $rect.Height / 2)
+        if ($cy -ge $minY -and $cy -le $maxY -and $cx -ge ($wr.Left + 20) -and $cx -le ($wr.Right - 20)) {
+            [FdbWinCapture]::FocusWindow($Hwnd)
+            [FdbWinCapture]::ClickScreen($cx, $cy)
+            Write-Host "[UIA] Clicked visible settings row at ($cx,$cy)"
+            return $true
+        }
+        if ($TryInvokeFallback) {
+            $invokePat = $null
+            if ($target.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invokePat)) {
+                $invokePat.Invoke()
+                Write-Host "[UIA] Invoked settings row via InvokePattern"
+                return $true
+            }
+        }
+    } catch {
+        Write-Warning "[UIA] Try-ClickSettingsRow error: $_"
+    }
+    return $false
+}
+
 function Send-DeepLink {
     param([string]$WorkDir, [string]$Url, [int]$WaitMs = 2200)
     Write-Host "[IPC] Sending deep link: $Url"
@@ -1629,7 +1742,7 @@ try {
 
                     # 17b (R6): Switch to GIFs tab (right third of [Emoji | Stickers | GIFs] slider bar)
                     $clickedGifsTab = Try-ClickUiaSegment -Hwnd $hwnd1 -Needle $LabelStickersBar -FractionX 0.83
-                    Start-Sleep -Milliseconds 1800
+                    Start-Sleep -Milliseconds 2600
                     Capture-Screen -Hwnd $hwnd1 -FileName "17b_r6_gifs_panel.png" -Required $false | Out-Null
                     Write-Host "[R6-CHECK] GifsPanelTabClicked=$clickedGifsTab"
 
@@ -1841,17 +1954,39 @@ try {
                 )
 
                 [FdbWinCapture]::FocusWindow($hwnd1)
-                if (Try-ClickUiaBySubstring -Hwnd $hwnd1 -Needle $LabelChangePw) {
+                $clickedChangePw = Try-ClickSettingsRow -Hwnd $hwnd1 -Needles @($LabelChangePw)
+                if ($clickedChangePw) {
                     Start-Sleep -Milliseconds 1400
-                    Capture-Screen -Hwnd $hwnd1 -FileName "25_g9_change_password_modal.png" -Required $false | Out-Null
+                    Capture-Screen -Hwnd $hwnd1 -FileName "25_g9_change_password_modal.png" -Required $true | Out-Null
                     $pwModalDiff = Measure-PngDiffRatio -FileA "24_g9_privacy_security_clean.png" -FileB "25_g9_change_password_modal.png"
-                    Write-Host ("[PIXEL-DIFF] Privacy -> ChangePassword modal diff ratio: {0:P2}" -f $pwModalDiff)
+                    if ($pwModalDiff -le 0.02) {
+                        Write-Host ("[VIS-CI-01] Step 25 initial diff low ({0:P2}); scrolling top and retrying ChangePassword click" -f $pwModalDiff)
+                        $wr25 = New-Object FdbWinCapture+RECT
+                        if ([FdbWinCapture]::GetWindowRect($hwnd1, [ref]$wr25)) {
+                            [FdbWinCapture]::MouseWheelAt([int](($wr25.Left + $wr25.Right) / 2), [int](($wr25.Top + $wr25.Bottom) / 2), 480)
+                            Start-Sleep -Milliseconds 350
+                        }
+                        Try-ClickSettingsRow -Hwnd $hwnd1 -Needles @($LabelChangePw) | Out-Null
+                        Start-Sleep -Milliseconds 1500
+                        Capture-Screen -Hwnd $hwnd1 -FileName "25_g9_change_password_modal.png" -Required $true | Out-Null
+                        $pwModalDiff = Measure-PngDiffRatio -FileA "24_g9_privacy_security_clean.png" -FileB "25_g9_change_password_modal.png"
+                    }
+                    $pwModalNames = Get-UiaNames -Hwnd $hwnd1
+                    $pwModalHintVisible = ($pwModalNames | Where-Object {
+                        $_.Contains($LabelCurrentPwHint) -or ($_ -eq $LabelSave)
+                    }).Count -gt 0
+                    Write-Host ("[PIXEL-DIFF] Privacy -> ChangePassword modal diff ratio: {0:P2}, HintOrSaveVisible={1}" -f $pwModalDiff, $pwModalHintVisible)
+                    if ($pwModalDiff -le 0.02 -and -not $pwModalHintVisible) {
+                        throw ("[VIS-CI-01 FAIL] Step 25 ChangePassword modal did not open (diff={0:P2})" -f $pwModalDiff)
+                    }
                     Press-Escape -Hwnd $hwnd1 -Times 1 -DelayMs 1000
                     Capture-Screen -Hwnd $hwnd1 -FileName "26_g9_privacy_back_verified.png" -Required $false | Out-Null
+                } else {
+                    throw "[VIS-CI-01 FAIL] Step 25 could not locate or click ChangePassword button"
                 }
             } catch {
                 Write-Warning "[WARN] Step 24-26 privacy & change password error: $_"
-                if ("$_" -match "UIA-AUDIT FAIL") { throw }
+                if ("$_" -match "UIA-AUDIT FAIL|VIS-CI-01 FAIL") { throw }
             }
 
             # 27 (G9): Phone number privacy screen (test01 = Nobody)
@@ -1917,26 +2052,51 @@ try {
                 Send-DeepLink -WorkDir $workUser -Url "fdb://settings/updates" -WaitMs 2200
                 Capture-Screen -Hwnd $hwnd1 -FileName "33_g9_inapp_updater.png" -Required $false | Out-Null
                 [FdbWinCapture]::FocusWindow($hwnd1)
-                $clickedCheckUpd = Try-ClickUiaByAnySubstring -Hwnd $hwnd1 -Needles @($LabelCheckUpdate, "Check for updates")
-                Start-Sleep -Milliseconds 4500
-                Capture-Screen -Hwnd $hwnd1 -FileName "33b_r15_updater_checked.png" -Required $false | Out-Null
-                $updNames = Get-UiaNames -Hwnd $hwnd1
-                $hasLatest = ($updNames | Where-Object {
-                    $_.Contains($LabelLatestInstalled) -or
-                    $_.IndexOf("Latest version", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
-                }).Count -gt 0
-                Write-Host "[R15-CHECK] Settings->Advanced->Updates: CheckClicked=$clickedCheckUpd, LatestVisible=$hasLatest (scanned $($updNames.Count) elements)"
+                $clickedCheckUpd = Try-ClickSettingsRow -Hwnd $hwnd1 -Needles @($LabelCheckUpdate, "Check for updates")
+                $sawChecking = $false
+                $hasLatest = $false
+                $hasUpdateReady = $false
+                $updNames = @()
+                Start-Sleep -Milliseconds 1000
+                for ($poll = 0; $poll -lt 18; $poll++) {
+                    $updNames = Get-UiaNames -Hwnd $hwnd1
+                    if (($updNames | Where-Object {
+                        $_.Contains($LabelCheckingUpdate) -or
+                        $_.IndexOf("Checking for updates", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                    }).Count -gt 0) {
+                        $sawChecking = $true
+                    }
+                    $hasLatest = ($updNames | Where-Object {
+                        $_.Contains($LabelLatestInstalled) -or
+                        $_.IndexOf("Latest version", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                    }).Count -gt 0
+                    $hasUpdateReady = ($updNames | Where-Object {
+                        $_.Contains($LabelUpdateReady) -or
+                        $_.Contains($LabelDownloading) -or
+                        $_.IndexOf("Downloading", [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                    }).Count -gt 0
+                    if ($hasLatest -or $hasUpdateReady) {
+                        break
+                    }
+                    Start-Sleep -Milliseconds 500
+                }
+                Capture-Screen -Hwnd $hwnd1 -FileName "33b_r15_updater_checked.png" -Required $true | Out-Null
+                $updCheckDiff = Measure-PngDiffRatio -FileA "33_g9_inapp_updater.png" -FileB "33b_r15_updater_checked.png"
+                Write-Host ("[R15-CHECK] Settings->Advanced->Updates: CheckClicked={0}, SawChecking={1}, LatestVisible={2}, ReadyVisible={3}, Diff={4:P2} (scanned {5} elements)" -f $clickedCheckUpd, $sawChecking, $hasLatest, $hasUpdateReady, $updCheckDiff, $updNames.Count)
                 Assert-NoForbiddenUiaLabels -Hwnd $hwnd1 -Context "Settings->Advanced->Updates" -Forbidden @(
                     "ANGLE", "Direct3D", "OpenGL", "MTProto", "fdb_server.json",
                     $LabelGraphicsBackend, $LabelInstallBeta, $LabelExperimental,
                     $LabelUpdateFailed, "Update check failed",
                     $LabelExportData, "Export Telegram Data", "Export FaDianBao Data"
                 )
+                if (-not $clickedCheckUpd -or (-not $hasLatest -and -not $hasUpdateReady -and -not $sawChecking -and $updCheckDiff -le 0.001)) {
+                    throw ("[VIS-CI-01 FAIL] Step 33b Check-for-updates produced no observable state transition (clicked={0}, diff={1:P2})" -f $clickedCheckUpd, $updCheckDiff)
+                }
                 Press-Escape -Hwnd $hwnd1 -Times 3 -DelayMs 700
                 Capture-Screen -Hwnd $hwnd1 -FileName "34_g9_back_to_chat_verified.png" -Required $false | Out-Null
             } catch {
                 Write-Warning "[WARN] Step 33-34 updater & back nav error: $_"
-                if ("$_" -match "UIA-AUDIT FAIL") { throw }
+                if ("$_" -match "UIA-AUDIT FAIL|VIS-CI-01 FAIL") { throw }
             }
 
             # 34b (R24/R25): Toggle Night Mode (Dark Mode), confirm Auto-Night-Mode disable dialog, and assert dark luminance

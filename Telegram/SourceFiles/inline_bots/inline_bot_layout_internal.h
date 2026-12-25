@@ -73,6 +73,7 @@ public:
 	bool hasRightSkip() const override {
 		return true;
 	}
+	void preload() const override;
 
 	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
 	TextState getState(

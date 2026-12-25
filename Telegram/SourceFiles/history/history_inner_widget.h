@@ -461,7 +461,9 @@ private:
 	void openContextGif(FullMsgId itemId);
 	void saveContextGif(FullMsgId itemId);
 	void copyContextText(FullMsgId itemId);
-	void showContextInFolder(not_null<DocumentData*> document);
+	void showContextInFolder(
+		not_null<DocumentData*> document,
+		FullMsgId itemId = {});
 	void savePhotoToFile(not_null<PhotoData*> photo);
 	void saveDocumentToFile(
 		FullMsgId contextId,

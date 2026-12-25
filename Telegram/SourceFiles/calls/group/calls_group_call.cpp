@@ -562,6 +562,24 @@ GroupCall::GroupCall(
 
 	setupMediaDevices();
 	setupOutgoingVideo();
+	_peer->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto &cfg = _peer->session().appConfig();
+		if (!cfg.get<bool>(u"fdb_allow_group_call"_q, false)) {
+			crl::on_main(this, [=] {
+				hangup();
+			});
+			return;
+		}
+		if (!cfg.get<bool>(u"fdb_allow_screen_share"_q, true)
+			&& isSharingScreen()) {
+			toggleScreenSharing(std::nullopt);
+		}
+		if (!cfg.get<bool>(u"fdb_allow_video_call"_q, false)
+			&& isSharingCamera()) {
+			toggleVideo(false);
+		}
+	}, _lifetime);
 	if (_sharedCall && conference()) {
 		setupConferenceCall();
 		initConferenceE2E();

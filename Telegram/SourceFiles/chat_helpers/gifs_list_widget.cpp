@@ -171,6 +171,14 @@ GifsListWidget::GifsListWidget(
 		refreshIcons();
 		resizeToWidth(width());
 	}, lifetime());
+
+	if (!session().data().stickers().savedGifs().isEmpty()) {
+		crl::on_main(this, [=] {
+			if (_section == Section::Gifs && _mosaic.empty()) {
+				refreshSavedGifs();
+			}
+		});
+	}
 }
 
 rpl::producer<FileChosen> GifsListWidget::fileChosen() const {
@@ -662,10 +670,9 @@ void GifsListWidget::refreshSavedGifs() {
 		repaintItems();
 	}
 
+	preloadImages();
 	if (isVisible()) {
 		updateSelected();
-	} else {
-		preloadImages();
 	}
 }
 
@@ -743,8 +750,13 @@ void GifsListWidget::deleteUnusedInlineLayouts() {
 }
 
 void GifsListWidget::preloadImages() {
-	_mosaic.forEach([](not_null<const LayoutItem*> item) {
-		item->preload();
+	constexpr auto kMaxPreloadItems = 24;
+	auto preloaded = 0;
+	_mosaic.forEach([&](not_null<const LayoutItem*> item) {
+		if (preloaded < kMaxPreloadItems) {
+			++preloaded;
+			item->preload();
+		}
 	});
 }
 

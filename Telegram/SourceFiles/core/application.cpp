@@ -64,6 +64,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h" // ClickHandlerContext.
 #include "core/crash_reports.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "media/view/media_view_overlay_widget.h"
@@ -166,6 +167,7 @@ struct Application::Private {
 	UiIntegration uiIntegration;
 	Settings settings;
 	std::unique_ptr<ProxyRotationManager> proxyRotation;
+	rpl::lifetime proxyPolicyLifetime;
 };
 
 Application::Application()
@@ -438,6 +440,17 @@ void Application::run() {
 					&account->session()));
 			}
 		}
+	}, _lifetime);
+
+	(
+		_domain->activeValue(
+		) | rpl::to_empty | rpl::filter([=] {
+			return _domain->started();
+		}) | rpl::take(1)
+	) | rpl::then(
+		_domain->accountsChanges()
+	) | rpl::on_next([=] {
+		watchCustomProxyPolicy();
 	}, _lifetime);
 
 	QCoreApplication::instance()->installEventFilter(this);
@@ -929,9 +942,70 @@ void Application::constructFallbackProductionConfig(
 	}
 }
 
+bool Application::hasLoadedAppConfig() const {
+	if (!_domain || !_domain->started()) {
+		return false;
+	}
+	for (const auto &entry : _domain->accounts()) {
+		if (entry.account->appConfig().loaded()) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool Application::customProxyAllowed() const {
+	if (!_domain || !_domain->started()) {
+		return false;
+	}
+	auto loadedCount = 0;
+	for (const auto &entry : _domain->accounts()) {
+		const auto &config = entry.account->appConfig();
+		if (!config.loaded()) {
+			continue;
+		}
+		++loadedCount;
+		if (!config.get<bool>(u"fdb_allow_custom_proxy"_q, false)) {
+			return false;
+		}
+	}
+	return (loadedCount > 0);
+}
+
+void Application::watchCustomProxyPolicy() {
+	_private->proxyPolicyLifetime.destroy();
+	if (!_domain || !_domain->started()) {
+		return;
+	}
+	for (const auto &entry : _domain->accounts()) {
+		entry.account->appConfig().refreshed(
+		) | rpl::on_next([=] {
+			enforceCustomProxyPolicy();
+		}, _private->proxyPolicyLifetime);
+	}
+	enforceCustomProxyPolicy();
+}
+
+void Application::enforceCustomProxyPolicy() {
+	if (!hasLoadedAppConfig() || customProxyAllowed()) {
+		return;
+	}
+	const auto &my = _private->settings.proxy();
+	if (my.isEnabled()) {
+		setCurrentProxy(
+			my.selected(),
+			MTP::ProxyData::Settings::Disabled);
+		saveSettingsDelayed();
+	}
+}
+
 void Application::setCurrentProxy(
 		const MTP::ProxyData &proxy,
 		MTP::ProxyData::Settings settings) {
+	if (settings == MTP::ProxyData::Settings::Enabled
+		&& !customProxyAllowed()) {
+		settings = MTP::ProxyData::Settings::Disabled;
+	}
 	auto &my = _private->settings.proxy();
 	const auto current = [&] {
 		return my.isEnabled() ? my.selected() : MTP::ProxyData();

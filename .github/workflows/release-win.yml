@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.28)'
+        description: 'Release semver (e.g. 4.0.29)'
         required: false
-        default: '4.0.28'
+        default: '4.0.29'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.28"
+              VER="4.0.29"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -643,10 +643,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.28：
-          - 全量 64 项企业功能开关零绕过闭环：新增接入 `fdb_allow_custom_proxy`、`fdb_allow_cloud_drafts`、`fdb_allow_channel_comments`、`fdb_allow_location_share` 与 `fdb_allow_contact_share` 5 项新策略，封堵群话题、自动删除、聊天主题、消息翻译、圆形短视频、资料页动态、视频头像及媒体下载落盘全部残余绕过路径
-          - 全面解除 Premium 死锁与商业残留：快捷回复、收藏夹标签、文件夹彩色标签、语音转文字免试用墙与待办清单表情面板全面解除 `premium()`/`premiumPossible()` 锁死改挂企业开关；移除频道自动翻译 Boost 锁、资料页 GiftsTab 与死链订阅入口
-          - 品牌纯净与群通话体验打磨：彻底清除圆形短视频 H.264 帧内四角 `"TELEGRAM"` 水印与纸飞机 Logo（保留纯净黑底）；全面清理导出 HTML、777000 回退名、`.tgs` 筛选器及 `lang.strings` 混合文案与 `cocoon.org` 残留；对齐重构后的 SFU 多 SSRC 群音视频与屏享体验
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.29：
+          - 内存安全与防泄密全闭环：修复画中画消息移除后的悬空指针风险与实时防截屏联动；全面封堵大图 OCR 选字/复制/Ctrl+C/翻译、聊天文件“在文件夹中显示”及聊天壁纸气泡对内容保护与翻译/主题开关的绕过路径
+          - 策略热撤与网络/通话稳定加固：支持 `fdb_allow_custom_proxy`、音视频/群通话、屏幕共享与小程序开关实时生效与自动断开，补齐 1v1 摄像头空指针保护、退登锁目录待清理清单、首信标命中即中止并发探测与应用内更新双 CDN 自动回退及 `-many` 手动检查/多开更新提示
+          - 体验打磨与品牌纯净：修复已保存 GIF 面板缩略图与预加载体验，优化 800px 窄宽全局搜索标签栏间距与右边缘柔和渐隐，清理 `round_video_recorder_data.h`、修正 YUV V 平面步幅并净化英文回退词库残留词条
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

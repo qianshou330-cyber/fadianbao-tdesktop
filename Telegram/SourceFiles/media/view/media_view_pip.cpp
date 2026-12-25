@@ -14,8 +14,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
 #include "data/data_media_rotation.h"
+#include "data/data_peer.h"
 #include "data/data_session.h"
+#include "history/history.h"
+#include "history/history_item.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "media/audio/media_audio.h"
 #include "media/streaming/media_streaming_document.h"
@@ -956,7 +960,7 @@ Pip::Pip(
 	if (_context) {
 		_data->owner().itemRemoved(
 		) | rpl::on_next([=](not_null<const HistoryItem*> data) {
-			if (_context != data) {
+			if (_context == data) {
 				_context = nullptr;
 			}
 		}, _panel.rp()->lifetime());
@@ -971,12 +975,27 @@ std::shared_ptr<Streaming::Document> Pip::shared() const {
 
 void Pip::setupPanel(bool screenshotProtected) {
 	_panel.init();
-	if (screenshotProtected) {
-		_panel.rp()->winIdValue(
-		) | rpl::on_next([=](WId) {
-			Platform::SetWindowScreenshotProtection(_panel.widget(), true);
-		}, _panel.rp()->lifetime());
-	}
+	const auto applyScreenshotProtection = [=] {
+		const auto globalProtected = _data->session().appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false);
+		const auto protectedNow = globalProtected
+			|| (_context
+				? (!_context->history()->peer->allowsForwarding()
+					|| _context->forbidsSaving())
+				: screenshotProtected);
+		Platform::SetWindowScreenshotProtection(
+			_panel.widget(),
+			protectedNow);
+	};
+	_panel.rp()->winIdValue(
+	) | rpl::on_next([=](WId) {
+		applyScreenshotProtection();
+	}, _panel.rp()->lifetime());
+	_data->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		applyScreenshotProtection();
+	}, _panel.rp()->lifetime());
 	const auto size = [&] {
 		if (!_instance->info().video.size.isEmpty()) {
 			return _instance->info().video.size;

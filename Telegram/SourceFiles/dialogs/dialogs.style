@@ -838,7 +838,7 @@ dialogsTabsScroll: ScrollArea(defaultScrollArea) {
 	barHidden: true;
 }
 dialogsSearchTabs: SettingsSlider(defaultSettingsSlider) {
-	padding: 9px;
+	padding: 8px;
 	height: 33px;
 	barTop: 30px;
 	barSkip: 0px;
@@ -846,7 +846,7 @@ dialogsSearchTabs: SettingsSlider(defaultSettingsSlider) {
 	barRadius: 2px;
 	barFg: transparent;
 	barSnapToLabel: true;
-	strictSkip: 18px;
+	strictSkip: 14px;
 	labelTop: 7px;
 	labelStyle: semiboldTextStyle;
 	labelFg: windowSubTextFg;
@@ -858,6 +858,8 @@ dialogsSearchTabs: SettingsSlider(defaultSettingsSlider) {
 }
 
 chatsFiltersTabs: SettingsSlider(dialogsSearchTabs) {
+	padding: 9px;
+	strictSkip: 18px;
 	rippleBottomSkip: 0px;
 }
 dialogsFiltersTabsIconSkip: 5px;

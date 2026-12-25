@@ -86,6 +86,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_window.h"
 
+#include <QtGui/QLinearGradient>
 #include <QtWidgets/QApplication>
 
 namespace Dialogs {
@@ -1797,6 +1798,10 @@ void Suggestions::setupTabs() {
 	const auto shadow = Ui::CreateChild<Ui::PlainShadow>(this);
 	shadow->lower();
 
+	const auto rightFade = Ui::CreateChild<Ui::RpWidget>(this);
+	rightFade->setAttribute(Qt::WA_TransparentForMouseEvents);
+	rightFade->hide();
+
 	_tabsScroll->move(0, 0);
 	_tabs->move(0, 0);
 	rpl::combine(
@@ -1805,7 +1810,42 @@ void Suggestions::setupTabs() {
 	) | rpl::on_next([=](int width, int height) {
 		const auto line = st::lineWidth;
 		shadow->setGeometry(0, height - line, width, line);
+		const auto fadeWidth = std::min(
+			width / 4,
+			st::dialogsSearchTabs.strictSkip + st::dialogsSearchTabs.padding);
+		rightFade->setGeometry(
+			width - fadeWidth,
+			0,
+			fadeWidth,
+			std::max(0, height - line));
 	}, shadow->lifetime());
+
+	const auto updateRightFade = [=] {
+		const auto canScrollRight = !_tabsScroll->isHidden()
+			&& (_tabsScroll->scrollLeft() < _tabsScroll->scrollLeftMax());
+		rightFade->setVisible(canScrollRight);
+		if (canScrollRight) {
+			rightFade->raise();
+			rightFade->update();
+		}
+	};
+	rpl::merge(
+		_tabsScroll->scrolls() | rpl::to_empty,
+		_tabsScroll->shownValue() | rpl::to_empty,
+		widthValue() | rpl::to_empty,
+		_tabs->widthValue() | rpl::to_empty
+	) | rpl::on_next(updateRightFade, rightFade->lifetime());
+	rightFade->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(rightFade);
+		auto bg = st::windowBg->c;
+		auto transparent = bg;
+		transparent.setAlpha(0);
+		auto gradient = QLinearGradient(0, 0, rightFade->width(), 0);
+		gradient.setColorAt(0., transparent);
+		gradient.setColorAt(1., bg);
+		p.fillRect(rightFade->rect(), gradient);
+	}, rightFade->lifetime());
 
 	shadow->showOn(_tabsScroll->shownValue());
 

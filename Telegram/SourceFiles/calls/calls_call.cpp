@@ -653,6 +653,11 @@ void Call::setupOutgoingVideo() {
 				_videoCapture = _delegate->callGetVideoCapture(
 					_videoCaptureDeviceId,
 					_videoCaptureIsScreencast);
+				if (!_videoCapture) {
+					_errors.fire({ ErrorType::NoCamera });
+					_videoOutgoing->setState(Webrtc::VideoState::Inactive);
+					return;
+				}
 				_videoCapture->setOutput(_videoOutgoing->sink());
 			}
 			_videoCapture->setState(tgcalls::VideoState::Active);
@@ -678,6 +683,39 @@ void Call::setupOutgoingVideo() {
 			if (_instance) {
 				_instance->sendVideoDeviceUpdated();
 			}
+		}
+	}, _lifetime);
+
+	_user->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto &cfg = _user->session().appConfig();
+		if (conferenceInvite()) {
+			if (!cfg.get<bool>(u"fdb_allow_group_call"_q, false)) {
+				crl::on_main(this, [=] {
+					hangup();
+				});
+			}
+			return;
+		}
+		const auto allowVoice = (_type == Type::Incoming)
+			? (cfg.get<bool>(u"fdb_allow_voice_call"_q, false)
+				|| cfg.get<bool>(u"fdb_allow_incoming_admin_call"_q, false))
+			: cfg.get<bool>(u"fdb_allow_voice_call"_q, false);
+		const auto allowVideo = cfg.get<bool>(
+			u"fdb_allow_video_call"_q,
+			false);
+		if (!allowVoice && !allowVideo) {
+			crl::on_main(this, [=] {
+				hangup();
+			});
+			return;
+		}
+		if (!cfg.get<bool>(u"fdb_allow_screen_share"_q, true)
+			&& isSharingScreen()) {
+			toggleScreenSharing(std::nullopt);
+		}
+		if (!allowVideo && isSharingCamera()) {
+			toggleCameraSharing(false);
 		}
 	}, _lifetime);
 }

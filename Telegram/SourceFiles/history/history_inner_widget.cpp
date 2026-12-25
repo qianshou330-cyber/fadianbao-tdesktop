@@ -3193,9 +3193,14 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				}, &st::menuIconGif);
 			}
 		}
-		if (!document->filepath(true).isEmpty()) {
+		if (!document->filepath(true).isEmpty()
+			&& !document->forbidsFileSave()
+			&& !hasCopyRestriction(item)
+			&& (!item
+				|| (!hasCopyMediaRestriction(item)
+					&& !HistoryView::ItemHasTtl(item)))) {
 			_menu->addAction(Platform::IsMac() ? tr::lng_context_show_in_finder(tr::now) : tr::lng_context_show_in_folder(tr::now), [=] {
-				showContextInFolder(document);
+				showContextInFolder(document, itemId);
 			}, &st::menuIconShowInFolder);
 		}
 		if (item
@@ -4133,7 +4138,17 @@ void HistoryInner::cancelContextDownload(not_null<DocumentData*> document) {
 	document->cancel();
 }
 
-void HistoryInner::showContextInFolder(not_null<DocumentData*> document) {
+void HistoryInner::showContextInFolder(
+		not_null<DocumentData*> document,
+		FullMsgId itemId) {
+	const auto item = itemId ? session().data().message(itemId) : nullptr;
+	if (document->forbidsFileSave()
+		|| hasCopyRestriction(item)
+		|| (item
+			&& (hasCopyMediaRestriction(item)
+				|| HistoryView::ItemHasTtl(item)))) {
+		return;
+	}
 	const auto filepath = document->filepath(true);
 	if (!filepath.isEmpty()) {
 		File::ShowInFolder(filepath);

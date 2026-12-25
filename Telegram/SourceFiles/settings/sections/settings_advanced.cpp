@@ -1032,7 +1032,7 @@ void TriggerUpdateCheckNow() {
 	Core::UpdateChecker checker;
 	checker.stop();
 	cSetLastUpdateCheck(0);
-	checker.start();
+	checker.start(false, true);
 }
 
 void SubscribeToUpdateChecker(
@@ -1253,10 +1253,7 @@ void BuildUpdateSection(SectionBuilder &builder, bool atTop) {
 		SetDefaultStatus(checker, texts, downloading, update, version);
 
 		update->setClickedCallback([] {
-			if (!Core::UpdaterDisabled()) {
-				Core::checkReadyUpdate();
-			}
-			Core::Restart();
+			Core::InstallReadyUpdate();
 		});
 	}
 
@@ -1675,10 +1672,7 @@ void SetupUpdate(not_null<Ui::VerticalLayout*> container) {
 		TriggerUpdateCheckNow();
 	});
 	update->addClickHandler([] {
-		if (!Core::UpdaterDisabled()) {
-			Core::checkReadyUpdate();
-		}
-		Core::Restart();
+		Core::InstallReadyUpdate();
 	});
 }
 

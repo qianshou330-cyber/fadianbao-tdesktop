@@ -47,6 +47,9 @@ void ProxyRotationManager::handleConnectionStateChanged(
 }
 
 bool ProxyRotationManager::shouldObserve() const {
+	if (!App().customProxyAllowed()) {
+		return false;
+	}
 	const auto &settings = App().settings().proxy();
 	return settings.isEnabled()
 		&& settings.selected()
@@ -318,7 +321,8 @@ void ProxyRotationManager::checkFailed(
 }
 
 bool ProxyRotationManager::switchToAvailable() {
-	if (!_checking) {
+	if (!_checking || !App().customProxyAllowed()) {
+		stopChecking();
 		return false;
 	}
 	const auto &settings = App().settings().proxy();

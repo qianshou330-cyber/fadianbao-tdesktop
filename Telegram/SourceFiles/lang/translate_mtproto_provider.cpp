@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_text_entities.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 #include "spellcheck/platform/platform_language.h"
@@ -62,6 +63,12 @@ public:
 			}
 			doneAll();
 		};
+		if (!_session->appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)) {
+			failAll();
+			return;
+		}
 		const auto doneFromList = [=, session = _session](
 				const QVector<MTPTextWithEntities> &list) {
 			for (auto i = 0; i != requests.size(); ++i) {

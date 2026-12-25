@@ -43,6 +43,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webview/webview_interface.h"
 #include "window/themes/window_theme.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QMutex>
+#include <QtCore/QMutexLocker>
+#include <mutex>
+
 #ifdef Q_OS_WIN
 #include <chrono>
 #include <thread>
@@ -150,6 +157,128 @@ auto EmptyMessageDraftSources()
 	return cWorkingDir() + u"tdata/tdld/"_q;
 }
 
+[[nodiscard]] QMutex &PendingWebviewCleanupMutex() {
+	static QMutex kMutex;
+	return kMutex;
+}
+
+[[nodiscard]] QString PendingWebviewCleanupManifestPath(
+		const QString &baseGlobalPath) {
+	return baseGlobalPath + u"pending_webview_cleanup.txt"_q;
+}
+
+[[nodiscard]] bool IsSafePendingWebviewPath(
+		const QString &baseGlobalPath,
+		const QString &candidate) {
+	if (baseGlobalPath.isEmpty()
+		|| candidate.isEmpty()
+		|| candidate.contains(u".."_q)) {
+		return false;
+	}
+	const auto cleanBase = QDir::cleanPath(
+		QDir(baseGlobalPath).absolutePath());
+	const auto cleanCandidate = QDir::cleanPath(
+		QFileInfo(candidate).absoluteFilePath());
+	if (cleanBase.isEmpty() || cleanCandidate.isEmpty()) {
+		return false;
+	}
+	const auto prefix = cleanBase.endsWith(QLatin1Char('/'))
+		? cleanBase
+		: (cleanBase + QLatin1Char('/'));
+	if (!cleanCandidate.startsWith(prefix, Qt::CaseInsensitive)) {
+		return false;
+	}
+	const auto info = QFileInfo(cleanCandidate);
+	if (info.isSymLink()) {
+		return false;
+	}
+	const auto leaf = info.fileName().toLower();
+	return (leaf == u"webview"_q)
+		|| (leaf == u"wvbots"_q)
+		|| (leaf == u"wvother"_q)
+		|| (leaf == u"webview-tonsite"_q);
+}
+
+void SavePendingWebviewCleanupListLocked(
+		const QString &manifestPath,
+		const QStringList &paths) {
+	if (paths.isEmpty()) {
+		QFile::remove(manifestPath);
+		return;
+	}
+	QFile file(manifestPath);
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+		for (const auto &path : paths) {
+			file.write(path.toUtf8());
+			file.write("\n", 1);
+		}
+		file.close();
+	}
+}
+
+void AppendPendingWebviewCleanup(
+		const QString &baseGlobalPath,
+		const QStringList &remaining) {
+	if (remaining.isEmpty()) {
+		return;
+	}
+	QMutexLocker lock(&PendingWebviewCleanupMutex());
+	const auto manifestPath = PendingWebviewCleanupManifestPath(baseGlobalPath);
+	auto merged = QStringList();
+	QFile existing(manifestPath);
+	if (existing.open(QIODevice::ReadOnly | QIODevice::Text)) {
+		while (!existing.atEnd()) {
+			const auto line = QString::fromUtf8(existing.readLine()).trimmed();
+			if (IsSafePendingWebviewPath(baseGlobalPath, line)
+				&& !merged.contains(line, Qt::CaseInsensitive)) {
+				merged.push_back(line);
+			}
+		}
+		existing.close();
+	}
+	for (const auto &path : remaining) {
+		const auto normalized = QDir::cleanPath(
+			QFileInfo(path).absoluteFilePath());
+		if (IsSafePendingWebviewPath(baseGlobalPath, normalized)
+			&& !merged.contains(normalized, Qt::CaseInsensitive)) {
+			merged.push_back(normalized);
+		}
+	}
+	SavePendingWebviewCleanupListLocked(manifestPath, merged);
+}
+
+void PurgePendingWebviewDirsOnce(const QString &baseGlobalPath) {
+	static std::once_flag kOnce;
+	std::call_once(kOnce, [&] {
+		QMutexLocker lock(&PendingWebviewCleanupMutex());
+		const auto manifestPath = PendingWebviewCleanupManifestPath(
+			baseGlobalPath);
+		if (!QFile::exists(manifestPath)) {
+			return;
+		}
+		auto stillRemaining = QStringList();
+		QFile file(manifestPath);
+		if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+			return;
+		}
+		while (!file.atEnd()) {
+			const auto line = QString::fromUtf8(file.readLine()).trimmed();
+			if (!IsSafePendingWebviewPath(baseGlobalPath, line)) {
+				continue;
+			}
+			if (QDir(line).exists()) {
+				QDir(line).removeRecursively();
+			}
+			if (QDir(line).exists()
+				&& !stillRemaining.contains(line, Qt::CaseInsensitive)) {
+				stillRemaining.push_back(line);
+			}
+		}
+		file.close();
+		SavePendingWebviewCleanupListLocked(manifestPath, stillRemaining);
+	});
+}
+
 [[nodiscard]] std::pair<quint64, quint64> SerializeSuggest(
 		SuggestOptions options) {
 	return {
@@ -218,6 +347,7 @@ QString Account::supportModePath() const {
 }
 
 StartResult Account::legacyStart(const QByteArray &passcode) {
+	PurgePendingWebviewDirsOnce(BaseGlobalPath());
 	const auto result = readMapWith(MTP::AuthKeyPtr(), passcode);
 	if (result == ReadMapResult::Failed) {
 		Assert(_localKey == nullptr);
@@ -231,6 +361,7 @@ StartResult Account::legacyStart(const QByteArray &passcode) {
 std::unique_ptr<MTP::Config> Account::start(MTP::AuthKeyPtr localKey) {
 	Expects(localKey != nullptr);
 
+	PurgePendingWebviewDirsOnce(BaseGlobalPath());
 	_localKey = std::move(localKey);
 	readMapWith(_localKey);
 	clearLegacyFiles();
@@ -905,6 +1036,7 @@ void Account::reset() {
 	crl::async([
 		base = _basePath,
 		temp = _tempPath,
+		globalBase = BaseGlobalPath(),
 		names = std::move(names),
 		wvbotsPaths = std::move(wvbotsPaths),
 		wvother
@@ -918,7 +1050,8 @@ void Account::reset() {
 			}
 		}
 		QDir(LegacyTempDirectory()).removeRecursively();
-		const auto removeWebviewDir = [](const QString &dir) {
+		auto pendingCleanup = QStringList();
+		const auto removeWebviewDir = [&](const QString &dir) {
 			if (dir.isEmpty()) {
 				return;
 			}
@@ -929,11 +1062,17 @@ void Account::reset() {
 				QDir(dir).removeRecursively();
 			}
 #endif // Q_OS_WIN
+			if (QDir(dir).exists()) {
+				pendingCleanup.push_back(dir);
+			}
 		};
 		for (const auto &dir : wvbotsPaths) {
 			removeWebviewDir(dir);
 		}
 		removeWebviewDir(wvother);
+		if (!pendingCleanup.isEmpty()) {
+			AppendPendingWebviewCleanup(globalBase, pendingCleanup);
+		}
 		QDir(temp).removeRecursively();
 	});
 

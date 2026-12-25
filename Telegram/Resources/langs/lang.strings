@@ -207,25 +207,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_lastseen_show_about" = "To see **{user}'s** Last Seen time, either start\nshowing your own Last Seen time...";
 "lng_lastseen_show_button" = "Show My Last Seen";
 "lng_lastseen_or" = "or";
-"lng_lastseen_premium_title" = "Upgrade to Premium";
+"lng_lastseen_premium_title" = "Extended Quota";
 "lng_lastseen_premium_about" = "Subscribing will let you see **{user}'s** Last Seen\nstatus without showing yours.";
-"lng_lastseen_premium_button" = "Subscribe to FaDianBao Premium";
+"lng_lastseen_premium_button" = "Contact Server Administrator";
 "lng_lastseen_shown_toast" = "Your last seen time is now visible.";
 
 "lng_readtime_show_title" = "Show Your Read Date";
 "lng_readtime_show_about" = "To see when **{user}** read the message,\neither start showing your own read time...";
 "lng_readtime_show_button" = "Show My Read Time";
 "lng_readtime_or" = "or";
-"lng_readtime_premium_title" = "Upgrade to Premium";
+"lng_readtime_premium_title" = "Extended Quota";
 "lng_readtime_premium_about" = "Subscription will let you see **{user}'s** read time\nwithout showing yours.";
-"lng_readtime_premium_button" = "Subscribe to FaDianBao Premium";
+"lng_readtime_premium_button" = "Contact Server Administrator";
 "lng_readtime_shown_toast" = "Your read times are now visible.";
 
 "lng_channels_limit_title" = "Too Many Communities";
 "lng_channels_limit1#one" = "You are a member of **{count}** group or channel.";
 "lng_channels_limit1#other" = "You are a member of **{count}** groups and channels.";
-"lng_channels_limit2#one" = "Please leave some before joining a new one — or upgrade to **FaDianBao Premium** to double the limit to **{count}** group or channel.";
-"lng_channels_limit2#other" = "Please leave some before joining a new one — or upgrade to **FaDianBao Premium** to double the limit to **{count}** groups and channels.";
+"lng_channels_limit2#one" = "Please leave some before joining a new one — or contact your server administrator to double the limit to **{count}** group or channel.";
+"lng_channels_limit2#other" = "Please leave some before joining a new one — or contact your server administrator to double the limit to **{count}** groups and channels.";
 "lng_channels_limit2_final" = "Please leave some before joining a new one.";
 "lng_channels_leave_title" = "Least active communities";
 "lng_channels_leave_status" = "{type}, inactive {time}";
@@ -236,8 +236,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_links_limit_title" = "Too Many Public Links";
 "lng_links_limit1#one" = "You have reserved **{count}** public link.";
 "lng_links_limit1#other" = "You have reserved **{count}** public links.";
-"lng_links_limit2#one" = "Try revoking the link from an older group or channel, or subscribe to **FaDianBao Premium** to double the limit to **{count}** public link.";
-"lng_links_limit2#other" = "Try revoking the link from an older group or channel, or subscribe to **FaDianBao Premium** to double the limit to **{count}** public links.";
+"lng_links_limit2#one" = "Try revoking the link from an older group or channel, or contact your server administrator to double the limit to **{count}** public link.";
+"lng_links_limit2#other" = "Try revoking the link from an older group or channel, or contact your server administrator to double the limit to **{count}** public links.";
 "lng_links_limit2_final" = "Try revoking the link from an older group or channel";
 "lng_links_revoke_title" = "Your public communities";
 
@@ -246,20 +246,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_filter_chats_limit1#other" = "Sorry, you can't add more than **{count}** chats to a folder.";
 "lng_filter_chats_exlude_limit1#one" = "Sorry, you can't exclude more than **{count}** chat from a folder.";
 "lng_filter_chats_exlude_limit1#other" = "Sorry, you can't exclude more than **{count}** chats from a folder.";
-"lng_filter_chats_limit2#one" = "You can increase this limit to **{count}** by subscribing to **FaDianBao Premium**.";
-"lng_filter_chats_limit2#other" = "You can increase this limit to **{count}** by subscribing to **FaDianBao Premium**.";
+"lng_filter_chats_limit2#one" = "You can increase this limit to **{count}** via server administrator configuration.";
+"lng_filter_chats_limit2#other" = "You can increase this limit to **{count}** via server administrator configuration.";
 
 "lng_filters_limit_title" = "Limit Reached";
 "lng_filters_limit1#one" = "You have reached the limit of **{count}** folder.";
 "lng_filters_limit1#other" = "You have reached the limit of **{count}** folders.";
-"lng_filters_limit2#one" = "You can double the limit to **{count}** folder by subscribing to **FaDianBao Premium**.";
-"lng_filters_limit2#other" = "You can double the limit to **{count}** folders by subscribing to **FaDianBao Premium**.";
+"lng_filters_limit2#one" = "You can double the limit to **{count}** folder via server administrator configuration.";
+"lng_filters_limit2#other" = "You can double the limit to **{count}** folders via server administrator configuration.";
 
 "lng_filter_pin_limit_title" = "Limit Reached";
 "lng_filter_pin_limit1#one" = "Sorry, you can't pin more than **{count}** chat to the top.";
 "lng_filter_pin_limit1#other" = "Sorry, you can't pin more than **{count}** chats to the top.";
-"lng_filter_pin_limit2#one" = "Unpin some of the currently pinned ones or subscribe to **FaDianBao Premium** to double the limit to **{count}** chat.";
-"lng_filter_pin_limit2#other" = "Unpin some of the currently pinned ones or subscribe to **FaDianBao Premium** to double the limit to **{count}** chats.";
+"lng_filter_pin_limit2#one" = "Unpin some of the currently pinned ones or contact your server administrator to double the limit to **{count}** chat.";
+"lng_filter_pin_limit2#other" = "Unpin some of the currently pinned ones or contact your server administrator to double the limit to **{count}** chats.";
 
 "lng_forum_pin_limit#one" = "Sorry, you can't pin more than **{count}** topic to the top.";
 "lng_forum_pin_limit#other" = "Sorry, you can't pin more than **{count}** topics to the top.";
@@ -279,8 +279,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_caption_limit_title" = "Limit Reached";
 "lng_caption_limit1#one" = "Sorry, you can't use more than **{count}** character in media captions.";
 "lng_caption_limit1#other" = "Sorry, you can't use more than **{count}** characters in media captions.";
-"lng_caption_limit2#one" = "Make the caption shorter or subscribe to **FaDianBao Premium** to double the limit to **{count}** character.";
-"lng_caption_limit2#other" = "Make the caption shorter or subscribe to **FaDianBao Premium** to double the limit to **{count}** characters.";
+"lng_caption_limit2#one" = "Make the caption shorter or contact your server administrator to double the limit to **{count}** character.";
+"lng_caption_limit2#other" = "Make the caption shorter or contact your server administrator to double the limit to **{count}** characters.";
 "lng_caption_limit_reached#one" = "You've reached the media caption limit. Please make the caption shorter by {count} character.";
 "lng_caption_limit_reached#other" = "You've reached the media caption limit. Please make the caption shorter by {count} characters.";
 "lng_caption_move_up" = "Move Caption Up";
@@ -290,27 +290,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_file_size_limit#one" = "{count} GB";
 "lng_file_size_limit#other" = "{count} GB";
 "lng_file_size_limit1" = "The document can't be sent, because it is larger than {size}.";
-"lng_file_size_limit2" = "You can double this limit to {size} per document by subscribing to **FaDianBao Premium**.";
+"lng_file_size_limit2" = "You can double this limit to {size} per document via server administrator configuration.";
 
 "lng_filter_links_limit_title" = "Limit Reached";
 "lng_filter_links_limit1#one" = "Sorry, you can't create more than **{count}** invite link.";
 "lng_filter_links_limit1#other" = "Sorry, you can't create more than **{count}** invite links.";
-"lng_filter_links_limit2#one" = "You can increase the limit to **{count}** link by subscribing to **FaDianBao Premium**.";
-"lng_filter_links_limit2#other" = "You can increase the limit to **{count}** links by subscribing to **FaDianBao Premium**.";
+"lng_filter_links_limit2#one" = "You can increase the limit to **{count}** link via server administrator configuration.";
+"lng_filter_links_limit2#other" = "You can increase the limit to **{count}** links via server administrator configuration.";
 
 "lng_filter_shared_limit_title" = "Limit Reached";
 "lng_filter_shared_limit1#one" = "Sorry, you can't add more than **{count}** shareable folders.";
 "lng_filter_shared_limit1#other" = "Sorry, you can't add more than **{count}** shareable folders.";
-"lng_filter_shared_limit2#one" = "You can increase the limit to **{count}** folder by subscribing to **FaDianBao Premium**.";
-"lng_filter_shared_limit2#other" = "You can increase the limit to **{count}** folders by subscribing to **FaDianBao Premium**.";
+"lng_filter_shared_limit2#one" = "You can increase the limit to **{count}** folder via server administrator configuration.";
+"lng_filter_shared_limit2#other" = "You can increase the limit to **{count}** folders via server administrator configuration.";
 
 "lng_limits_increase" = "Increase Limit";
 
-"lng_sticker_premium_text" = "This set contains premium stickers like this one.";
+"lng_sticker_premium_text" = "This set contains featured stickers like this one.";
 "lng_sticker_premium_view" = "View";
-"lng_animated_emoji_text" = "Subscribe to **FaDianBao Premium** to unlock this emoji.";
+"lng_animated_emoji_text" = "Check server settings in **FaDianBao** to unlock this emoji.";
 "lng_animated_emoji_subscribe" = "Subscribe to {link} to unlock this emoji.";
-"lng_animated_emoji_subscribe_link" = "FaDianBao Premium";
+"lng_animated_emoji_subscribe_link" = "FaDianBao Extended";
 "lng_animated_emoji_saved" = "Try sending these emoji in **Saved Messages** for free to test.";
 "lng_animated_emoji_saved_open" = "Open";
 
@@ -424,8 +424,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_intro_qr_passkey" = "Log in using passkey";
 
 "lng_intro_fragment_title" = "Enter code";
-"lng_intro_fragment_about" = "Get the code for {phone_number} in the Anonymous Numbers section on Fragment.";
-"lng_intro_fragment_button" = "Open Fragment";
+"lng_intro_fragment_about" = "Get the code for {phone_number} in the Anonymous Numbers section on the platform.";
+"lng_intro_fragment_button" = "Open Details";
 
 "lng_intro_email_setup_title" = "Choose a login email";
 "lng_intro_email_confirm_subtitle" = "Please check your email {email} (don't forget the spam folder) and enter the code we just sent you.";
@@ -544,7 +544,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_bot_username_title" = "Username";
 "lng_bot_username_description1" = "This link cannot be edited. You can acquire additional usernames on {link}.";
-"lng_bot_username_description1_link" = "Fragment";
+"lng_bot_username_description1_link" = "Platform";
 "lng_bot_usernames_activate_description" = "Do you want to show this link on the bot info page?";
 "lng_bot_usernames_deactivate_description" = "Do you want to hide this link from the bot info page?";
 "lng_bot_usernames_description" = "Drag and drop links to change the order in which they will be displayed on the bot info page.";
@@ -552,10 +552,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bio_placeholder" = "Bio";
 
 "lng_collectible_username_title" = "{username} is a collectible username that belongs to";
-"lng_collectible_username_info" = "This username was bought on **Fragment** on {date} for {price}";
+"lng_collectible_username_info" = "This username was bought on **Platform** on {date} for {price}";
 "lng_collectible_username_copy" = "Copy Link";
 "lng_collectible_phone_title" = "{phone} is a collectible phone number that belongs to";
-"lng_collectible_phone_info" = "This phone number was bought on **Fragment** on {date} for {price}";
+"lng_collectible_phone_info" = "This phone number was bought on **Platform** on {date} for {price}";
 "lng_collectible_phone_copy" = "Copy Phone Number";
 "lng_collectible_learn_more" = "Learn More";
 "lng_collectible_phone_copied" = "Phone number copied to clipboard.";
@@ -671,7 +671,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_effect_send" = "Send with Effect";
 "lng_effect_none" = "No effects found.";
 "lng_effect_premium" = "Subscribe to {link} to add this animated effect.";
-"lng_effect_premium_link" = "FaDianBao Premium";
+"lng_effect_premium_link" = "FaDianBao Extended";
 
 "lng_languages" = "Language";
 "lng_languages_none" = "No languages found.";
@@ -854,7 +854,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_birthday_privacy" = "Date of Birth";
 "lng_settings_saved_music_privacy" = "Saved Music";
 "lng_settings_privacy_premium" = "Only subscribers of {link} can restrict receiving voice messages.";
-"lng_settings_privacy_premium_link" = "FaDianBao Premium";
+"lng_settings_privacy_premium_link" = "FaDianBao Extended";
 "lng_settings_passcode_disable" = "Disable passcode";
 "lng_settings_passcode_disable_sure" = "Are you sure you want to disable passcode?";
 "lng_settings_passcode_lock_app" = "Lock FaDianBao with passcode";
@@ -981,7 +981,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_power_emoji_panel" = "Autoplay in panel";
 "lng_settings_power_emoji_reactions" = "Autoplay in reactions menu";
 "lng_settings_power_emoji_chat" = "Autoplay in messages";
-"lng_settings_power_emoji_status" = "Autoplay in premium status";
+"lng_settings_power_emoji_status" = "Autoplay in profile status";
 "lng_settings_power_chat" = "Animations in Chats";
 "lng_settings_power_chat_background" = "Wallpaper rotation";
 "lng_settings_power_chat_spoiler" = "Animated spoiler effect";
@@ -1119,7 +1119,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_manage_enabled_dictionary" = "Dictionary is enabled";
 "lng_settings_manage_remove_dictionary" = "Remove Dictionary";
 
-"lng_settings_gift_premium" = "Premium Gifting";
+"lng_settings_gift_premium" = "Account Gifting";
 
 "lng_backgrounds_header" = "Choose a Wallpaper";
 "lng_theme_sure_keep" = "Keep this theme?";
@@ -1360,7 +1360,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_faq_link" = "https://aiwl2027.com";
 "lng_settings_features" = "FaDianBao Features";
 "lng_settings_credits" = "My Stars";
-"lng_settings_currency" = "Gram Earnings";
+"lng_settings_currency" = "Account Earnings";
 "lng_settings_logout" = "Log out";
 "lng_logout_alternatives" = "Alternative options";
 "lng_logout_add_account_about" = "Connect another FaDianBao account and easily switch between your accounts.";
@@ -1371,13 +1371,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_logout_contact_support" = "Contact Support";
 "lng_logout_contact_support_about" = "Tell us about any issues. Logging out doesn't usually help.";
 "lng_sure_logout" = "Are you sure you want to log out?";
-"lng_sure_logout_wallet_local#one" = "Your Gram wallet's keys are stored only on this device and FaDianBao has no backup of them. Continuing destroys them — only your recovery phrase can restore the wallet.";
-"lng_sure_logout_wallet_local#other" = "{count} of your Gram wallets have their keys stored only on this device, with no FaDianBao backup. Continuing destroys them — only their recovery phrases can restore them.";
-"lng_sure_logout_wallet_parked#one" = "This device also holds the keys of one other Gram wallet. Continuing destroys them, and that wallet can be restored only if its recovery phrase was written down.";
-"lng_sure_logout_wallet_parked#other" = "This device also holds the keys of {count} other Gram wallets. Continuing destroys them, and those wallets can be restored only if their recovery phrases were written down.";
+"lng_sure_logout_wallet_local#one" = "Your local wallet keys are stored only on this device and FaDianBao has no backup of them. Continuing destroys them — only your recovery phrase can restore the wallet.";
+"lng_sure_logout_wallet_local#other" = "{count} of your local wallets have their keys stored only on this device, with no FaDianBao backup. Continuing destroys them — only their recovery phrases can restore them.";
+"lng_sure_logout_wallet_parked#one" = "This device also holds the keys of one other local wallet. Continuing destroys them, and that wallet can be restored only if its recovery phrase was written down.";
+"lng_sure_logout_wallet_parked#other" = "This device also holds the keys of {count} other local wallets. Continuing destroys them, and those wallets can be restored only if their recovery phrases were written down.";
 "lng_sure_logout_wallet_rotating#one" = "A wallet key change on this device is not confirmed yet. Its replacement key is stored only here and FaDianBao has no backup of it. Continuing destroys it — if the change goes through, only the replacement recovery phrase can restore the wallet.";
 "lng_sure_logout_wallet_rotating#other" = "{count} wallet key changes on this device are not confirmed yet. Their replacement keys are stored only here and FaDianBao has no backup of them. Continuing destroys them — if a change goes through, only its replacement recovery phrase can restore that wallet.";
-"lng_sure_logout_wallet_unknown" = "If this device holds any Gram wallet keys, continuing destroys them. They can be restored only from a FaDianBao backup or your recovery phrase.";
+"lng_sure_logout_wallet_unknown" = "If this device holds any local wallet keys, continuing destroys them. They can be restored only from a FaDianBao backup or your recovery phrase.";
 
 "lng_settings_need_restart" = "You need to restart for applying some of the new settings. Restart now?";
 "lng_settings_restart_now" = "Restart";
@@ -1469,7 +1469,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_archive_hint_button" = "Got it";
 
 "lng_settings_generic_subscribe" = "Subscribe to {link} to use this setting.";
-"lng_settings_generic_subscribe_link" = "FaDianBao Premium";
+"lng_settings_generic_subscribe_link" = "FaDianBao Extended";
 
 "lng_sessions_header" = "This device";
 "lng_sessions_other_header" = "Active Devices";
@@ -1511,21 +1511,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_privacy_no_miniapps" = "Not Mini Apps";
 "lng_edit_privacy_contacts" = "My contacts";
 "lng_edit_privacy_close_friends" = "Close friends";
-"lng_edit_privacy_contacts_and_premium" = "Contacts & Premium";
+"lng_edit_privacy_contacts_and_premium" = "Contacts & Verified";
 "lng_edit_privacy_paid" = "Paid";
 "lng_edit_privacy_contacts_and_miniapps" = "Contacts & Mini Apps";
 "lng_edit_privacy_nobody" = "Nobody";
-"lng_edit_privacy_premium" = "Premium users";
+"lng_edit_privacy_premium" = "Verified users";
 "lng_edit_privacy_miniapps" = "Mini Apps";
 "lng_edit_privacy_exceptions" = "Add exceptions";
 "lng_edit_privacy_user_types" = "User types";
 "lng_edit_privacy_users_and_groups" = "Users and groups";
-"lng_edit_privacy_premium_status" = "all FaDianBao Premium subscribers";
+"lng_edit_privacy_premium_status" = "all FaDianBao Extended subscribers";
 "lng_edit_privacy_miniapps_status" = "web mini apps that you use";
 
 "lng_edit_privacy_exceptions_count#one" = "{count} user";
 "lng_edit_privacy_exceptions_count#other" = "{count} users";
-"lng_edit_privacy_exceptions_premium_and" = "Premium & {users}";
+"lng_edit_privacy_exceptions_premium_and" = "Verified & {users}";
 "lng_edit_privacy_exceptions_miniapps_and" = "Mini Apps & {users}";
 "lng_edit_privacy_exceptions_add" = "Add users";
 
@@ -1543,16 +1543,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_edit_privacy_lastseen_title" = "Last Seen & Online";
 "lng_edit_privacy_lastseen_header" = "Who can see my last seen time";
-"lng_edit_privacy_lastseen_warning" = "Unless you are a Premium user, you won't see Last Seen or Online statuses for people with whom you don't share yours. Approximate times will be shown instead (recently, within a week, within a month).";
+"lng_edit_privacy_lastseen_warning" = "Unless you are a Verified user, you won't see Last Seen or Online statuses for people with whom you don't share yours. Approximate times will be shown instead (recently, within a week, within a month).";
 "lng_edit_privacy_lastseen_always_empty" = "Always share with";
 "lng_edit_privacy_lastseen_never_empty" = "Never share with";
 "lng_edit_privacy_lastseen_exceptions" = "You can add users or entire groups as exceptions that will override the settings above.";
 "lng_edit_privacy_lastseen_always_title" = "Always share with";
 "lng_edit_privacy_lastseen_never_title" = "Never share with";
 "lng_edit_lastseen_hide_read_time" = "Hide read time";
-"lng_edit_lastseen_hide_read_time_about" = "Hide the time when you read messages from people who can't see your last seen. If you turn this on, their read time will also be hidden from you (unless you are a Premium user).\n\nThis setting does not affect group chats.";
-"lng_edit_lastseen_subscribe" = "Subscribe to FaDianBao Premium";
-"lng_edit_lastseen_subscribe_about" = "If you subscribe to Premium, you will see other users' last seen and read time even if you hid yours from them (unless they specifically restricted it).";
+"lng_edit_lastseen_hide_read_time_about" = "Hide the time when you read messages from people who can't see your last seen. If you turn this on, their read time will also be hidden from you (unless you are a Verified user).\n\nThis setting does not affect group chats.";
+"lng_edit_lastseen_subscribe" = "Contact Server Administrator";
+"lng_edit_lastseen_subscribe_about" = "If you have extended access, you will see other users' last seen and read time even if you hid yours from them (unless they specifically restricted it).";
 
 "lng_edit_privacy_groups_title" = "Groups & Channels";
 "lng_edit_privacy_groups_header" = "Who can add me to groups and channels";
@@ -1588,7 +1588,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_privacy_gifts_never_title" = "Never allow";
 
 "lng_edit_privacy_gifts_types" = "Accepted Gift Types";
-"lng_edit_privacy_gifts_premium" = "Premium Subscriptions";
+"lng_edit_privacy_gifts_premium" = "Account Subscriptions";
 "lng_edit_privacy_gifts_unlimited" = "Unlimited";
 "lng_edit_privacy_gifts_limited" = "Limited-Edition";
 "lng_edit_privacy_gifts_unique" = "Unique";
@@ -1663,12 +1663,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_messages_privacy_title" = "Messages";
 "lng_messages_privacy_subtitle" = "Who can send me messages";
 "lng_messages_privacy_everyone" = "Everybody";
-"lng_messages_privacy_restricted" = "My Contacts and Premium Users";
-"lng_messages_privacy_about" = "You can restrict messages from users who are not in your contacts and don't have Premium.";
-"lng_messages_privacy_premium_button" = "Subscribe to FaDianBao Premium";
-"lng_messages_privacy_premium_about" = "Subscribe now to change this setting and get access to other exclusive features of FaDianBao Premium.";
+"lng_messages_privacy_restricted" = "My Contacts and Verified Users";
+"lng_messages_privacy_about" = "You can restrict messages from users who are not in your contacts and are not verified.";
+"lng_messages_privacy_premium_button" = "Contact Server Administrator";
+"lng_messages_privacy_premium_about" = "Subscribe now to change this setting and get access to other exclusive features of FaDianBao Extended.";
 "lng_messages_privacy_premium" = "Only subscribers of {link} can select this option.";
-"lng_messages_privacy_premium_link" = "FaDianBao Premium";
+"lng_messages_privacy_premium_link" = "FaDianBao Extended";
 "lng_messages_privacy_charge" = "Charge for messages";
 "lng_messages_privacy_charge_about" = "Charge a fee for messages from people outside your contacts or those you haven't messaged first.";
 "lng_messages_privacy_price" = "Set your price per message";
@@ -1789,15 +1789,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_profile_administrators#other" = "{count} administrators";
 "lng_profile_topic_toast" = "This topic contains {name}";
 
-"lng_invite_upgrade_title" = "Upgrade to Premium";
-"lng_invite_upgrade_group_invite#one" = "{users} only accepts invitations to groups from Contacts and **Premium** users.";
-"lng_invite_upgrade_group_invite#other" = "{users} only accept invitations to groups from Contacts and **Premium** users.";
-"lng_invite_upgrade_group_write#one" = "{users} only accepts messages and invitations to groups from Contacts and **Premium** users.";
-"lng_invite_upgrade_group_write#other" = "{users} only accept messages and invitations to groups from Contacts and **Premium** users.";
-"lng_invite_upgrade_channel_invite#one" = "{users} only accepts invitations to channels from Contacts and **Premium** users.";
-"lng_invite_upgrade_channel_invite#other" = "{users} only accept invitations to channels from Contacts and **Premium** users.";
-"lng_invite_upgrade_channel_write#one" = "{users} only accepts messages and invitations to channels from Contacts and **Premium** users.";
-"lng_invite_upgrade_channel_write#other" = "{users} only accept messages and invitations to channels from Contacts and **Premium** users.";
+"lng_invite_upgrade_title" = "Extended Quota";
+"lng_invite_upgrade_group_invite#one" = "{users} only accepts invitations to groups from Contacts and **Extended** users.";
+"lng_invite_upgrade_group_invite#other" = "{users} only accept invitations to groups from Contacts and **Extended** users.";
+"lng_invite_upgrade_group_write#one" = "{users} only accepts messages and invitations to groups from Contacts and **Extended** users.";
+"lng_invite_upgrade_group_write#other" = "{users} only accept messages and invitations to groups from Contacts and **Extended** users.";
+"lng_invite_upgrade_channel_invite#one" = "{users} only accepts invitations to channels from Contacts and **Extended** users.";
+"lng_invite_upgrade_channel_invite#other" = "{users} only accept invitations to channels from Contacts and **Extended** users.";
+"lng_invite_upgrade_channel_write#one" = "{users} only accepts messages and invitations to channels from Contacts and **Extended** users.";
+"lng_invite_upgrade_channel_write#other" = "{users} only accept messages and invitations to channels from Contacts and **Extended** users.";
 "lng_invite_upgrade_users_few" = "{users} and {last}";
 "lng_invite_upgrade_users_many#one" = "{users} and **{count}** more person";
 "lng_invite_upgrade_users_many#other" = "{users} and **{count}** more people";
@@ -1805,7 +1805,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_invite_upgrade_via_title" = "Invite via Link";
 "lng_invite_upgrade_via_group_about" = "You can send an invite link to the group in a private message instead.";
 "lng_invite_upgrade_via_channel_about" = "You can send an invite link to the channel in a private message instead.";
-"lng_invite_status_disabled" = "available only to Premium users";
+"lng_invite_status_disabled" = "available only to Verified users";
 
 "lng_leave_next_owner_box_title" = "Leave Channel?";
 "lng_leave_next_owner_box_title_group" = "Leave Group?";
@@ -1845,7 +1845,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_info_personal_channel_label" = "Channel";
 "lng_info_mobile_label" = "Mobile";
 "lng_info_mobile_context_menu_fragment_about" = "This number is not tied to a SIM card and was acquired on {link}.";
-"lng_info_mobile_context_menu_fragment_about_link" = "Fragment";
+"lng_info_mobile_context_menu_fragment_about_link" = "Platform";
 "lng_info_mobile_hidden" = "Hidden";
 "lng_info_username_label" = "Username";
 "lng_info_usernames_label" = "also";
@@ -1987,7 +1987,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_profile_unblock_user" = "Unblock user";
 "lng_profile_export_chat" = "Export chat history";
 "lng_profile_export_topic" = "Export topic history";
-"lng_profile_gift_premium" = "Gift Premium";
+"lng_profile_gift_premium" = "Gift Account Perk";
 "lng_media_selected_media#one" = "{count} Media";
 "lng_media_selected_media#other" = "{count} Media";
 "lng_media_selected_photo#one" = "{count} Photo";
@@ -2065,7 +2065,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_reactions_max_about" = "Limit the number of different reactions that can be added to a post, including already published ones.";
 
 "lng_manage_peer_reactions_paid" = "Enable Paid Reactions";
-"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with FaDianBao Stars, which you will be able to withdraw as Grams. {link}";
+"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with FaDianBao Stars, which you will be able to withdraw as Credits. {link}";
 "lng_manage_peer_reactions_paid_link" = "Learn more >";
 
 "lng_manage_peer_antispam" = "Aggressive Anti-Spam";
@@ -2117,7 +2117,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_disable_sharing_no_forwarding_about" = "Disable message forwarding to other chats.";
 "lng_disable_sharing_no_saving" = "No Saving";
 "lng_disable_sharing_no_saving_about" = "Disable copying texts and saving photos and videos to gallery.";
-"lng_disable_sharing_unlock" = "Unlock with FaDianBao Premium";
+"lng_disable_sharing_unlock" = "Unlock with FaDianBao Extended";
 "lng_disable_sharing_button" = "Disable Sharing";
 "lng_enable_sharing_request_title" = "Enable Sharing";
 "lng_enable_sharing_request_text" = "You need **{name}'s** approval to enable sharing. Send a request?";
@@ -2140,7 +2140,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_bot_public_link" = "Public Link";
 "lng_manage_peer_bot_public_links" = "Public Links";
 "lng_manage_peer_bot_balance" = "Balance";
-"lng_manage_peer_bot_balance_currency" = "Toncoin";
+"lng_manage_peer_bot_balance_currency" = "Credits";
 "lng_manage_peer_bot_balance_credits" = "Stars";
 "lng_manage_peer_bot_star_ref" = "Affiliate Program";
 "lng_manage_peer_bot_star_ref_off" = "Off";
@@ -2728,10 +2728,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gram_transfer_received" = "{user} sent you {amount}";
 "lng_action_gram_transfer_sent_unknown" = "You sent {amount}";
 "lng_action_gram_transfer_received_unknown" = "You received {amount}";
-"lng_action_gram_transfer_amount#one" = "{amount} Gram";
-"lng_action_gram_transfer_amount#other" = "{amount} Grams";
-"lng_action_gram_transfer_ticker#one" = "Gram";
-"lng_action_gram_transfer_ticker#other" = "Grams";
+"lng_action_gram_transfer_amount#one" = "{amount} Credit";
+"lng_action_gram_transfer_amount#other" = "{amount} Credits";
+"lng_action_gram_transfer_ticker#one" = "Credit";
+"lng_action_gram_transfer_ticker#other" = "Credits";
 "lng_action_gram_transfer_amount_fiat" = "{amount} ({fiat})";
 "lng_action_gram_transfer_comment" = "{text}: {comment}";
 "lng_action_gram_transfer_received_tag" = "received";
@@ -2821,8 +2821,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gift_channel_about_unique" = "You can display this gift in channel's Gifts or turn it into unique collectible.";
 "lng_action_gift_for_stars#one" = "{count} Star";
 "lng_action_gift_for_stars#other" = "{count} Stars";
-"lng_action_gift_for_ton#one" = "{count} Gram";
-"lng_action_gift_for_ton#other" = "{count} Grams";
+"lng_action_gift_for_ton#one" = "{count} Credit";
+"lng_action_gift_for_ton#other" = "{count} Credits";
 "lng_action_gift_got_subtitle" = "Gift from {user}";
 "lng_action_gift_got_stars_text#one" = "Display this gift on your page or convert it to **{count}** Star.";
 "lng_action_gift_got_stars_text#other" = "Display this gift on your page or convert it to **{count}** Stars.";
@@ -2835,11 +2835,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_gift_sent_text#one" = "{user} can display this gift on their page or convert it to {count} Star.";
 "lng_action_gift_sent_text#other" = "{user} can display this gift on their page or convert it to {count} Stars.";
 "lng_action_gift_sent_upgradable" = "{user} can upgrade this gift to a unique collectible.";
-"lng_action_gift_premium_months#one" = "{count} Month Premium";
-"lng_action_gift_premium_months#other" = "{count} Months Premium";
+"lng_action_gift_premium_months#one" = "{count} Month Extended";
+"lng_action_gift_premium_months#other" = "{count} Months Extended";
 "lng_action_gift_premium_about" = "Subscription for exclusive FaDianBao features.";
 "lng_action_gift_refunded" = "This gift was downgraded because a request to refund the payment related to this gift was made, and the money was returned.";
-"lng_action_gift_got_ton" = "Use Grams to suggest posts to channels.";
+"lng_action_gift_got_ton" = "Use Credits to suggest posts to channels.";
 "lng_action_gift_offer_incoming" = "An offer to buy this gift for {amount}.";
 "lng_action_gift_offer_you" = "You offered {cost} for {name}.";
 "lng_action_gift_offer_state_expires" = "This offer expires in {time}.";
@@ -2908,8 +2908,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_story_mention_button" = "View Story";
 "lng_action_story_mention_me_unavailable" = "The story where you mentioned {user} is no longer available.";
 "lng_action_story_mention_unavailable" = "The story where {user} mentioned you is no longer available.";
-"lng_action_giveaway_started_group" = "{from} just started a giveaway of FaDianBao Premium subscriptions to its members.";
-"lng_action_giveaway_started" = "{from} just started a giveaway of FaDianBao Premium subscriptions for its followers.";
+"lng_action_giveaway_started_group" = "{from} just started a giveaway of FaDianBao Extended subscriptions to its members.";
+"lng_action_giveaway_started" = "{from} just started a giveaway of FaDianBao Extended subscriptions for its followers.";
 "lng_action_giveaway_credits_started_amount#one" = "{count} Star";
 "lng_action_giveaway_credits_started_amount#other" = "{count} Stars";
 "lng_action_giveaway_credits_started_group" = "{from} just started a giveaway of {amount} to its members.";
@@ -2961,8 +2961,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_action_todo_task_quote" = "\"{task}\"";
 "lng_action_suggest_success_stars#one" = "{from} has received {count} Star for publishing post.";
 "lng_action_suggest_success_stars#other" = "{from} has received {count} Stars for publishing post.";
-"lng_action_suggest_success_ton#one" = "{from} has received {count} Gram for publishing post.";
-"lng_action_suggest_success_ton#other" = "{from} has received {count} Grams for publishing post.";
+"lng_action_suggest_success_ton#one" = "{from} has received {count} Credit for publishing post.";
+"lng_action_suggest_success_ton#other" = "{from} has received {count} Credits for publishing post.";
 "lng_action_suggest_refund_user" = "User refunded the Stars so that post was deleted.";
 "lng_action_suggest_refund_admin" = "Admin deleted the post early so that the price was refunded to the user.";
 "lng_action_post_rejected" = "The post was rejected.";
@@ -3018,7 +3018,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_bots_create_limit#one" = "Subscribe to {link} to create up to {premium_count} bots, or delete one of your **{count}** bot via {bot}.";
 "lng_bots_create_limit#other" = "Subscribe to {link} to create up to {premium_count} bots, or delete one of your **{count}** bots via {bot}.";
-"lng_bots_create_limit_link" = "Premium";
+"lng_bots_create_limit_link" = "Extended";
 "lng_bots_create_limit_final#one" = "You can create up to **{count}** bot. Delete your current ones via {bot}.";
 "lng_bots_create_limit_final#other" = "You can create up to **{count}** bots. Delete your current ones via {bot}.";
 
@@ -3037,7 +3037,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_similar_channels_more" = "More Channels";
 "lng_similar_channels_premium_all#one" = "Subscribe to {link} to unlock up to **{count}** similar channel.";
 "lng_similar_channels_premium_all#other" = "Subscribe to {link} to unlock up to **{count}** similar channels.";
-"lng_similar_channels_premium_all_link" = "FaDianBao Premium";
+"lng_similar_channels_premium_all_link" = "FaDianBao Extended";
 "lng_similar_channels_show_more" = "Show more channels";
 
 "lng_similar_bots_title" = "Similar bots";
@@ -3385,11 +3385,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_group_emoji_description" = "Choose an emoji pack that will be available to all members within the group.";
 "lng_collectible_emoji" = "Collectibles";
 
-"lng_premium" = "Premium";
+"lng_premium" = "Extended";
 "lng_premium_free" = "Free";
-"lng_premium_more_about" = "About FaDianBao Premium";
-"lng_premium_unlock_reactions" = "Unlock Premium Reactions";
-"lng_premium_unlock_stickers" = "Unlock Premium Stickers";
+"lng_premium_more_about" = "About FaDianBao Extended";
+"lng_premium_unlock_reactions" = "Unlock Extended Reactions";
+"lng_premium_unlock_stickers" = "Unlock Extended Stickers";
 "lng_premium_unlock_emoji" = "Unlock Animated Emoji";
 "lng_premium_unlock_status" = "Unlock Emoji Status";
 
@@ -3402,23 +3402,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_premium_emoji_status_title" = "{user} set this emoji from {link} as their current status.";
 "lng_premium_emoji_status_title_colored" = "{user} set this emoji as their current status.";
-"lng_premium_emoji_status_about" = "Emoji status is a premium feature. Other features included in **FaDianBao Premium**:";
+"lng_premium_emoji_status_about" = "Emoji status is an extended feature. Other features included in **FaDianBao**:";
 "lng_premium_emoji_status_button" = "Unlock Emoji Status";
 
-"lng_premium_summary_user_title" = "{user} is a subscriber of FaDianBao Premium.";
-"lng_premium_summary_user_about" = "Owners of FaDianBao Premium accounts have exclusive access to multiple additional features.";
+"lng_premium_summary_user_title" = "{user} is a subscriber of FaDianBao Extended.";
+"lng_premium_summary_user_about" = "Owners of FaDianBao Extended accounts have exclusive access to multiple additional features.";
 
-"lng_premium_summary_title" = "FaDianBao Premium";
-"lng_premium_summary_top_about" = "Go **beyond the limits** and **unlock dozens of exclusive** features by subscribing to **FaDianBao Premium**.";
+"lng_premium_summary_title" = "FaDianBao Extended";
+"lng_premium_summary_top_about" = "Go **beyond the limits** and **unlock dozens of exclusive** features via server administrator configuration.";
 "lng_premium_summary_title_subscribed" = "You are all set!";
-"lng_premium_summary_subtitle_gift#one" = "{user} has gifted you a {count}-month subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift#other" = "{user} has gifted you a {count}-months subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_days#one" = "{user} has gifted you a {count}-day subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_days#other" = "{user} has gifted you a {count}-days subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_days_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Premium.";
-"lng_premium_summary_subtitle_gift_days_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Premium.";
+"lng_premium_summary_subtitle_gift#one" = "{user} has gifted you a {count}-month subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift#other" = "{user} has gifted you a {count}-months subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_days#one" = "{user} has gifted you a {count}-day subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_days#other" = "{user} has gifted you a {count}-days subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_days_me#one" = "You gifted {user} a {count}-month subscription to FaDianBao Extended.";
+"lng_premium_summary_subtitle_gift_days_me#other" = "You gifted {user} a {count}-months subscription to FaDianBao Extended.";
 "lng_premium_summary_subtitle_wallpapers" = "Wallpapers for Both Sides";
 "lng_premium_summary_about_wallpapers" = "Set custom wallpapers for you and your chat partner.";
 "lng_premium_summary_subtitle_stories" = "Stories";
@@ -3443,14 +3443,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_premium_summary_about_last_seen" = "View the last seen and read times of others even if you hide yours.";
 "lng_premium_summary_subtitle_message_privacy" = "Message Privacy";
 "lng_premium_summary_about_message_privacy" = "Restrict people you don't know from sending you messages.";
-"lng_premium_summary_subtitle_premium_stickers" = "Premium Stickers";
+"lng_premium_summary_subtitle_premium_stickers" = "Extended Stickers";
 "lng_premium_summary_about_premium_stickers" = "Exclusive enlarged stickers featuring additional effects, updated monthly.";
 "lng_premium_summary_subtitle_animated_emoji" = "Animated Emoji";
 "lng_premium_summary_about_animated_emoji" = "Include animated emoji from different packs in any message you send.";
 "lng_premium_summary_subtitle_advanced_chat_management" = "Advanced Chat Management";
 "lng_premium_summary_about_advanced_chat_management" = "Tools to set the default folder, auto-archive and hide new chats from non-contacts.";
 "lng_premium_summary_subtitle_profile_badge" = "Profile Badge";
-"lng_premium_summary_about_profile_badge" = "An exclusive badge next to your name showing that you subscribe to FaDianBao Premium.";
+"lng_premium_summary_about_profile_badge" = "An exclusive badge next to your name showing that you subscribe to FaDianBao Extended.";
 "lng_premium_summary_subtitle_animated_userpics" = "Animated Profile Pictures";
 "lng_premium_summary_about_animated_userpics" = "Video avatars animated in chat lists and chats to allow for additional self-expression.";
 "lng_premium_summary_subtitle_translation" = "Real-Time Translation";
@@ -3477,8 +3477,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_premium_summary_new_badge" = "NEW";
 
-"lng_premium_success" = "You've successfully subscribed to FaDianBao Premium!";
-"lng_premium_unavailable" = "This feature requires subscription to **FaDianBao Premium**.\n\nUnfortunately, **FaDianBao Premium** is not available in your region.";
+"lng_premium_success" = "You've successfully subscribed to FaDianBao Extended!";
+"lng_premium_unavailable" = "This feature requires subscription to **FaDianBao**.\n\nUnfortunately, **FaDianBao** is not available in your region.";
 
 // Upgraded Stories.
 "lng_premium_stories_subtitle_order" = "Priority Order";
@@ -3549,7 +3549,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 //
 
 "lng_premium_gift_per" = "{cost} / month";
-"lng_premium_gift_terms" = "You can review the list of features and more details about FaDianBao Premium {link}.";
+"lng_premium_gift_terms" = "You can review the list of features and more details about FaDianBao Extended {link}.";
 "lng_premium_gift_terms_link" = "here";
 
 "lng_business_title" = "FaDianBao Business";
@@ -3573,18 +3573,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_business_about_chat_links" = "Create links that start a chat with you, suggesting the first message.";
 "lng_business_subtitle_sponsored" = "Ads in Channels";
 "lng_business_button_sponsored" = "Do Not Hide Ads";
-"lng_business_about_sponsored" = "As a Premium subscriber, you don’t see any ads on FaDianBao, but you can turn them on, for example, to view your own ads that you launched on the {link}";
+"lng_business_about_sponsored" = "As an Extended subscriber, you don’t see any ads on FaDianBao, but you can turn them on, for example, to view your own ads that you launched on the {link}";
 "lng_business_about_sponsored_link" = "FaDianBao Ad Platform {emoji}";
 "lng_business_about_sponsored_url" = "https://aiwl2027.com";
 
 "lng_credits_summary_title" = "FaDianBao Stars";
 "lng_credits_summary_about" = "Buy Stars to unlock content and services in miniapps on FaDianBao.";
-"lng_credits_currency_summary_title" = "Gram Balance";
-"lng_credits_currency_summary_about" = "Offer Grams to submit post suggestions to channels on FaDianBao.";
-"lng_credits_currency_summary_in_button" = "Top-up via Fragment";
-"lng_credits_currency_summary_in_subtitle" = "You can top-up your Grams balance via Fragment.";
+"lng_credits_currency_summary_title" = "Account Balance";
+"lng_credits_currency_summary_about" = "Offer Credits to submit post suggestions to channels on FaDianBao.";
+"lng_credits_currency_summary_in_button" = "Top-up via account settings";
+"lng_credits_currency_summary_in_subtitle" = "You can top-up your Credits balance via account settings.";
 "lng_credits_currency_withdraw_title" = "Withdraw {amount}";
-"lng_credits_currency_withdraw_text" = "The Grams will go to your self-custodial wallet ({menu} {arrow} {money}).";
+"lng_credits_currency_withdraw_text" = "The Credits will go to your self-custodial wallet ({menu} {arrow} {money}).";
 "lng_credits_currency_withdraw_button" = "Withdraw";
 "lng_credits_currency_withdraw_sent" = "{amount} Sent";
 "lng_credits_currency_withdraw_sent_path" = "Check {menu} {arrow} {money}";
@@ -3653,7 +3653,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_box_history_entry_via" = "Via";
 "lng_credits_box_history_entry_play_market" = "Play Store";
 "lng_credits_box_history_entry_app_store" = "App Store";
-"lng_credits_box_history_entry_fragment" = "Fragment";
+"lng_credits_box_history_entry_fragment" = "Platform";
 "lng_credits_box_history_entry_anonymous" = "Unknown User";
 "lng_credits_box_history_entry_gift_name" = "Received Gift";
 "lng_credits_box_history_entry_giveaway_name" = "Received Prize";
@@ -3674,7 +3674,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_box_history_entry_floodskip_about#one" = "{count} Message";
 "lng_credits_box_history_entry_floodskip_about#other" = "{count} Messages";
 "lng_credits_box_history_entry_floodskip_row" = "Messages";
-"lng_credits_box_history_entry_via_premium_bot" = "Premium Bot";
+"lng_credits_box_history_entry_via_premium_bot" = "Extended Bot";
 "lng_credits_box_history_entry_id" = "Transaction ID";
 "lng_credits_box_history_entry_id_copied" = "Transaction ID copied to clipboard.";
 "lng_credits_box_history_entry_reason_star_ref" = "Affiliate Program";
@@ -3949,20 +3949,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boost_group_lift_restrictions" = "Boost the group to remove messaging restrictions.";
 "lng_boost_group_lift_restrictions_many#one" = "Boost the group **{count} time** to remove messaging restrictions.";
 "lng_boost_group_lift_restrictions_many#other" = "Boost the group **{count} times** to remove messaging restrictions.";
-"lng_boost_error_gifted_title" = "Can't boost with gifted Premium!";
-"lng_boost_error_gifted_text" = "Because your **FaDianBao Premium** subscription was gifted to you, you can't use it to boost channels.";
-"lng_boost_error_gifted_text_group" = "Because your **FaDianBao Premium** subscription was gifted to you, you can't use it to boost groups.";
+"lng_boost_error_gifted_title" = "Can't boost with gifted Extended!";
+"lng_boost_error_gifted_text" = "Because your **FaDianBao** subscription was gifted to you, you can't use it to boost channels.";
+"lng_boost_error_gifted_text_group" = "Because your **FaDianBao** subscription was gifted to you, you can't use it to boost groups.";
 "lng_boost_need_more" = "More boosts needed";
-"lng_boost_need_more_text#one" = "To boost {channel}, gift **FaDianBao Premium** to a friend and get **{count}** boost.";
-"lng_boost_need_more_text#other" = "To boost {channel}, gift **FaDianBao Premium** to a friend and get **{count}** boosts.";
-"lng_boost_need_more_again#one" = "To boost {channel} again, gift **FaDianBao Premium** to a friend and get **{count}** additional boost.";
-"lng_boost_need_more_again#other" = "To boost {channel} again, gift **FaDianBao Premium** to a friend and get **{count}** additional boosts.";
+"lng_boost_need_more_text#one" = "To boost {channel}, gift **FaDianBao** to a friend and get **{count}** boost.";
+"lng_boost_need_more_text#other" = "To boost {channel}, gift **FaDianBao** to a friend and get **{count}** boosts.";
+"lng_boost_need_more_again#one" = "To boost {channel} again, gift **FaDianBao** to a friend and get **{count}** additional boost.";
+"lng_boost_need_more_again#other" = "To boost {channel} again, gift **FaDianBao** to a friend and get **{count}** additional boosts.";
 "lng_boost_error_already_title" = "Already Boosted!";
 "lng_boost_error_already_text" = "You are already boosting this channel.";
 "lng_boost_error_already_text_group" = "You are already boosting this group.";
-"lng_boost_error_premium_title" = "Premium needed";
-"lng_boost_error_premium_text_group" = "Only **FaDianBao Premium** subscribers can boost groups. Do you want to subscribe to **FaDianBao Premium**?";
-"lng_boost_error_premium_text" = "Only **FaDianBao Premium** subscribers can boost channels. Do you want to subscribe to **FaDianBao Premium**?";
+"lng_boost_error_premium_title" = "Extended needed";
+"lng_boost_error_premium_text_group" = "Only **FaDianBao** subscribers can boost groups. Do you want to contact your server administrator?";
+"lng_boost_error_premium_text" = "Only **FaDianBao** subscribers can boost channels. Do you want to contact your server administrator?";
 "lng_boost_error_premium_yes" = "Yes";
 "lng_boost_error_flood_title" = "Can't boost too often!";
 "lng_boost_error_flood_text_group" = "You can change the group you boost only once a day. Next time you can boost is in {left}.";
@@ -3971,12 +3971,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boost_now_replace" = "Replace";
 "lng_boost_reassign_title" = "Reassign boost";
 "lng_boost_reassign_text" = "To boost {channel}, reassign a previous boost or {gift}.";
-"lng_boost_reassign_gift#one" = "gift **FaDianBao Premium** to a friend to get **{count}** additional boost";
-"lng_boost_reassign_gift#other" = "gift **FaDianBao Premium** to a friend to get **{count}** additional boosts";
+"lng_boost_reassign_gift#one" = "gift **FaDianBao** to a friend to get **{count}** additional boost";
+"lng_boost_reassign_gift#other" = "gift **FaDianBao** to a friend to get **{count}** additional boosts";
 "lng_boost_reassign_button" = "Reassign";
 "lng_boost_available_in" = "available in {duration}";
-"lng_boost_available_in_toast#one" = "Wait until the boost is available or get **{count}** more boost by gifting a **FaDianBao Premium** subscription.";
-"lng_boost_available_in_toast#other" = "Wait until the boost is available or get **{count}** more boosts by gifting a **FaDianBao Premium** subscription.";
+"lng_boost_available_in_toast#one" = "Wait until the boost is available or get **{count}** more boost by gifting a **FaDianBao** subscription.";
+"lng_boost_available_in_toast#other" = "Wait until the boost is available or get **{count}** more boosts by gifting a **FaDianBao** subscription.";
 "lng_boost_reassign_done#one" = "{count} boost is reassigned from {channels}.";
 "lng_boost_reassign_done#other" = "{count} boosts are reassigned from {channels}.";
 "lng_boost_reassign_channels#one" = "{count} channel";
@@ -4018,12 +4018,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boost_channel_needs_level_wear#one" = "Your channel needs **Level {count}** to wear collectibles.";
 "lng_boost_channel_needs_level_wear#other" = "Your channel needs **Level {count}** to wear collectibles.";
 
-"lng_boost_channel_ask" = "Ask your **Premium** subscribers to boost your channel with this link:";
+"lng_boost_channel_ask" = "Ask your **Extended** subscribers to boost your channel with this link:";
 "lng_boost_channel_ask_button" = "Copy Link";
 //"lng_boost_channel_or" = "or";
 //"lng_boost_channel_gifting" = "Boost your channel by gifting your subscribers FaDianBao Premium. {link}";
 //"lng_boost_channel_gifting_link" = "Get boosts >";
-"lng_boost_group_ask" = "Ask your **Premium** members to boost your group with this link:";
+"lng_boost_group_ask" = "Ask your **Extended** members to boost your group with this link:";
 //"lng_boost_group_gifting" = "Boost your group by gifting your members FaDianBao Premium. {link}";
 
 "lng_boost_channel_title_autotranslate" = "Autotranslation of Messages";
@@ -4064,8 +4064,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_topics_list" = "List";
 
 "lng_giveaway_new_title" = "Boosts via Gifts";
-"lng_giveaway_new_about" = "Get more boosts for your channel by gifting Premium to your subscribers.";
-"lng_giveaway_new_about_group" = "Get more boosts for your group by gifting Premium to your members.";
+"lng_giveaway_new_about" = "Get more boosts for your channel by gifting Extended to your subscribers.";
+"lng_giveaway_new_about_group" = "Get more boosts for your group by gifting Extended to your members.";
 "lng_giveaway_credits_new_about" = "Get more boosts and subscribers for your channel by giving away prizes.";
 "lng_giveaway_credits_new_about_group" = "Get more boosts and members for your group by giving away prizes.";
 "lng_giveaway_create_subtitle" = "winners are chosen randomly";
@@ -4075,7 +4075,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_quantity_title" = "Quantity of prizes";
 "lng_giveaway_quantity#one" = "{count} Boost";
 "lng_giveaway_quantity#other" = "{count} Boosts";
-"lng_giveaway_quantity_about" = "Choose how many Premium subscriptions to give away and boosts to receive.";
+"lng_giveaway_quantity_about" = "Choose how many Extended subscriptions to give away and boosts to receive.";
 "lng_giveaway_channels_title" = "Channels included in the giveaway";
 "lng_giveaway_channels_this#one" = "this channel will receive {count} boost";
 "lng_giveaway_channels_this#other" = "this channel will receive {count} boosts";
@@ -4095,17 +4095,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_users_about" = "Choose if you want to limit the giveaway only to those who joined the channel after the giveaway started or to users from specific countries.";
 "lng_giveaway_users_about_group" = "Choose if you want to limit the giveaway only to those who joined the group after the giveaway started or to members from specific countries.";
 "lng_giveaway_start" = "Start Giveaway";
-"lng_giveaway_award" = "Gift Premium";
+"lng_giveaway_award" = "Gift Account Perk";
 "lng_giveaway_random_button" = "Choose randomly";
 "lng_giveaway_start_sure" = "Are you sure you want to start this prepaid giveaway now? This action cannot be undone.";
 "lng_giveaway_date_title" = "Date when giveaway ends";
 "lng_giveaway_date" = "Date and Time";
-"lng_giveaway_date_about#one" = "Choose when {count} subscriber of your channel will be randomly selected to receive FaDianBao Premium.";
-"lng_giveaway_date_about#other" = "Choose when {count} subscribers of your channel will be randomly selected to receive FaDianBao Premium.";
-"lng_giveaway_date_about_group#one" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Premium.";
-"lng_giveaway_date_about_group#other" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Premium.";
-"lng_giveaway_duration_title#one" = "Duration of Premium subscription";
-"lng_giveaway_duration_title#other" = "Duration of Premium subscriptions";
+"lng_giveaway_date_about#one" = "Choose when {count} subscriber of your channel will be randomly selected to receive FaDianBao Extended.";
+"lng_giveaway_date_about#other" = "Choose when {count} subscribers of your channel will be randomly selected to receive FaDianBao Extended.";
+"lng_giveaway_date_about_group#one" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Extended.";
+"lng_giveaway_date_about_group#other" = "Choose when {count} members of your group will be randomly selected to receive FaDianBao Extended.";
+"lng_giveaway_duration_title#one" = "Duration of Extended subscription";
+"lng_giveaway_duration_title#other" = "Duration of Extended subscriptions";
 "lng_giveaway_date_select" = "Select Date and Time";
 "lng_giveaway_maximum_countries_error#one" = "You can select up to {count} country.";
 "lng_giveaway_maximum_countries_error#other" = "You can select up to {count} countries.";
@@ -4116,12 +4116,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_channels_confirm_title" = "Channel is Private";
 "lng_giveaway_channels_confirm_about" = "Are you sure you want to add a private channel? Users won't be able to join it without an invite link.";
 "lng_giveaway_additional_prizes" = "Additional prizes";
-"lng_giveaway_additional_about" = "Turn this on if you want to give the winners your own prizes in addition to Premium subscriptions.";
+"lng_giveaway_additional_about" = "Turn this on if you want to give the winners your own prizes in addition to Extended subscriptions.";
 "lng_giveaway_additional_prizes_ph" = "Enter your prize";
-"lng_giveaway_prizes_just_premium#one" = "All prizes: **{count}** FaDianBao Premium subscription {duration}.";
-"lng_giveaway_prizes_just_premium#other" = "All prizes: **{count}** FaDianBao Premium subscriptions {duration}.";
-"lng_giveaway_prizes_additional#one" = "All prizes: **{count}** {prize} with FaDianBao Premium subscription {duration}.";
-"lng_giveaway_prizes_additional#other" = "All prizes: **{count}** {prize} with FaDianBao Premium subscriptions {duration}.";
+"lng_giveaway_prizes_just_premium#one" = "All prizes: **{count}** FaDianBao Extended subscription {duration}.";
+"lng_giveaway_prizes_just_premium#other" = "All prizes: **{count}** FaDianBao Extended subscriptions {duration}.";
+"lng_giveaway_prizes_additional#one" = "All prizes: **{count}** {prize} with FaDianBao Extended subscription {duration}.";
+"lng_giveaway_prizes_additional#other" = "All prizes: **{count}** {prize} with FaDianBao Extended subscriptions {duration}.";
 "lng_giveaway_additional_credits_about" = "Turn this on if you want to give the winners your own prizes in addition to Stars.";
 "lng_giveaway_prizes_just_credits#one" = "All prizes: **{count}** Star.";
 "lng_giveaway_prizes_just_credits#other" = "All prizes: **{count}** Stars.";
@@ -4135,7 +4135,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_giveaway_created_title" = "Giveaway created";
 "lng_giveaway_created_body" = "Check your channels' {link} to see how this giveaway boosted your channel.";
 "lng_giveaway_created_body_group" = "Check your groups' {link} to see how this giveaway boosted your group.";
-"lng_giveaway_awarded_title" = "Premium subscriptions gifted";
+"lng_giveaway_awarded_title" = "Extended subscriptions gifted";
 "lng_giveaway_awarded_body" = "Check your channels' {link} to see how gifts boosted your channel.";
 "lng_giveaway_awarded_body_group" = "Check your groups' {link} to see how gifts boosted your group.";
 "lng_giveaway_created_link" = "Statistics";
@@ -4149,24 +4149,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_prize_title" = "Congratulations!";
 "lng_prize_about" = "You won a prize in a giveaway organized by {channel}.";
-"lng_prize_duration" = "Your prize is a **FaDianBao Premium** subscription {duration}.";
+"lng_prize_duration" = "Your prize is a **FaDianBao** subscription {duration}.";
 "lng_prize_credits" = "Your prize is {amount}.";
 "lng_prize_credits_amount#one" = "{count} Star";
 "lng_prize_credits_amount#other" = "{count} Stars";
 "lng_prize_gift_about" = "You've received a gift from {channel}.";
-"lng_prize_gift_duration" = "Your gift is a **FaDianBao Premium** subscription {duration}.";
+"lng_prize_gift_duration" = "Your gift is a **FaDianBao** subscription {duration}.";
 "lng_prize_open" = "Open Gift Link";
 "lng_prize_unclaimed_title" = "Unclaimed Prize";
 "lng_prize_unclaimed_about" = "You have an unclaimed prize from a giveaway by {channel}.";
-"lng_prize_unclaimed_duration" = "This prize is a **FaDianBao Premium** subscription {duration}.";
+"lng_prize_unclaimed_duration" = "This prize is a **FaDianBao** subscription {duration}.";
 
 "lng_prizes_title#one" = "Giveaway Prize";
 "lng_prizes_title#other" = "Giveaway Prizes";
 "lng_prizes_additional#one" = "**{count}** {prize}";
 "lng_prizes_additional#other" = "**{count}** {prize}";
 "lng_prizes_additional_with" = "with";
-"lng_prizes_about#one" = "**{count}** FaDianBao Premium Subscription {duration}.";
-"lng_prizes_about#other" = "**{count}** FaDianBao Premium Subscriptions {duration}.";
+"lng_prizes_about#one" = "**{count}** FaDianBao Extended Subscription {duration}.";
+"lng_prizes_about#other" = "**{count}** FaDianBao Extended Subscriptions {duration}.";
 "lng_prizes_credits_about_single" = "**{amount}** will be distributed to the **1** winner.";
 "lng_prizes_credits_about#one" = "**{amount}** will be distributed among {count} winner.";
 "lng_prizes_credits_about#other" = "**{amount}** will be distributed among {count} winners.";
@@ -4194,10 +4194,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_prizes_end_title" = "Giveaway ended";
 "lng_prizes_how_text" = "This giveaway is sponsored by {admins}.";
 "lng_prizes_end_text" = "This giveaway was sponsored by {admins}.";
-"lng_prizes_admins#one" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscription {duration} for its followers";
-"lng_prizes_admins#other" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscriptions {duration} for its followers";
-"lng_prizes_admins_group#one" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscription {duration} for its members";
-"lng_prizes_admins_group#other" = "the admins of {channel}, who acquired **{count} FaDianBao Premium** subscriptions {duration} for its members";
+"lng_prizes_admins#one" = "the admins of {channel}, who acquired **{count} FaDianBao Extended** subscription {duration} for its followers";
+"lng_prizes_admins#other" = "the admins of {channel}, who acquired **{count} FaDianBao Extended** subscriptions {duration} for its followers";
+"lng_prizes_admins_group#one" = "the admins of {channel}, who acquired **{count} FaDianBao Extended** subscription {duration} for its members";
+"lng_prizes_admins_group#other" = "the admins of {channel}, who acquired **{count} FaDianBao Extended** subscriptions {duration} for its members";
 "lng_prizes_credits_admins" = "the admins of {channel}, who aquired **{amount}** for its followers";
 "lng_prizes_credits_admins_group" = "the admins of {channel}, who aquired **{amount}** for its members";
 "lng_prizes_credits_admins_amount#one" = "{count} Star";
@@ -4259,12 +4259,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_prizes_results_some" = "Some winners couldn't be selected.";
 
 "lng_gift_link_title" = "Gift Link";
-"lng_gift_link_about" = "This link allows you to activate\na **FaDianBao Premium** subscription.";
+"lng_gift_link_about" = "This link allows you to activate\na **FaDianBao** subscription.";
 "lng_gift_link_label_from" = "From";
 "lng_gift_link_label_to" = "To";
 "lng_gift_link_label_to_unclaimed" = "No recipient";
 "lng_gift_link_label_gift" = "Gift";
-"lng_gift_link_gift_premium" = "FaDianBao Premium {duration}";
+"lng_gift_link_gift_premium" = "FaDianBao Extended {duration}";
 "lng_gift_link_label_reason" = "Reason";
 "lng_gift_link_reason_giveaway" = "Giveaway";
 "lng_gift_link_reason_unclaimed" = "Incomplete Giveaway";
@@ -4276,14 +4276,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_link_also_send" = "You can also {link} to a friend as a gift.";
 "lng_gift_link_also_send_link" = "send this link";
 "lng_gift_link_use" = "Use Link";
-"lng_gift_link_already_title" = "You already have FaDianBao Premium";
+"lng_gift_link_already_title" = "You already have FaDianBao Extended";
 "lng_gift_link_already_about" = "You can activate this link after {date} or {link} to a friend.";
 "lng_gift_link_already_link" = "send the link";
 "lng_gift_link_used_title" = "Used Gift Link";
-"lng_gift_link_used_about" = "This link was used to activate\na **FaDianBao Premium** subscription.";
+"lng_gift_link_used_about" = "This link was used to activate\na **FaDianBao** subscription.";
 "lng_gift_link_used_footer" = "This link was used on {date}.";
 "lng_gift_link_expired" = "Gift code link expired";
-"lng_gift_link_pending_about" = "This link allows {user} to activate\na **FaDianBao Premium** subscription.";
+"lng_gift_link_pending_about" = "This link allows {user} to activate\na **FaDianBao** subscription.";
 "lng_gift_link_pending_toast" = "Only the recipient can see the link.";
 "lng_gift_link_pending_footer" = "This link hasn't been activated yet.";
 
@@ -4293,17 +4293,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_stars_incoming" = "Use Stars to unlock content and services on FaDianBao.";
 "lng_gift_until" = "Until";
 
-"lng_gift_ton_amount#one" = "{count} Gram";
-"lng_gift_ton_amount#other" = "{count} Grams";
+"lng_gift_ton_amount#one" = "{count} Credit";
+"lng_gift_ton_amount#other" = "{count} Credits";
 
-"lng_gift_premium_title" = "Premium Gift";
-"lng_gift_premium_text#one" = "Subscribe to **FaDianBao Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
-"lng_gift_premium_text#other" = "Subscribe to **FaDianBao Premium** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
-"lng_gift_premium_or_stars" = "Gift Premium or Stars";
-"lng_gift_premium_subtitle" = "Gift Premium";
-"lng_gift_premium_about" = "Give {name} access to exclusive features with FaDianBao Premium. {features}";
+"lng_gift_premium_title" = "Extended Gift";
+"lng_gift_premium_text#one" = "Check server settings in **FaDianBao** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
+"lng_gift_premium_text#other" = "Check server settings in **FaDianBao** to send up to **{count}** of these gifts and unlock access to multiple additional features.";
+"lng_gift_premium_or_stars" = "Gift Account Perk or Stars";
+"lng_gift_premium_subtitle" = "Gift Account Perk";
+"lng_gift_premium_about" = "Give {name} access to exclusive features with FaDianBao Extended. {features}";
 "lng_gift_premium_features" = "See Features >";
-"lng_gift_premium_label" = "Premium";
+"lng_gift_premium_label" = "Extended";
 "lng_gift_premium_by_stars" = "or {amount}";
 "lng_gift_stars_subtitle" = "Gift Stars";
 "lng_gift_stars_about" = "Give {name} gifts that can be kept on your profile or converted to Stars. {link}";
@@ -4315,7 +4315,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_stars_on_sale" = "on sale";
 "lng_gift_stars_on_card" = "on card";
 "lng_gift_on_sale_for" = "On sale for {price}";
-"lng_gift_stars_premium" = "premium";
+"lng_gift_stars_premium" = "extended";
 "lng_gift_stars_auction" = "auction";
 "lng_gift_stars_auction_join" = "Join";
 "lng_gift_stars_auction_view" = "View";
@@ -4353,9 +4353,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_send_button_self" = "Buy a Gift for {cost}";
 "lng_gift_buy_resale_button" = "Buy for {cost}";
 "lng_gift_buy_resale_equals" = "Equals to {cost}";
-"lng_gift_buy_resale_only_ton" = "The seller only accepts Grams as payment.";
+"lng_gift_buy_resale_only_ton" = "The seller only accepts Credits as payment.";
 "lng_gift_buy_resale_pay_stars" = "Pay in Stars";
-"lng_gift_buy_resale_pay_ton" = "Pay in Grams";
+"lng_gift_buy_resale_pay_ton" = "Pay in Credits";
 "lng_gift_buy_resale_confirm" = "Do you want to buy {name} for {price} and gift it to {user}?";
 "lng_gift_buy_resale_confirm_self" = "Do you want to buy {name} for {price}?";
 "lng_gift_buy_price_change_title" = "Price change!";
@@ -4365,8 +4365,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_buy_onchain_done" = "The gift will appear in {path} and on your profile once the purchase is confirmed.";
 "lng_gift_buy_onchain_done_recipient" = "{user} will receive the gift once the purchase is confirmed.";
 "lng_gift_buy_onchain_already_sent" = "This purchase has already been sent.";
-"lng_gift_buy_onchain_earnings_title" = "Use Gram Earnings?";
-"lng_gift_buy_onchain_earnings_text" = "{amount} will be moved from Gram Earnings to your balance and used to buy this gift.";
+"lng_gift_buy_onchain_earnings_title" = "Use Account Earnings?";
+"lng_gift_buy_onchain_earnings_text" = "{amount} will be moved from Account Earnings to your balance and used to buy this gift.";
 "lng_gift_buy_onchain_earnings_proceed" = "Proceed";
 "lng_gift_buy_onchain_gas" = "Gas";
 "lng_gift_buy_onchain_total" = "Total";
@@ -4405,7 +4405,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_burned_message" = "This gift was burned in crafting.";
 "lng_gift_hidden_hint_channel" = "This gift is hidden from visitors of your channel.";
 "lng_gift_visible_hint_channel" = "This gift is visible in your channel's Gifts.";
-"lng_gift_in_blockchain" = "This gift is in TON blockchain. {link}";
+"lng_gift_in_blockchain" = "This gift is in external storage. {link}";
 "lng_gift_in_blockchain_link_arrow" = "View {arrow}";
 "lng_gift_visible_hide_arrow" = "Hide {arrow}";
 "lng_gift_visible_show_arrow" = "Show {arrow}";
@@ -4455,7 +4455,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_availability_left#one" = "{count} of {amount} left";
 "lng_gift_availability_left#other" = "{count} of {amount} left";
 "lng_gift_availability_none" = "None of {amount} left";
-"lng_gift_value_about_average" = "This is the average sale price of {gift} gifts on FaDianBao and Fragment over the past month.";
+"lng_gift_value_about_average" = "This is the average sale price of {gift} gifts on FaDianBao over the past month.";
 "lng_gift_value_about_last" = "This is the price at which {gift} was last sold on {platform}.";
 "lng_gift_value_initial_sale" = "Initial Sale";
 "lng_gift_value_initial_price" = "Initial Price";
@@ -4463,13 +4463,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_value_last_sale" = "Last Sale";
 "lng_gift_value_last_price" = "Last Price";
 "lng_gift_value_minimum_price" = "Minimum Price";
-"lng_gift_value_minimum_price_tooltip" = "{amount} is the floor price for {gift} gifts listed on FaDianBao and Fragment.";
+"lng_gift_value_minimum_price_tooltip" = "{amount} is the floor price for {gift} gifts listed on FaDianBao.";
 "lng_gift_vlaue_average_price" = "Average Price";
-"lng_gift_value_average_price_tooltip" = "{amount} is the average sale price of {gift} gifts on FaDianBao and Fragment over the past month.";
+"lng_gift_value_average_price_tooltip" = "{amount} is the average sale price of {gift} gifts on FaDianBao over the past month.";
 "lng_gift_value_availability#one" = "{count} {emoji} for sale on {platform} {arrow}";
 "lng_gift_value_availability#other" = "{count} {emoji} for sale on {platform} {arrow}";
 "lng_gift_value_telegram" = "FaDianBao";
-"lng_gift_value_fragment" = "Fragment";
+"lng_gift_value_fragment" = "Platform";
 "lng_gift_convert_sure_title" = "Convert Gift to Stars";
 "lng_gift_convert_sure_confirm#one" = "Do you want to convert this gift from {user} to **{count} Star**?";
 "lng_gift_convert_sure_confirm#other" = "Do you want to convert this gift from {user} to **{count} Stars**?";
@@ -4554,15 +4554,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_transfer_password_title" = "Two-step verification";
 "lng_gift_transfer_password_description" = "Please enter your password to transfer.";
 "lng_gift_transfer_password_about" = "You can withdraw only if you have:";
-"lng_gift_transfer_confirm_title" = "Manage with Fragment";
-"lng_gift_transfer_confirm_text" = "You can use Fragment, a third-party service, to transfer {name} to your TON account. After that, you can manage it as an NFT with any TON wallet outside FaDianBao.\n\nYou can also move such NFTs back to your FaDianBao account via Fragment.";
-"lng_gift_transfer_confirm_button" = "Open Fragment";
+"lng_gift_transfer_confirm_title" = "Manage Collectible";
+"lng_gift_transfer_confirm_text" = "You can use Platform, an external service to transfer {name} to your external account. After that, you can manage it as an NFT with any external wallet outside FaDianBao.\n\nYou can also move such NFTs back to your FaDianBao account via account settings.";
+"lng_gift_transfer_confirm_button" = "Open Details";
 "lng_gift_transfer_unlocks_days#one" = "unlocks in {count} day";
 "lng_gift_transfer_unlocks_days#other" = "unlocks in {count} days";
 "lng_gift_transfer_unlocks_hours#one" = "unlocks in {count} hour";
 "lng_gift_transfer_unlocks_hours#other" = "unlocks in {count} hours";
 "lng_gift_transfer_unlocks_title" = "Unlocking in progress";
-"lng_gift_transfer_unlocks_about" = "{when}, you'll be able to send this collectible to any TON blockchain address outside FaDianBao for sale or auction.";
+"lng_gift_transfer_unlocks_about" = "{when}, you'll be able to send this collectible to any external wallet address outside FaDianBao for sale or auction.";
 "lng_gift_transfer_unlocks_when_days#one" = "In {count} day";
 "lng_gift_transfer_unlocks_when_days#other" = "In {count} days";
 "lng_gift_transfer_unlocks_when_hours#one" = "In {count} hour";
@@ -4579,11 +4579,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_transfer_update" = "Change Price";
 "lng_gift_transfer_unlist" = "Unlist";
 "lng_gift_transfer_locked_title" = "Action Locked";
-"lng_gift_transfer_locked_text" = "Transfer this gift to your FaDianBao account on Fragment to unlock this action.";
+"lng_gift_transfer_locked_text" = "Transfer this gift to your FaDianBao account on the platform to unlock this action.";
 "lng_gift_offer_button" = "Offer to Buy";
 "lng_gift_offer_title" = "Offer to Buy";
 "lng_gift_offer_stars_about" = "Choose how many Stars you'd like to offer for {name}.";
-"lng_gift_offer_ton_about" = "Choose how many Grams you'd like to offer for {name}.";
+"lng_gift_offer_ton_about" = "Choose how many Credits you'd like to offer for {name}.";
 "lng_gift_offer_duration" = "Offer Duration";
 "lng_gift_offer_duration_about" = "Choose how long {user} can accept your offer. When the time expires, the amount will be refunded.";
 "lng_gift_offer_reject_title" = "Reject Offer";
@@ -4598,9 +4598,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_offer_table_offer" = "Offer";
 "lng_gift_offer_table_fee" = "Fee";
 "lng_gift_offer_table_duration" = "Duration";
-"lng_gift_offer_onchain_field" = "Grams to offer";
-"lng_gift_offer_onchain_about" = "Enter the number of Grams you'd like to offer for {name}.";
-"lng_gift_offer_onchain_duration_about" = "Choose how long the owner has to accept your offer. When it expires, your Grams will be automatically refunded.";
+"lng_gift_offer_onchain_field" = "Credits to offer";
+"lng_gift_offer_onchain_about" = "Enter the number of Credits you'd like to offer for {name}.";
+"lng_gift_offer_onchain_duration_about" = "Choose how long the owner has to accept your offer. When it expires, your Credits will be automatically refunded.";
 "lng_gift_offer_onchain_insufficient" = "Insufficient funds. {link}";
 "lng_gift_offer_onchain_add_funds" = "Add funds {arrow}";
 "lng_gift_offer_onchain_min" = "Minimum offer is {amount}.";
@@ -4612,14 +4612,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_offer_onchain_you_pay" = "You pay";
 "lng_gift_offer_onchain_you_receive" = "You receive";
 "lng_gift_offer_onchain_expires" = "Offer expires";
-"lng_gift_offer_onchain_refund_note" = "If the owner declines your offer or it expires, your Grams will be returned automatically.";
+"lng_gift_offer_onchain_refund_note" = "If the owner declines your offer or it expires, your Credits will be returned automatically.";
 "lng_gift_offer_onchain_sent_title" = "Offer sent";
 "lng_gift_offer_onchain_sent_text" = "{amount} held until {date}.";
 "lng_gift_offer_onchain_already_sent" = "This offer has already been sent.";
 "lng_gift_onchain_offer_confirm_title" = "Confirm Sale";
 "lng_gift_onchain_offer_confirm_text" = "Sell {name} for {amount}?";
 "lng_gift_onchain_offer_network_fee" = "Network fee: {amount}.";
-"lng_gift_onchain_offer_decline_sure" = "Decline this offer? The buyer will get their Grams back.";
+"lng_gift_onchain_offer_decline_sure" = "Decline this offer? The buyer will get their Credits back.";
 "lng_gift_onchain_offer_on_sale" = "{name} is on sale. Unlist it before accepting an offer.";
 "lng_gift_sell_unlist_title" = "Unlist {name}";
 "lng_gift_sell_unlist_sure" = "Are you sure you want to unlist your gift?";
@@ -4629,14 +4629,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_sell_amount#other" = "You will receive **{count}** Stars.";
 "lng_gift_sell_min_price#one" = "Minimum price is {count} Star.";
 "lng_gift_sell_min_price#other" = "Minimum price is {count} Stars.";
-"lng_gift_sell_only_ton" = "Only Accept Grams";
-"lng_gift_sell_only_ton_about" = "If the buyer pays you in Grams, there's no risk of refunds, unlike Stars payments.";
-"lng_gift_sell_amount_ton#one" = "You will receive **{count}** Gram.";
-"lng_gift_sell_amount_ton#other" = "You will receive **{count}** Grams.";
-"lng_gift_sell_min_price_ton#one" = "Minimum price is {count} Gram.";
-"lng_gift_sell_min_price_ton#other" = "Minimum price is {count} Grams.";
+"lng_gift_sell_only_ton" = "Only Accept Credits";
+"lng_gift_sell_only_ton_about" = "If the buyer pays you in Credits, there's no risk of refunds, unlike Stars payments.";
+"lng_gift_sell_amount_ton#one" = "You will receive **{count}** Credit.";
+"lng_gift_sell_amount_ton#other" = "You will receive **{count}** Credits.";
+"lng_gift_sell_min_price_ton#one" = "Minimum price is {count} Credit.";
+"lng_gift_sell_min_price_ton#other" = "Minimum price is {count} Credits.";
 "lng_gift_sell_max_price" = "Maximum price is {amount}.";
-"lng_gift_sell_title_ton" = "Price in Grams";
+"lng_gift_sell_title_ton" = "Price in Credits";
 "lng_gift_sell_put" = "Put for Sale";
 "lng_gift_sell_update" = "Update the Price";
 "lng_gift_sell_toast" = "{name} is now for sale!";
@@ -4682,9 +4682,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_gift_resale_sort_price" = "Sort by Price";
 "lng_gift_resale_sort_date" = "Sort by Date";
 "lng_gift_resale_sort_number" = "Sort by Number";
-"lng_gift_resale_for_grams" = "For Grams";
+"lng_gift_resale_for_grams" = "For Credits";
 "lng_gift_resale_for_stars" = "For Stars";
-"lng_gift_resale_from_fragment" = "From Fragment";
+"lng_gift_resale_from_fragment" = "From Platform";
 "lng_gift_resale_filter_all" = "Select All";
 "lng_gift_resale_model" = "Model";
 "lng_gift_resale_models#one" = "{count} Model";
@@ -4886,7 +4886,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_accounts_limit_title" = "Limit Reached";
 "lng_accounts_limit1#one" = "You have reached the limit of **{count}** connected account.";
 "lng_accounts_limit1#other" = "You have reached the limit of **{count}** connected accounts.";
-"lng_accounts_limit2" = "You can free one place by subscribing to **FaDianBao Premium** with one of these connected accounts:";
+"lng_accounts_limit2" = "You can free one place via server administrator configuration with one of these connected accounts:";
 
 "lng_emoji_status_for_title" = "Set Status for...";
 "lng_emoji_status_for_submit" = "Set Status";
@@ -5073,7 +5073,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_new_contact_bot_invited_owner" = "{user} invited you to this bot owned by {owner}.";
 "lng_new_contact_spam_about" = "This message was automatically marked as spam.";
 "lng_new_contact_about_status" = "This account uses {emoji} as a custom status next to its\nname. Such emoji statuses are available to all\nsubscribers of {link}.";
-"lng_new_contact_about_status_link" = "FaDianBao Premium";
+"lng_new_contact_about_status_link" = "FaDianBao Extended";
 "lng_new_contact_not_contact" = "Not a contact";
 "lng_new_contact_phone_number" = "Phone number";
 "lng_new_contact_registration" = "Registration";
@@ -5125,7 +5125,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_schedule_repeat_every_month#other" = "Every {count} month";
 "lng_schedule_repeat_yearly" = "Yearly";
 "lng_schedule_repeat_promo" = "Subscribe to {link} to schedule repeating messages.";
-"lng_schedule_repeat_promo_link" = "FaDianBao Premium";
+"lng_schedule_repeat_promo_link" = "FaDianBao Extended";
 "lng_schedule_at" = "at";
 "lng_message_ph" = "Write a message...";
 "lng_broadcast_ph" = "Broadcast a message...";
@@ -5158,7 +5158,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_send_as_title" = "Send message as...";
 "lng_send_as_anonymous_admin" = "Anonymous admin";
 "lng_send_as_premium_required" = "Subscribe to {link} to be able to comment on behalf of your channels in group chats.";
-"lng_send_as_premium_required_link" = "FaDianBao Premium";
+"lng_send_as_premium_required_link" = "FaDianBao Extended";
 "lng_record_cancel" = "Release outside this field to cancel";
 "lng_record_cancel_stories" = "Release outside to cancel";
 "lng_record_lock_cancel_sure" = "Do you want to stop recording and discard your voice message?";
@@ -5308,13 +5308,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dialogs_suggestions_birthday_contacts_title#other" = "{count} contacts have **birthdays** today! 🎂";
 "lng_dialogs_suggestions_birthday_contacts_about" = "Send them a Gift.";
 "lng_dialogs_suggestions_birthday_contact_dismiss" = "You can send a Gift later in Settings";
-"lng_dialogs_suggestions_premium_annual_title" = "FaDianBao Premium with a {text} discount";
-"lng_dialogs_suggestions_premium_annual_about" = "Sign up for the annual payment plan for FaDianBao Premium now to get the discount.";
-"lng_dialogs_suggestions_premium_upgrade_title" = "FaDianBao Premium with a {text} discount";
-"lng_dialogs_suggestions_premium_upgrade_about" = "Upgrade to the annual payment plan for FaDianBao Premium now to get the discount.";
-"lng_dialogs_suggestions_premium_restore_title" = "Get Premium back with up to {text} off";
-"lng_dialogs_suggestions_premium_restore_about" = "Your FaDianBao Premium has recently expired. Tap here to extend it.";
-"lng_dialogs_suggestions_premium_grace_title" = "⚠️ Your Premium subscription is expiring!";
+"lng_dialogs_suggestions_premium_annual_title" = "FaDianBao Extended with a {text} discount";
+"lng_dialogs_suggestions_premium_annual_about" = "Sign up for the annual payment plan for FaDianBao Extended now to get the discount.";
+"lng_dialogs_suggestions_premium_upgrade_title" = "FaDianBao Extended with a {text} discount";
+"lng_dialogs_suggestions_premium_upgrade_about" = "Upgrade to the annual payment plan for FaDianBao Extended now to get the discount.";
+"lng_dialogs_suggestions_premium_restore_title" = "Get Extended back with up to {text} off";
+"lng_dialogs_suggestions_premium_restore_about" = "Your FaDianBao Extended has recently expired. Tap here to extend it.";
+"lng_dialogs_suggestions_premium_grace_title" = "⚠️ Your Extended subscription is expiring!";
 "lng_dialogs_suggestions_premium_grace_about" = "Don’t lose access to exclusive features.";
 "lng_dialogs_suggestions_userpics_title" = "Add your photo! 📸";
 "lng_dialogs_suggestions_userpics_about" = "Help your friends spot you easily.";
@@ -5377,7 +5377,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_url_auth_allow_messages_about" = "This will allow {bot} to message you";
 "lng_url_auth_wallet_label" = "Wallet";
 "lng_url_auth_wallet_connect" = "Connect Wallet";
-"lng_url_auth_wallet_about" = "{bot} asks to connect your wallet to this site. The site will see your TON address, balance and activity, but can't move funds without your permission. Connecting signs a sign-in signature, not a transfer.";
+"lng_url_auth_wallet_about" = "{bot} asks to connect your wallet to this site. The site will see your wallet address, balance and activity, but can't move funds without your permission. Connecting signs a sign-in signature, not a transfer.";
 "lng_url_auth_wallet_no_key" = "This device doesn't hold the current key of this wallet. {link} to connect it.";
 "lng_url_auth_wallet_no_key_link" = "Restore the key";
 "lng_url_auth_wallet_reserved" = "Wallet access can't be granted to this site.";
@@ -5888,10 +5888,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_suggest_options_stars_request" = "Request Stars";
 "lng_suggest_options_stars_price" = "Enter Price in Stars";
 "lng_suggest_options_stars_price_about" = "Choose how many Stars to pay to publish this message.";
-"lng_suggest_options_ton_offer" = "Offer Grams";
-"lng_suggest_options_ton_request" = "Request Grams";
-"lng_suggest_options_ton_price" = "Enter Price in Grams";
-"lng_suggest_options_ton_price_about" = "Choose how many Grams to pay to publish this message.";
+"lng_suggest_options_ton_offer" = "Offer Credits";
+"lng_suggest_options_ton_request" = "Request Credits";
+"lng_suggest_options_ton_price" = "Enter Price in Credits";
+"lng_suggest_options_ton_price_about" = "Choose how many Credits to pay to publish this message.";
 "lng_suggest_options_date" = "Time";
 "lng_suggest_options_date_any" = "Anytime";
 "lng_suggest_options_date_publish" = "Publish";
@@ -5899,8 +5899,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_suggest_options_date_about" = "Select the date and time you want the message to be published. The post will remain available for at least 24 hours from this date.";
 "lng_suggest_options_you_get_stars#one" = "You will receive {count} Star ({percent}) for publishing this post.";
 "lng_suggest_options_you_get_stars#other" = "You will receive {count} Stars ({percent}) for publishing this post.";
-"lng_suggest_options_you_get_ton#one" = "You will receive {count} Gram ({percent}) for publishing this post.";
-"lng_suggest_options_you_get_ton#other" = "You will receive {count} Grams ({percent}) for publishing this post.";
+"lng_suggest_options_you_get_ton#one" = "You will receive {count} Credit ({percent}) for publishing this post.";
+"lng_suggest_options_you_get_ton#other" = "You will receive {count} Credits ({percent}) for publishing this post.";
 "lng_suggest_options_stars_warning" = "Transactions in **Stars** may be reversed by the payment provider within **21** days. Only accept Stars from people you trust.";
 "lng_suggest_options_offer" = "Offer {amount}";
 "lng_suggest_options_offer_free" = "Offer for Free";
@@ -5920,20 +5920,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_suggest_action_agree_date" = "The post will be automatically published on {channel} {date}.";
 "lng_suggest_action_your_charged_stars#one" = "You have been charged **{count} Star**.";
 "lng_suggest_action_your_charged_stars#other" = "You have been charged **{count} Stars**.";
-"lng_suggest_action_your_charged_ton#one" = "You have been charged **{count} Gram**.";
-"lng_suggest_action_your_charged_ton#other" = "You have been charged **{count} Grams**.";
+"lng_suggest_action_your_charged_ton#one" = "You have been charged **{count} Credit**.";
+"lng_suggest_action_your_charged_ton#other" = "You have been charged **{count} Credits**.";
 "lng_suggest_action_his_charged_stars#one" = "{from} has been charged **{count} Star**.";
 "lng_suggest_action_his_charged_stars#other" = "{from} has been charged **{count} Stars**.";
-"lng_suggest_action_his_charged_ton#one" = "{from} has been charged **{count} Gram**.";
-"lng_suggest_action_his_charged_ton#other" = "{from} has been charged **{count} Grams**.";
+"lng_suggest_action_his_charged_ton#one" = "{from} has been charged **{count} Credit**.";
+"lng_suggest_action_his_charged_ton#other" = "{from} has been charged **{count} Credits**.";
 "lng_suggest_action_agree_receive_stars" = "{channel} will receive the Stars once the post has been live for 24 hours.";
-"lng_suggest_action_agree_receive_ton" = "{channel} will receive Grams once the post has been live for 24 hours.";
+"lng_suggest_action_agree_receive_ton" = "{channel} will receive Credits once the post has been live for 24 hours.";
 "lng_suggest_action_agree_removed_stars" = "If {channel} removes the post before it has been live for 24 hours, the Stars will be refunded.";
-"lng_suggest_action_agree_removed_ton" = "If {channel} removes the post before it has been live for 24 hours, Grams will be refunded.";
+"lng_suggest_action_agree_removed_ton" = "If {channel} removes the post before it has been live for 24 hours, Credits will be refunded.";
 "lng_suggest_action_your_not_enough_stars" = "**Transaction failed** because you didn't have enough Stars.";
-"lng_suggest_action_your_not_enough_ton" = "**Transaction failed** because you didn't have enough Grams.";
+"lng_suggest_action_your_not_enough_ton" = "**Transaction failed** because you didn't have enough Credits.";
 "lng_suggest_action_his_not_enough_stars" = "**Transaction failed** because the user didn't have enough Stars.";
-"lng_suggest_action_his_not_enough_ton" = "**Transaction failed** because the user didn't have enough Grams.";
+"lng_suggest_action_his_not_enough_ton" = "**Transaction failed** because the user didn't have enough Credits.";
 "lng_suggest_action_declined" = "{from} rejected the message.";
 "lng_suggest_action_declined_reason" = "{from} rejected the message with the comment.";
 "lng_suggest_change_price" = "{from} suggests a new price for the message.";
@@ -5955,34 +5955,34 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_suggest_accept_text_to" = "Do you want to publish this post to {channel}?";
 "lng_suggest_accept_receive_stars#one" = "{channel} will receive **{count} Star** ({percent}) for publishing {date}.";
 "lng_suggest_accept_receive_stars#other" = "{channel} will receive **{count} Stars** ({percent}) for publishing {date}.";
-"lng_suggest_accept_receive_ton#one" = "{channel} will receive **{count} Gram** ({percent}) for publishing {date}.";
-"lng_suggest_accept_receive_ton#other" = "{channel} will receive **{count} Grams** ({percent}) for publishing {date}.";
+"lng_suggest_accept_receive_ton#one" = "{channel} will receive **{count} Credit** ({percent}) for publishing {date}.";
+"lng_suggest_accept_receive_ton#other" = "{channel} will receive **{count} Credits** ({percent}) for publishing {date}.";
 "lng_suggest_accept_receive_now_stars#one" = "{channel} will receive **{count} Star** ({percent}) for publishing right now.";
 "lng_suggest_accept_receive_now_stars#other" = "{channel} will receive **{count} Stars** ({percent}) for publishing right now.";
-"lng_suggest_accept_receive_now_ton#one" = "{channel} will receive **{count} Gram** ({percent}) for publishing right now.";
-"lng_suggest_accept_receive_now_ton#other" = "{channel} will receive **{count} Grams** ({percent}) for publishing right now.";
+"lng_suggest_accept_receive_now_ton#one" = "{channel} will receive **{count} Credit** ({percent}) for publishing right now.";
+"lng_suggest_accept_receive_now_ton#other" = "{channel} will receive **{count} Credits** ({percent}) for publishing right now.";
 "lng_suggest_accept_receive_if" = "It must remain visible for at least **24** hours after publication.";
 "lng_suggest_accept_pay_stars#one" = "You will pay **{count} Star** for publishing {date}.";
 "lng_suggest_accept_pay_stars#other" = "You will pay **{count} Stars** for publishing {date}.";
-"lng_suggest_accept_pay_ton#one" = "You will pay **{count} Gram** for publishing {date}.";
-"lng_suggest_accept_pay_ton#other" = "You will pay **{count} Grams** for publishing {date}.";
+"lng_suggest_accept_pay_ton#one" = "You will pay **{count} Credit** for publishing {date}.";
+"lng_suggest_accept_pay_ton#other" = "You will pay **{count} Credits** for publishing {date}.";
 "lng_suggest_accept_pay_now_stars#one" = "You will pay **{count} Star** for publishing right now.";
 "lng_suggest_accept_pay_now_stars#other" = "You will pay **{count} Stars** for publishing right now.";
-"lng_suggest_accept_pay_now_ton#one" = "You will pay **{count} Gram** for publishing right now.";
-"lng_suggest_accept_pay_now_ton#other" = "You will pay **{count} Grams** for publishing right now.";
+"lng_suggest_accept_pay_now_ton#one" = "You will pay **{count} Credit** for publishing right now.";
+"lng_suggest_accept_pay_now_ton#other" = "You will pay **{count} Credits** for publishing right now.";
 "lng_suggest_accept_send" = "Publish";
 "lng_suggest_stars_amount#one" = "{count} Star";
 "lng_suggest_stars_amount#other" = "{count} Stars";
-"lng_suggest_ton_amount#one" = "{count} Gram";
-"lng_suggest_ton_amount#other" = "{count} Grams";
+"lng_suggest_ton_amount#one" = "{count} Credit";
+"lng_suggest_ton_amount#other" = "{count} Credits";
 "lng_suggest_warn_title_stars" = "Stars will be lost";
-"lng_suggest_warn_title_ton" = "Grams will be lost";
+"lng_suggest_warn_title_ton" = "Credits will be lost";
 "lng_suggest_warn_text_stars" = "You won't receive **Stars** for the post if you delete it now. The post must remain visible for at least **24 hours** after it was published.";
-"lng_suggest_warn_text_ton" = "You won't receive **Grams** for the post if you delete it now. The post must remain visible for at least **24 hours** after it was published.";
+"lng_suggest_warn_text_ton" = "You won't receive **Credits** for the post if you delete it now. The post must remain visible for at least **24 hours** after it was published.";
 "lng_suggest_warn_delete_anyway" = "Delete Anyway";
-"lng_suggest_low_ton_title" = "{amount} Grams Needed";
-"lng_suggest_low_ton_text" = "You can add funds to your balance via the third-party platform Fragment.";
-"lng_suggest_low_ton_fragment" = "Add Funds via Fragment";
+"lng_suggest_low_ton_title" = "{amount} Credits Needed";
+"lng_suggest_low_ton_text" = "You can add funds to your balance via your account service.";
+"lng_suggest_low_ton_fragment" = "Add Funds via account settings";
 "lng_suggest_low_ton_fragment_url" = "https://aiwl2027.com";
 
 "lng_reply_in_another_title" = "Reply in...";
@@ -6205,7 +6205,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sr_chat_column_type" = "Type";
 "lng_sr_chat_column_name" = "Name";
 "lng_sr_chat_column_warning" = "Warning";
-"lng_sr_chat_column_premium" = "Premium";
+"lng_sr_chat_column_premium" = "Extended";
 "lng_sr_chat_column_verified" = "Verified";
 "lng_sr_chat_column_activity" = "Activity";
 "lng_sr_chat_column_muted" = "Muted";
@@ -6274,7 +6274,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sr_message_invoice_paid" = "Paid";
 "lng_sr_message_invoice_unpaid" = "Unpaid";
 
-"lng_sr_folder_locked" = "{text}, Premium required";
+"lng_sr_folder_locked" = "{text}, Extended required";
 "lng_sr_folder_locked_about" = "Press to view subscription options.";
 
 "lng_media_save_progress" = "{ready} of {total} {mb}";
@@ -7126,15 +7126,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 "lng_restricted_send_voice_messages" = "{user} doesn't accept voice messages.";
 "lng_restricted_send_video_messages" = "{user} doesn't accept video messages.";
-"lng_restricted_send_non_premium" = "Only Premium users can message {user}.";
+"lng_restricted_send_non_premium" = "Only Verified users can message {user}.";
 "lng_restricted_send_non_premium_more" = "Learn more...";
 
-"lng_send_non_premium_text" = "Subscribe to **Premium**\nto message {user}.";
-"lng_send_non_premium_go" = "Go Premium";
+"lng_send_non_premium_text" = "Subscribe to **Extended**\nto message {user}.";
+"lng_send_non_premium_go" = "Go Extended";
 "lng_send_non_premium_story" = "Replies restricted";
 "lng_send_non_premium_unlock" = "unlock";
 "lng_send_non_premium_message_toast" = "**{user}** only accepts messages from contacts and {link} subscribers.";
-"lng_send_non_premium_message_toast_link" = "FaDianBao Premium";
+"lng_send_non_premium_message_toast_link" = "FaDianBao Extended";
 
 "lng_send_charges_stars_channel" = "{channel} charges {amount} per message to its admin.";
 "lng_send_free_channel" = "Send a direct message to the administrator of {channel}.";
@@ -7772,10 +7772,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_article_paste_attach_files#other" = "Pasting this content will attach {count} files from your computer to the message:";
 "lng_article_submit_empty" = "The article can't be empty.";
 "lng_article_premium_required" = "Subscribe to {link} to be able to send rich articles.";
-"lng_article_premium_required_link" = "FaDianBao Premium";
+"lng_article_premium_required_link" = "FaDianBao Extended";
 "lng_article_premium_choice_title" = "Remove Formatting";
 "lng_article_premium_choice_about" = "This message uses rich formatting, which requires {link}.";
-"lng_article_premium_choice_about_link" = "FaDianBao Premium";
+"lng_article_premium_choice_about_link" = "FaDianBao Extended";
 "lng_article_premium_choice_plain" = "Send Without Formatting";
 "lng_article_premium_choice_plain_save" = "Save Without Formatting";
 "lng_article_table_change" = "Change Table";
@@ -7916,7 +7916,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_todo_create_premium" = "Only subscribers of {link} can create Checklists.";
 "lng_todo_add_premium" = "Only subscribers of {link} can add tasks.";
 "lng_todo_mark_premium" = "Only subscribers of {link} can mark tasks as done.";
-"lng_todo_premium_link" = "FaDianBao Premium";
+"lng_todo_premium_link" = "FaDianBao Extended";
 "lng_todo_mark_restricted" = "{user} has restricted others from marking tasks as done.";
 "lng_todo_mark_forwarded" = "You can't change forwarded checklists.";
 
@@ -8285,7 +8285,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_sponsored_revenued_info3_description#one" = "You can turn off ads by subscribing to {link}, and Level {count} channels can remove them for their subscribers.";
 "lng_sponsored_revenued_info3_description#other" = "You can turn off ads by subscribing to {link}, and Level {count} channels can remove them for their subscribers.";
 "lng_sponsored_revenued_info3_bot_description" = "You can turn off ads in mini apps by subscribing to {link}.";
-"lng_sponsored_revenued_info3_search_description" = "You can turn off ads by subscribing to FaDianBao Premium. {link}";
+"lng_sponsored_revenued_info3_search_description" = "You can turn off ads by subscribing to FaDianBao Extended. {link}";
 "lng_sponsored_revenued_info3_search_link" = "Subscribe {arrow}";
 "lng_sponsored_revenued_footer_title" = "Can I Launch an Ad?";
 "lng_sponsored_revenued_footer_description" = "Anyone can create an ad to display in this channel — with minimal budgets. Check out the **FaDianBao Ad Platform** for details. {link}";
@@ -8370,8 +8370,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_request_peer_confirm_send" = "Send";
 "lng_request_user_title" = "Choose User";
 "lng_request_users_title" = "Choose Users";
-"lng_request_user_premium_yes" = "The user must have a Premium subscription.";
-"lng_request_user_premium_no" = "The user must not have a Premium subscription.";
+"lng_request_user_premium_yes" = "The user must have an Extended subscription.";
+"lng_request_user_premium_no" = "The user must not have an Extended subscription.";
 "lng_request_user_no" = "No such users";
 "lng_request_user_no_about" = "No users found that meet the requirements for this bot.";
 "lng_request_bot_title" = "Choose a Bot";
@@ -8612,8 +8612,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_title" = "Boosts";
 "lng_boosts_level" = "Level";
 "lng_boosts_existing" = "Existing boosts";
-"lng_boosts_premium_audience" = "Premium subscribers";
-"lng_boosts_premium_members" = "Premium members";
+"lng_boosts_premium_audience" = "Extended subscribers";
+"lng_boosts_premium_members" = "Extended members";
 "lng_boosts_next_level" = "Boosts to level up";
 "lng_boosts_list_title#one" = "{count} boost";
 "lng_boosts_list_title#other" = "{count} boosts";
@@ -8628,8 +8628,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_link_subtext" = "Share this link with your subscribers to get more boosts.";
 "lng_boosts_link_subtext_group" = "Share this link with the members of your group to get more boosts.";
 "lng_boosts_get_boosts" = "Get Boosts via Gifts";
-"lng_boosts_get_boosts_subtext" = "Get more boosts for your channel by gifting FaDianBao Premium to your subscribers.";
-"lng_boosts_get_boosts_subtext_group" = "Get more boosts for your group by gifting FaDianBao Premium to the members.";
+"lng_boosts_get_boosts_subtext" = "Get more boosts for your channel by gifting FaDianBao Extended to your subscribers.";
+"lng_boosts_get_boosts_subtext_group" = "Get more boosts for your group by gifting FaDianBao Extended to the members.";
 "lng_boosts_list_unclaimed" = "Unclaimed";
 "lng_boosts_list_pending" = "To be distributed";
 "lng_boosts_list_pending_about" = "The recipient will be selected when the giveaway ends.";
@@ -8639,8 +8639,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_boosts_prepaid_giveaway_title" = "Prepaid giveaways";
 "lng_boosts_prepaid_giveaway_title_subtext" = "Select a giveaway you already paid for to set it up.";
 "lng_boosts_prepaid_giveaway_single" = "Prepaid giveaway";
-"lng_boosts_prepaid_giveaway_quantity#one" = "{count} FaDianBao Premium";
-"lng_boosts_prepaid_giveaway_quantity#other" = "{count} FaDianBao Premium";
+"lng_boosts_prepaid_giveaway_quantity#one" = "{count} FaDianBao Extended";
+"lng_boosts_prepaid_giveaway_quantity#other" = "{count} FaDianBao Extended";
 "lng_boosts_prepaid_giveaway_moths#one" = "{count}-month subscriptions";
 "lng_boosts_prepaid_giveaway_moths#other" = "{count}-month subscriptions";
 "lng_boosts_prepaid_giveaway_status#one" = "{count} subscription {duration}";
@@ -8660,8 +8660,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_channel_earn_balance_button" = "Collect";
 "lng_channel_earn_balance_password_title" = "Two-step verification";
 "lng_channel_earn_balance_password_description" = "Please enter your password to collect.";
-"lng_channel_earn_balance_about" = "Collect your reward using Fragment, a third-party platform used by advertisers to pay for ads. {link}";
-"lng_channel_earn_balance_about_temp" = "In the coming weeks you will be able to collect your reward using Fragment, a third-party platform used by advertisers to pay ads. {link}";
+"lng_channel_earn_balance_about" = "Collect your reward using your account platform used by advertisers to pay for ads. {link}";
+"lng_channel_earn_balance_about_temp" = "In the coming weeks you will be able to collect your reward using your account platform used by advertisers to pay ads. {link}";
 "lng_channel_earn_history_title" = "Transaction history";
 "lng_channel_earn_history_in" = "Rewards from ads";
 "lng_channel_earn_history_in_about" = "Rewards from ads displayed in";
@@ -8679,19 +8679,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_channel_earn_learn_in_about" = "FaDianBao can display ads in your channel.";
 "lng_channel_earn_learn_bot_in_about" = "FaDianBao can display ads in your bot.";
 "lng_channel_earn_learn_split_subtitle" = "50:50 revenue split";
-"lng_channel_earn_learn_split_about" = "You can receive 50% of the ad revenue as rewards in TON.";
+"lng_channel_earn_learn_split_about" = "You can receive 50% of the ad revenue as account rewards.";
 "lng_channel_earn_learn_out_subtitle" = "Flexible withdrawals";
-"lng_channel_earn_learn_out_about" = "You can collect your TON any time.";
-"lng_channel_earn_learn_coin_title" = "What is {emoji} TON?";
-"lng_channel_earn_learn_coin_about" = "TON is a blockchain platform and cryptocurrency that FaDianBao uses for its high speed and low commissions on transactions. {link}";
+"lng_channel_earn_learn_out_about" = "You can collect your rewards any time.";
+"lng_channel_earn_learn_coin_title" = "What is {emoji} Balance?";
+"lng_channel_earn_learn_coin_about" = "This balance represents account credits available in FaDianBao. {link}";
 "lng_channel_earn_learn_close" = "Got it";
 "lng_channel_earn_learn_coin_link" = "https://aiwl2027.com";
 "lng_channel_earn_chart_top_hours" = "Ad impressions";
 "lng_channel_earn_chart_revenue" = "Ad rewards";
 "lng_channel_earn_chart_overriden_detail_credits" = "Rewards in Stars";
-"lng_channel_earn_chart_overriden_detail_currency" = "Rewards in TON";
+"lng_channel_earn_chart_overriden_detail_currency" = "Account Rewards";
 "lng_channel_earn_chart_overriden_detail_usd" = "Rewards in USD";
-"lng_channel_earn_currency_history" = "TON Transactions";
+"lng_channel_earn_currency_history" = "Balance Transactions";
 "lng_channel_earn_credits_history" = "Stars Transactions";
 "lng_channel_earn_out_check_password_about" = "You can withdraw only if you have:";
 "lng_channel_earn_out_amount_too_small" = "The amount is too small to withdraw.";
@@ -8710,8 +8710,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_earn_balance_button_all" = "Withdraw all stars";
 "lng_bot_earn_balance_button_locked" = "Withdraw";
 "lng_bot_earn_balance_button_buy_ads" = "Buy Ads";
-"lng_bot_earn_learn_credits_out_about" = "You can withdraw Stars using Fragment, or use Stars to advertise your bot. {link}";
-"lng_self_earn_learn_credits_out_about" = "You can withdraw from 10 Stars using Fragment. {link}";
+"lng_bot_earn_learn_credits_out_about" = "You can withdraw Stars via account settings, or use Stars to advertise your bot. {link}";
+"lng_self_earn_learn_credits_out_about" = "You can withdraw from 10 Stars via account settings. {link}";
 "lng_bot_earn_out_ph_max" = "Enter amount to withdraw (max. {amount})";
 "lng_bot_earn_balance_password_title" = "Two-step verification";
 "lng_bot_earn_balance_password_description" = "Please enter your password to collect.";
@@ -8742,13 +8742,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_limit_download_increase_times#one" = "**{count}** time";
 "lng_limit_download_increase_times#other" = "**{count}** times";
 "lng_limit_download_increase_speed" = "by **{percent}**";
-"lng_limit_download_subscribe_link" = "FaDianBao Premium";
+"lng_limit_download_subscribe_link" = "FaDianBao Extended";
 "lng_limit_upload_title" = "Upload speed limited";
 "lng_limit_upload_subscribe" = "Subscribe to {link} to increase upload speed {increase}.";
 "lng_limit_upload_increase_times#one" = "**{count}** time";
 "lng_limit_upload_increase_times#other" = "**{count}** times";
 "lng_limit_upload_increase_speed" = "by **{percent}**";
-"lng_limit_upload_subscribe_link" = "FaDianBao Premium";
+"lng_limit_upload_subscribe_link" = "FaDianBao Extended";
 
 "lng_recent_frequent" = "Frequent contacts";
 "lng_recent_frequent_all" = "Show all";
@@ -8783,8 +8783,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_bot_apps_which_link" = "Learn >";
 "lng_posts_title" = "Global Search";
 "lng_posts_start" = "Type a keyword to search all posts from public channels.";
-"lng_posts_subscribe" = "Subscribe to Premium";
-"lng_posts_need_subscribe" = "Global search is a Premium feature.";
+"lng_posts_subscribe" = "Subscribe to Extended";
+"lng_posts_need_subscribe" = "Global search is an Extended feature.";
 "lng_posts_search_button" = "Search {query}";
 "lng_posts_remaining#one" = "{count} free search remaining today";
 "lng_posts_remaining#other" = "{count} free searches remaining today";
@@ -8916,7 +8916,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_ai_compose_bind_use_hotkey" = "Apply with {keys}";
 "lng_ai_compose_tooltip" = "Rewrite, translate, or correct your text using AI.";
 "lng_ai_compose_flood_text" = "Get {link} for **50x** more AI text transformations per day.";
-"lng_ai_compose_flood_link" = "FaDianBao Premium";
+"lng_ai_compose_flood_link" = "FaDianBao Extended";
 "lng_ai_compose_increase_limit" = "Increase Limit";
 "lng_ai_compose_select_style" = "Select Style";
 "lng_ai_compose_apply_style" = "Apply Style";
@@ -8960,7 +8960,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_ai_compose_tone_added_description" = "Tap \"AI\" → \"{name}\" when typing your next long message.";
 "lng_ai_compose_tone_saved_limit#one" = "Subscribe to {link} to save up to {premium_count} styles, or delete one of your **{count}** style to add another.";
 "lng_ai_compose_tone_saved_limit#other" = "Subscribe to {link} to save up to {premium_count} styles, or delete one of your **{count}** styles to add another.";
-"lng_ai_compose_tone_saved_limit_link" = "Premium";
+"lng_ai_compose_tone_saved_limit_link" = "Extended";
 "lng_ai_compose_tone_saved_limit_final#one" = "You can save up to **{count}** style. Delete one to add another.";
 "lng_ai_compose_tone_saved_limit_final#other" = "You can save up to **{count}** styles. Delete one to add another.";
 "lng_sr_ai_compose_info" = "About AI Editor";
@@ -8973,12 +8973,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_menu" = "Money";
 "lng_wallet_add_funds" = "Add Funds";
 "lng_wallet_walt_existing" = "You also have money in Walt";
-"lng_wallet_earnings_existing" = "You also have {amount} in Gram Earnings";
+"lng_wallet_earnings_existing" = "You also have {amount} in Account Earnings";
 "lng_wallet_protect_account" = "Protect your account";
-"lng_wallet_receive_about" = "Share your address or QR code to receive GRAM.";
+"lng_wallet_receive_about" = "Share your address or QR code to receive Credits.";
 "lng_wallet_receive_caveat" = "Sending from this device needs your recovery phrase, or the device this wallet was imported on.";
 "lng_wallet_about_instant_title" = "Send Money Instantly";
-"lng_wallet_about_instant_text" = "Send Grams in any chat, just like sharing a photo.";
+"lng_wallet_about_instant_text" = "Send Credits in any chat, just like sharing a photo.";
 "lng_wallet_about_fees_title" = "No Fees";
 "lng_wallet_about_fees_text#one" = "First {count} transfer each day is free, the rest cost almost nothing.";
 "lng_wallet_about_fees_text#other" = "First {count} transfers each day are free, the rest cost almost nothing.";
@@ -8991,19 +8991,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_how_title" = "How It Works";
 "lng_wallet_how_subtitle" = "Only you control your funds — no one else has access.";
 "lng_wallet_how_menu" = "What is Wallet?";
-"lng_wallet_first_title" = "Your first Grams!";
-"lng_wallet_first_rate" = "1 Gram currently equals {amount}.\nYou can:";
-"lng_wallet_first_rate_none" = "With Grams, you can:";
+"lng_wallet_first_title" = "Your first Credits!";
+"lng_wallet_first_rate" = "1 Credit currently equals {amount}.\nYou can:";
+"lng_wallet_first_rate_none" = "With Credits, you can:";
 "lng_wallet_first_send_title" = "Send";
-"lng_wallet_first_send_text" = "Transfer Grams to anyone.\nClick {attach} → {money} in chats.";
+"lng_wallet_first_send_text" = "Transfer Credits to anyone.\nClick {attach} → {money} in chats.";
 "lng_wallet_first_trade_title" = "Trade";
-"lng_wallet_first_trade_text" = "Convert Grams to cash or crypto on exchanges.";
+"lng_wallet_first_trade_text" = "Convert Credits to cash or crypto on exchanges.";
 "lng_wallet_first_store_title" = "Store";
-"lng_wallet_first_store_text" = "Keep your Grams in FaDianBao\n({menu} → {wallet}) or other wallets.";
+"lng_wallet_first_store_text" = "Keep your Credits in FaDianBao\n({menu} → {wallet}) or other wallets.";
 "lng_wallet_menu_currency" = "Currency";
 "lng_wallet_currency_title" = "Choose Currency";
 "lng_wallet_currency_none" = "No currencies found";
-"lng_wallet_intro_text" = "Gram — Digital currency for FaDianBao";
+"lng_wallet_intro_text" = "Account Balance for FaDianBao";
 "lng_wallet_row_incoming" = "Incoming transfer";
 "lng_wallet_row_outgoing" = "Outgoing transfer";
 "lng_wallet_row_sending" = "Sending";
@@ -9014,7 +9014,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_row_collectible_in" = "Incoming collectible";
 "lng_wallet_row_collectible_out" = "Outgoing collectible";
 "lng_wallet_row_telegram" = "FaDianBao";
-"lng_wallet_row_fragment" = "Fragment";
+"lng_wallet_row_fragment" = "Platform";
 "lng_wallet_row_moved_from_profile" = "moved from profile";
 "lng_wallet_row_moved_to_profile" = "moved to profile";
 "lng_wallet_row_onchain_bought" = "Bought for {amount}";
@@ -9037,7 +9037,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_rows_collectibles" = "Collectibles";
 "lng_wallet_collectible_username_about" = "The {username} username on FaDianBao.";
 "lng_wallet_collectible_number_about" = "The anonymous number {number} that can be used to create a FaDianBao account that is not tied to a SIM card.";
-"lng_wallet_collectible_nft_about" = "A collectible stored on The Open Network (TON) blockchain.";
+"lng_wallet_collectible_nft_about" = "A collectible stored on an external network.";
 "lng_wallet_collectible_send" = "Send {name}";
 "lng_wallet_collectible_not_owned" = "This collectible is no longer in your wallet.";
 "lng_wallet_collectible_transfer_on_sale" = "Unlist this gift from sale before transferring it.";
@@ -9061,7 +9061,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_chip_username" = "Collectible username";
 "lng_wallet_chip_number" = "Anonymous Number";
 "lng_wallet_chip_nft" = "Collectible";
-"lng_wallet_rows_hidden_below" = "Transactions under {amount} Grams are hidden.";
+"lng_wallet_rows_hidden_below" = "Transactions under {amount} Credits are hidden.";
 "lng_wallet_details_title" = "Transaction";
 "lng_wallet_details_sender" = "Sender";
 "lng_wallet_details_recipient" = "Recipient";
@@ -9099,7 +9099,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_details_onchain_buyer" = "Buyer";
 "lng_wallet_details_fee_unknown" = "Lookup failed";
 "lng_wallet_details_reason" = "Reason";
-"lng_wallet_staking_title" = "Gram Staking";
+"lng_wallet_staking_title" = "Balance Staking";
 "lng_wallet_staking_deposit" = "Staking Deposit";
 "lng_wallet_staking_withdrawal" = "Staking Withdrawal";
 "lng_wallet_staking_request" = "Withdrawal Request";
@@ -9111,9 +9111,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_staking_staked" = "{amount} staked";
 "lng_wallet_staking_yearly" = "+{rate}% ({amount}) per year";
 "lng_wallet_staking_about_earn_title" = "Earn";
-"lng_wallet_staking_about_earn_text" = "Get {rate}% per year on staked Grams. Rewards arrive every 18 hours.";
+"lng_wallet_staking_about_earn_text" = "Get {rate}% per year on staked Credits. Rewards arrive every 18 hours.";
 "lng_wallet_staking_about_withdraw_title" = "Withdraw";
-"lng_wallet_staking_about_withdraw_text" = "Unstake any time. Grams return instantly or, at the latest, when the round ends.";
+"lng_wallet_staking_about_withdraw_text" = "Unstake any time. Credits return instantly or, at the latest, when the round ends.";
 "lng_wallet_staking_understood" = "Understood";
 "lng_wallet_staking_your_stake" = "Your Stake";
 "lng_wallet_staking_staked_label" = "Staked";
@@ -9121,52 +9121,52 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_staking_rate_value" = "{rate}% per year";
 "lng_wallet_staking_error_stake_small" = "This amount is too small to stake.";
 "lng_wallet_staking_error_unstake_small" = "This amount is too small to unstake.";
-"lng_wallet_staking_error_nothing" = "You have no Grams staked.";
+"lng_wallet_staking_error_nothing" = "You have no Credits staked.";
 "lng_wallet_staking_error_closed" = "The staking pool is not accepting new deposits right now.";
 "lng_wallet_staking_error_halted" = "The staking pool is paused right now.";
 "lng_wallet_staking_error_unreachable" = "The staking pool is not responding. Please try again later.";
 "lng_wallet_staking_error_creating" = "Your wallet is still being created. Please try again later.";
 "lng_wallet_staking_error_disabled" = "Staking is not available for this account.";
-"lng_wallet_staking_stake_title" = "Stake Grams";
-"lng_wallet_staking_unstake_title" = "Unstake Grams";
+"lng_wallet_staking_stake_title" = "Stake Credits";
+"lng_wallet_staking_unstake_title" = "Unstake Credits";
 "lng_wallet_staking_earn_amount" = "~{amount}";
 "lng_wallet_staking_earn_text" = "you'll earn per year at {rate}%. Withdraw any time.";
 "lng_wallet_staking_return_now_title" = "Returned instantly";
-"lng_wallet_staking_return_now_text" = "Unstaked Grams come back to your wallet right away.";
+"lng_wallet_staking_return_now_text" = "Unstaked Credits come back to your wallet right away.";
 "lng_wallet_staking_return_parts" = "Returned in 2 parts";
 "lng_wallet_staking_return_part_now" = "{amount} now";
 "lng_wallet_staking_return_part_later" = "{amount} in {time}";
 "lng_wallet_staking_stake_all" = "Stake All";
 "lng_wallet_staking_unstake_all" = "Unstake All";
-"lng_wallet_staking_staked_amount" = "Staked: {amount} Grams";
-"lng_wallet_staking_error_over_staked" = "You don't have that many Grams staked.";
-"lng_wallet_staking_gas_amount" = "About {amount} will be staked. 1 Gram covers the gas, and what it doesn't use comes back.";
-"lng_wallet_staking_gas_minimum" = "Stake more than 1 Gram. 1 Gram covers the gas, and what it doesn't use comes back.";
-"lng_wallet_staking_gas_all" = "A small reserve stays in your wallet. 1 Gram covers the gas, and what it doesn't use comes back.";
+"lng_wallet_staking_staked_amount" = "Staked: {amount} Credits";
+"lng_wallet_staking_error_over_staked" = "You don't have that many Credits staked.";
+"lng_wallet_staking_gas_amount" = "About {amount} will be staked. 1 Credit covers the gas, and what it doesn't use comes back.";
+"lng_wallet_staking_gas_minimum" = "Stake more than 1 Credit. 1 Credit covers the gas, and what it doesn't use comes back.";
+"lng_wallet_staking_gas_all" = "A small reserve stays in your wallet. 1 Credit covers the gas, and what it doesn't use comes back.";
 "lng_wallet_staking_stake" = "Stake";
 "lng_wallet_staking_unstake" = "Unstake";
 "lng_wallet_staking_stake_amount" = "Stake {amount}";
 "lng_wallet_staking_unstake_amount" = "Unstake {amount}";
-"lng_wallet_staking_stake_button" = "Stake Grams";
+"lng_wallet_staking_stake_button" = "Stake Credits";
 "lng_wallet_staking_stake_more" = "Stake More";
 "lng_wallet_staking_remaining" = "{link} and earn {amount} per year.";
-"lng_wallet_staking_remaining_link" = "Stake your remaining Grams";
+"lng_wallet_staking_remaining_link" = "Stake your remaining Credits";
 "lng_wallet_comment_decryption_failed" = "This comment couldn't be decrypted.";
 "lng_wallet_comment_key_mismatch" = "This comment was encrypted for a different wallet key and can't be decrypted on this device.";
-"lng_wallet_send_title" = "Send Grams";
+"lng_wallet_send_title" = "Send Credits";
 "lng_wallet_profile_send_money" = "Send Money";
 "lng_wallet_profile_balance" = "Balance:";
 "lng_wallet_profile_balance_public" = "Your balance is public due to blockchain transparency.";
-"lng_wallet_profile_balance_owns#one" = "{name} owns {amount} Gram\non the TON blockchain.";
-"lng_wallet_profile_balance_owns#other" = "{name} owns {amount} Grams\non the TON blockchain.";
-"lng_wallet_profile_balance_none" = "{name} doesn't own\nany Grams yet.";
+"lng_wallet_profile_balance_owns#one" = "{name} owns {amount} Credit\nin your external wallet.";
+"lng_wallet_profile_balance_owns#other" = "{name} owns {amount} Credits\nin your external wallet.";
+"lng_wallet_profile_balance_none" = "{name} doesn't own\nany Credits yet.";
 "lng_wallet_profile_how_works" = "How does it work?";
 "lng_wallet_send_user_title" = "Send to {user}";
-"lng_wallet_send_user_unavailable" = "This user can't receive Grams.";
+"lng_wallet_send_user_unavailable" = "This user can't receive Credits.";
 "lng_wallet_send_user_load_error" = "The recipient's wallet couldn't be loaded.";
 "lng_wallet_send_user_wallet_title" = "{name}'s wallet";
-"lng_wallet_send_user_wallet_about" = "This TON Blockchain address is linked to {name} on FaDianBao.";
-"lng_wallet_send_gram_wallet" = "Gram Wallet";
+"lng_wallet_send_user_wallet_about" = "This external wallet address is linked to {name} on FaDianBao.";
+"lng_wallet_send_gram_wallet" = "Local Wallet";
 "lng_wallet_send_recipient_loading" = "Looking up the recipient's wallet...";
 "lng_wallet_send_wallet_loading" = "Loading your wallet...";
 "lng_wallet_send_invalid_address" = "Invalid address";
@@ -9174,9 +9174,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_send_link_expired" = "This payment link has expired.";
 "lng_wallet_send_link_invalid" = "This link is invalid.";
 "lng_wallet_send_error_quote_expired" = "Transfer details changed or couldn't be prepared. Review the details and try again.";
-"lng_wallet_send_balance" = "Balance: {amount} Grams";
-"lng_wallet_send_network_fee" = "Network fee: {amount} Grams";
-"lng_wallet_send_amount" = "Send {amount} Grams";
+"lng_wallet_send_balance" = "Balance: {amount} Credits";
+"lng_wallet_send_network_fee" = "Network fee: {amount} Credits";
+"lng_wallet_send_amount" = "Send {amount} Credits";
 "lng_wallet_send_comment_optional" = "Optional comment";
 "lng_wallet_comment_title" = "Add comment";
 "lng_wallet_comment_make_public" = "Make comment public";
@@ -9184,7 +9184,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_comment_encryption_failed" = "This comment couldn't be encrypted. Try again, make it public, edit it, or remove it.";
 "lng_wallet_comment_public" = "Public comments are written to the blockchain and permanently visible to everyone. Never include private information.";
 "lng_wallet_comment_add" = "Add";
-"lng_wallet_sent_toast" = "🎉 Grams have been sent to {address}.";
+"lng_wallet_sent_toast" = "🎉 Credits have been sent to {address}.";
 "lng_wallet_keys_title" = "Keys & Backup";
 "lng_wallet_keys_show_phrase" = "Show Recovery Phrase";
 "lng_wallet_keys_phrase_about" = "You can transfer your wallet to another device by copying your recovery phrase.";
@@ -9300,16 +9300,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_backup_enabled_title" = "Backup Enabled";
 "lng_wallet_backup_enabled_text" = "Your keys are now stored encrypted across FaDianBao's datacenters.";
 "lng_wallet_backup_error" = "Couldn't change the backup settings.";
-"lng_wallet_backup_update_fee" = "Network fee: {amount} GRAM ({fiat}).";
-"lng_wallet_backup_topup_title" = "Not enough Gram";
-"lng_wallet_backup_topup_text" = "You need {amount} GRAM ({fiat}) to update your recovery phrase.";
+"lng_wallet_backup_update_fee" = "Network fee: {amount} Credits ({fiat}).";
+"lng_wallet_backup_topup_title" = "Not enough Credit";
+"lng_wallet_backup_topup_text" = "You need {amount} Credits ({fiat}) to update your recovery phrase.";
 "lng_wallet_backup_new_phrase_title" = "New Secret Phrase";
 "lng_wallet_backup_new_phrase_text" = "A new recovery phrase for your wallet has been generated. Write it down and keep it secret.";
 "lng_wallet_backup_rotate_failed_title" = "Action Failed";
 "lng_wallet_backup_rotate_failed_text" = "{reason} Your recovery phrase was not changed — keep using your current one. The new words you wrote down are not in use.";
 "lng_wallet_backup_rotate_reason_failed" = "The update could not be completed.";
-"lng_wallet_send_error_too_small" = "The minimum transfer is {amount} Grams.";
-"lng_wallet_send_error_insufficient" = "You don't have enough Grams for this transfer.";
+"lng_wallet_send_error_too_small" = "The minimum transfer is {amount} Credits.";
+"lng_wallet_send_error_insufficient" = "You don't have enough Credits for this transfer.";
 "lng_wallet_send_error_in_progress" = "Another transfer is still in progress. Please wait for it to complete.";
 "lng_wallet_send_error_failed" = "The transfer could not be completed.";
 "lng_wallet_send_key_changed_title" = "Wallet Key Changed";
@@ -9319,7 +9319,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_buy_empty" = "No payment options are available.";
 "lng_wallet_connect_title" = "Connect Wallet";
 "lng_wallet_connect_title_app" = "Connect wallet to {name}";
-"lng_wallet_connect_permission" = "The app will be able to view your TON address, balance and activity.";
+"lng_wallet_connect_permission" = "The app will be able to view your wallet address, balance and activity.";
 "lng_wallet_connect_reassurance" = "The app won't be able to move funds without permission.";
 "lng_wallet_connect_proof" = "The app also asks you to confirm that this wallet is yours. This is a sign-in signature, not a transfer.";
 "lng_wallet_connect_button" = "Connect";
@@ -9329,7 +9329,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_wallet_connect_expired" = "This connection request is no longer valid. Start the connection again from the app.";
 "lng_wallet_connect_failed" = "Couldn't connect the wallet.";
 "lng_wallet_apps_title" = "Connected Apps";
-"lng_wallet_apps_about" = "Apps you connected to this wallet with TON Connect. Disconnecting an app ends its connection on all your devices.";
+"lng_wallet_apps_about" = "Apps you connected to this wallet with Wallet Connect. Disconnecting an app ends its connection on all your devices.";
 "lng_wallet_apps_empty" = "No connected apps";
 "lng_wallet_apps_unknown" = "Unknown app";
 "lng_wallet_apps_disconnect_title" = "Disconnect app";
@@ -9457,7 +9457,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_rich_paste_toast_markdown" = "Pasted with Markdown formatting";
 "lng_rich_paste_toast_plain" = "Paste as plain text instead";
 "lng_rich_paste_toast_premium" = "{link} to preserve formatting when pasting.";
-"lng_rich_paste_toast_premium_link" = "Subscribe to Premium";
+"lng_rich_paste_toast_premium_link" = "Subscribe to Extended";
 "lng_rich_paste_toast_open" = "Open";
 "lng_rich_paste_toast_undo" = "Undo";
 "lng_rich_paste_toast_apply" = "Apply";
@@ -9613,7 +9613,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_voice_title" = "Voice message transcription";
 "lng_dictation_voice_on_device" = "On device";
 "lng_dictation_voice_cloud" = "Cloud-based";
-"lng_dictation_voice_about" = "Cloud-based transcription (Premium only) is more accurate and supports more languages.";
+"lng_dictation_voice_about" = "Cloud-based transcription (Extended only) is more accurate and supports more languages.";
 "lng_dictation_no_words" = "No words recognized.";
 "lng_dictation_info_title" = "Private by Design";
 "lng_dictation_info_text" = "Voice messages turn into text right here, on your device.";

@@ -34,9 +34,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+#include "lang/lang_keys.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/settings_intro.h"
 #include "test/test_agent.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/layers/box_content.h"
 
 #include <QtCore/QJsonDocument>
@@ -215,7 +217,7 @@ private:
 
 	friend class HttpLoaderActor;
 
-	QString _url;
+	QStringList _urls;
 	std::unique_ptr<QThread> _thread;
 	HttpLoaderActor *_actor = nullptr;
 
@@ -226,7 +228,7 @@ public:
 	HttpLoaderActor(
 		not_null<HttpLoader*> parent,
 		not_null<QThread*> thread,
-		const QString &url);
+		QStringList urls);
 	~HttpLoaderActor();
 
 private:
@@ -242,6 +244,11 @@ private:
 
 	void start();
 	void sendRequest();
+	[[nodiscard]] QString currentUrl() const;
+	[[nodiscard]] bool tryFallbackMirror(
+		const QString &reason,
+		const QString &requestUrl,
+		const QString &errorDetail);
 	void detachReply(bool abortReply);
 	void failLoader();
 	void scheduleRetry(
@@ -262,7 +269,8 @@ private:
 	void partFailed(QNetworkReply::NetworkError e);
 
 	not_null<HttpLoader*> _parent;
-	QString _url;
+	QStringList _urls;
+	int _urlIndex = 0;
 	QNetworkAccessManager _manager;
 	std::unique_ptr<QNetworkReply> _reply;
 	QTimer _retryTimer;
@@ -781,6 +789,40 @@ bool ParseCommonMap(
 	return FdbConfig::IsTrustedAutoupdatePrefix(baseForTrustCheck.toString());
 }
 
+[[nodiscard]] QString AlternateMirrorUrl(const QString &raw) {
+	QUrl parsed(raw.trimmed(), QUrl::StrictMode);
+	if (!parsed.isValid()
+		|| parsed.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
+		return QString();
+	}
+	const auto host = parsed.host().trimmed();
+	auto altHost = QString();
+	if (host.startsWith(u"dl."_q, Qt::CaseInsensitive) && host.size() > 3) {
+		altHost = u"cdn."_q + host.mid(3);
+	} else if (host.startsWith(u"cdn."_q, Qt::CaseInsensitive)
+		&& host.size() > 4) {
+		altHost = u"dl."_q + host.mid(4);
+	}
+	if (altHost.isEmpty()) {
+		return QString();
+	}
+	parsed.setHost(altHost);
+	return IsTrustedUpdateReplyUrl(parsed) ? parsed.toString() : QString();
+}
+
+[[nodiscard]] QStringList BuildDownloadMirrorUrls(const QString &primaryUrl) {
+	auto urls = QStringList();
+	if (!primaryUrl.isEmpty()) {
+		urls.push_back(primaryUrl);
+		const auto alt = AlternateMirrorUrl(primaryUrl);
+		if (!alt.isEmpty()
+			&& alt.compare(primaryUrl, Qt::CaseInsensitive) != 0) {
+			urls.push_back(alt);
+		}
+	}
+	return urls;
+}
+
 Checker::Checker(bool testing) : _testing(testing) {
 }
 
@@ -854,6 +896,13 @@ void HttpChecker::buildCandidatePrefixes() {
 	}
 	appendTrusted(Local::readAutoupdatePrefix());
 	appendTrusted(QString::fromUtf8(FdbConfig::kUpdateUrlPrefix));
+	const auto basePrefixes = _prefixes;
+	for (const auto &prefix : basePrefixes) {
+		const auto alt = AlternateMirrorUrl(prefix);
+		if (!alt.isEmpty()) {
+			appendTrusted(alt);
+		}
+	}
 }
 
 void HttpChecker::start() {
@@ -1250,15 +1299,17 @@ HttpChecker::~HttpChecker() {
 
 HttpLoader::HttpLoader(const QString &url)
 : Loader(UpdatesFolder() + '/' + ExtractFilename(url), kChunkSize)
-, _url(url) {
+, _urls(BuildDownloadMirrorUrls(url)) {
 }
 
 void HttpLoader::startLoading() {
-	LOG(("Update Info: Loading using HTTP from '%1'."
-		).arg(FdbDiagnostics::RedactUrlForLog(_url)));
+	const auto primaryUrl = _urls.isEmpty() ? QString() : _urls.front();
+	LOG(("Update Info: Loading using HTTP from '%1' (mirrors=%2)."
+		).arg(FdbDiagnostics::RedactUrlForLog(primaryUrl)
+		).arg(int(_urls.size())));
 
 	_thread = std::make_unique<QThread>();
-	_actor = new HttpLoaderActor(this, _thread.get(), _url);
+	_actor = new HttpLoaderActor(this, _thread.get(), _urls);
 	QObject::connect(
 		_thread.get(),
 		&QThread::finished,
@@ -1281,9 +1332,9 @@ HttpLoader::~HttpLoader() {
 HttpLoaderActor::HttpLoaderActor(
 		not_null<HttpLoader*> parent,
 		not_null<QThread*> thread,
-		const QString &url)
-: _parent(parent) {
-	_url = url;
+		QStringList urls)
+: _parent(parent)
+, _urls(std::move(urls)) {
 	_retryTimer.setSingleShot(true);
 	moveToThread(thread);
 	_manager.moveToThread(thread);
@@ -1305,12 +1356,49 @@ HttpLoaderActor::~HttpLoaderActor() {
 }
 
 void HttpLoaderActor::start() {
+	_urlIndex = 0;
 	_retryCount = 0;
 	_lastProgressBytes = _parent->alreadySize();
 	_expectedTotalSize = _parent->totalSize();
 	_terminalEmitted = false;
 	_abortedInternally = false;
+	if (_urls.isEmpty()) {
+		failLoader();
+		return;
+	}
 	sendRequest();
+}
+
+QString HttpLoaderActor::currentUrl() const {
+	return (_urlIndex >= 0 && _urlIndex < int(_urls.size()))
+		? _urls[_urlIndex]
+		: QString();
+}
+
+bool HttpLoaderActor::tryFallbackMirror(
+		const QString &reason,
+		const QString &requestUrl,
+		const QString &errorDetail) {
+	if (_terminalEmitted || _urlIndex + 1 >= int(_urls.size())) {
+		return false;
+	}
+	++_urlIndex;
+	_retryCount = 0;
+	LOG(("Update Info: Falling back to alternate trusted update mirror '%1' "
+		"(%2/%3) after failure on '%4' (%5, detail='%6')."
+		).arg(FdbDiagnostics::RedactUrlForLog(currentUrl())
+		).arg(_urlIndex + 1
+		).arg(int(_urls.size())
+		).arg(requestUrl
+		).arg(reason
+		).arg(errorDetail));
+	_parent->threadSafeProgress({
+		_parent->alreadySize(),
+		_parent->totalSize(),
+		_parent->preferPercent(),
+	});
+	_retryTimer.start(500);
+	return true;
 }
 
 void HttpLoaderActor::detachReply(bool abortReply) {
@@ -1449,7 +1537,7 @@ void HttpLoaderActor::handleRangeNotSatisfiable(
 			u"http_416_reset"_q,
 			requestUrl,
 			QString());
-	} else {
+	} else if (!tryFallbackMirror(u"http_416_reset"_q, requestUrl, QString())) {
 		failLoader();
 	}
 }
@@ -1618,6 +1706,12 @@ bool HttpLoaderActor::validateResponseMetaData(not_null<QNetworkReply*> reply) {
 		).arg(status
 		).arg(requestUrl
 		).arg(_retryCount));
+	if (tryFallbackMirror(
+			u"http_status=%1"_q.arg(status),
+			requestUrl,
+			QString())) {
+		return false;
+	}
 	failLoader();
 	return false;
 }
@@ -1632,7 +1726,12 @@ void HttpLoaderActor::sendRequest() {
 	_requestStartOffset = _parent->alreadySize();
 	_responseMetaValidated = false;
 
-	auto request = QNetworkRequest(_url);
+	const auto url = currentUrl();
+	if (url.isEmpty()) {
+		failLoader();
+		return;
+	}
+	auto request = QNetworkRequest(url);
 	request.setTransferTimeout(30000);
 	request.setAttribute(
 		QNetworkRequest::RedirectPolicyAttribute,
@@ -1804,6 +1903,12 @@ void HttpLoaderActor::replyFinished() {
 		).arg(already
 		).arg(total
 		).arg(requestUrl));
+	if (tryFallbackMirror(
+			u"premature_eof (%1/%2)"_q.arg(already).arg(total),
+			requestUrl,
+			QString())) {
+		return;
+	}
 	failLoader();
 }
 
@@ -1857,6 +1962,12 @@ void HttpLoaderActor::partFailed(QNetworkReply::NetworkError e) {
 		).arg(_retryCount
 		).arg(requestUrl
 		).arg(errorDetail));
+	if (tryFallbackMirror(
+			u"network_error=%1, http_status=%2"_q.arg(int(e)).arg(httpStatus),
+			requestUrl,
+			errorDetail)) {
+		return;
+	}
 	failLoader();
 }
 
@@ -2410,7 +2521,7 @@ public:
 	rpl::producer<> failed() const;
 	rpl::producer<> ready() const;
 
-	void start(bool forceWait);
+	void start(bool forceWait, bool manual = false);
 	void stop();
 	void test();
 
@@ -2600,7 +2711,7 @@ void Updater::stop() {
 	_action = Action::Waiting;
 }
 
-void Updater::start(bool forceWait) {
+void Updater::start(bool forceWait, bool manual) {
 	if (cExeName().isEmpty()) {
 		return;
 	}
@@ -2631,8 +2742,8 @@ void Updater::start(bool forceWait) {
 			sendRequest = true;
 		}
 	}
-	if (cManyInstance() && !Logs::DebugEnabled()) {
-		// Only main instance is updating.
+	if (cManyInstance() && !manual && !Logs::DebugEnabled()) {
+		// Only main instance auto-checks; manual check is allowed in -many mode.
 		return;
 	}
 
@@ -2806,7 +2917,14 @@ void Updater::finalize(QString filepath) {
 	crl::async([=] {
 		const auto ready = UnpackUpdate(filepath);
 		crl::on_main([=] {
-			GetUpdaterInstance()->unpackDone(ready);
+			if (Quitting()) {
+				return;
+			}
+			if (const auto updater = UpdaterInstance.lock()) {
+				if (updater->_action == Action::Unpacking) {
+					updater->unpackDone(ready);
+				}
+			}
 		});
 	});
 }
@@ -2854,8 +2972,8 @@ rpl::producer<> UpdateChecker::ready() const {
 	return _updater->ready();
 }
 
-void UpdateChecker::start(bool forceWait) {
-	_updater->start(forceWait);
+void UpdateChecker::start(bool forceWait, bool manual) {
+	_updater->start(forceWait, manual);
 }
 
 void UpdateChecker::test() {
@@ -3176,6 +3294,33 @@ ReadyUpdateInstall prepareReadyUpdate() {
 }
 #endif // Q_OS_MACOS || Q_OS_WIN
 
+void InstallReadyUpdate() {
+	const auto proceed = [] {
+		if (!UpdaterDisabled()) {
+			checkReadyUpdate();
+		}
+		Restart();
+	};
+	if (cManyInstance()) {
+		const auto window = IsAppLaunched()
+			? App().activePrimaryWindow()
+			: nullptr;
+		if (window) {
+			window->show(Ui::MakeConfirmBox({
+				.text = u"检测到当前处于多开模式，安装更新前请先关闭其他发电报窗口。\n\n确认已关闭其他窗口后，点击「立即安装」重启并完成更新。"_q,
+				.confirmed = [=](Fn<void()> close) {
+					close();
+					proceed();
+				},
+				.confirmText = u"立即安装"_q,
+				.cancelText = tr::lng_cancel(),
+			}));
+			return;
+		}
+	}
+	proceed();
+}
+
 void UpdateApplication() {
 	if (UpdaterDisabled()) {
 		const auto url = [&]() -> QString {
@@ -3208,7 +3353,7 @@ void UpdateApplication() {
 			window->widget()->showFromTray();
 		}
 		cSetLastUpdateCheck(0);
-		Core::UpdateChecker().start();
+		Core::UpdateChecker().start(false, true);
 	}
 }
 

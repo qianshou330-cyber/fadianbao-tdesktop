@@ -771,7 +771,8 @@ void RoundVideoRecorder::Private::drawLogoOnYUV420P(
 	const auto uvWidth = width / 2;
 	auto uData = frame->data[1];
 	auto vData = frame->data[2];
-	const auto uvSkip = frame->linesize[1] - uvWidth;
+	const auto uStride = frame->linesize[1];
+	const auto vStride = frame->linesize[2];
 
 	for (auto y = 0; y < height; ++y) {
 		const auto maskRow = y * width;
@@ -792,8 +793,8 @@ void RoundVideoRecorder::Private::drawLogoOnYUV420P(
 						+ kOverlayUVOpaque);
 				}
 			}
-			uData += uvWidth + uvSkip;
-			vData += uvWidth + uvSkip;
+			uData += uStride;
+			vData += vStride;
 		}
 	}
 }

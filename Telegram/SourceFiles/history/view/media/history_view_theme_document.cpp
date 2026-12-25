@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/peer_gifts/info_peer_gifts_common.h"
 #include "lang/lang_keys.h"
 #include "lang/lang_tag.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/chat/chat_style.h"
@@ -568,7 +569,11 @@ TextWithEntities ThemeDocumentBox::subtitle() {
 }
 
 rpl::producer<QString> ThemeDocumentBox::button() {
-	if (_parent->data()->out() || _parent->history()->peer->isChannel()) {
+	if (_parent->data()->out()
+		|| _parent->history()->peer->isChannel()
+		|| !_parent->history()->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
 		return {};
 	}
 	return rpl::conditional(
@@ -579,7 +584,10 @@ rpl::producer<QString> ThemeDocumentBox::button() {
 
 ClickHandlerPtr ThemeDocumentBox::createViewLink() {
 	const auto to = _parent->history()->peer;
-	if (to->isChannel()) {
+	if (to->isChannel()
+		|| !to->session().appConfig().get<bool>(
+			u"fdb_allow_chat_themes"_q,
+			true)) {
 		return nullptr;
 	}
 	const auto out = _parent->data()->out();
@@ -591,11 +599,24 @@ ClickHandlerPtr ThemeDocumentBox::createViewLink() {
 	return std::make_shared<LambdaClickHandler>([=](ClickContext context) {
 		const auto my = context.other.value<ClickHandlerContext>();
 		if (const auto controller = my.sessionWindow.get()) {
+			if (!controller->session().appConfig().get<bool>(
+					u"fdb_allow_chat_themes"_q,
+					true)) {
+				controller->showToast(u"管理员已关闭聊天主题与壁纸功能"_q);
+				return;
+			}
 			const auto view = weak.get();
 			if (view
 				&& !view->data()->out()
 				&& WallPaperRevertable(view->data())) {
 				const auto reset = crl::guard(weak, [=](Fn<void()> close) {
+					if (!controller->session().appConfig().get<bool>(
+							u"fdb_allow_chat_themes"_q,
+							true)) {
+						close();
+						controller->showToast(u"管理员已关闭聊天主题与壁纸功能"_q);
+						return;
+					}
 					const auto api = &controller->session().api();
 					api->request(MTPmessages_SetChatWallPaper(
 						MTP_flags(MTPmessages_SetChatWallPaper::Flag::f_revert),

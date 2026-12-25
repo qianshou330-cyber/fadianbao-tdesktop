@@ -243,6 +243,7 @@ public:
 	void setCurrentProxy(
 		const MTP::ProxyData &proxy,
 		MTP::ProxyData::Settings settings);
+	[[nodiscard]] bool customProxyAllowed() const;
 	void proxyRotationSettingsChanged();
 	void checkProxyRotation(not_null<Main::Account*> account, int32 state);
 	[[nodiscard]] rpl::producer<ProxyChange> proxyChanges() const;
@@ -397,6 +398,9 @@ private:
 	void startLocalStorage();
 	void startShortcuts();
 	void startDomain();
+	[[nodiscard]] bool hasLoadedAppConfig() const;
+	void watchCustomProxyPolicy();
+	void enforceCustomProxyPolicy();
 	void startEmojiImageLoader();
 	void startSystemDarkModeViewer();
 	void startMediaView();

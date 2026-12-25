@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "data/data_user.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 
@@ -67,6 +68,12 @@ Data::BotInfoTransport MakeBotInfoTransport(not_null<UserData*> bot) {
 				QString langCode,
 				Fn<void(std::vector<QString>)> done,
 				Fn<void(QString)> failed) {
+			if (!bot->session().appConfig().get<bool>(
+					u"fdb_allow_message_translate"_q,
+					true)) {
+				failed(u"TRANSLATION_DISABLED"_q);
+				return;
+			}
 			auto list = QVector<MTPTextWithEntities>();
 			list.reserve(texts.size());
 			for (const auto &text : texts) {

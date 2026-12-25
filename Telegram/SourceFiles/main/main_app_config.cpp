@@ -471,6 +471,7 @@ void AppConfig::refresh(bool force) {
 					_data.emplace_or_assign(qs(data.vkey()), data.vvalue());
 				});
 			}
+			_loaded = true;
 			updateIgnoredRestrictionReasons(std::move(was));
 
 			_groupCallColorings = {};

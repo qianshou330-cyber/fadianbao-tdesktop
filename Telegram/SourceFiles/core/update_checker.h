@@ -37,7 +37,7 @@ public:
 	rpl::producer<> failed() const;
 	rpl::producer<> ready() const;
 
-	void start(bool forceWait = false);
+	void start(bool forceWait = false, bool manual = false);
 	void stop();
 	void test();
 
@@ -67,6 +67,7 @@ enum class ReadyUpdateInstall {
 };
 [[nodiscard]] ReadyUpdateInstall prepareReadyUpdate();
 #endif // Q_OS_MACOS || Q_OS_WIN
+void InstallReadyUpdate();
 void UpdateApplication();
 QString countAlphaVersionSignature(uint64 version);
 

@@ -977,6 +977,17 @@ WebViewInstance::WebViewInstance(WebViewDescriptor &&descriptor)
 , _api(&_session->mtp()) {
 	Expects(_parentShow != nullptr);
 
+	_session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (!_session->appConfig().get<bool>(
+				u"fdb_allow_mini_apps"_q,
+				true)) {
+			crl::on_main(this, [=] {
+				close();
+			});
+		}
+	}, _lifetime);
+
 	resolve();
 }
 
@@ -2132,6 +2143,10 @@ void WebViewInstance::botSharePhone(Fn<void(bool shared)> callback) {
 void WebViewInstance::botInvokeCustomMethod(
 		Ui::BotWebView::CustomMethodRequest request) {
 	const auto callback = request.callback;
+	if (!_session->appConfig().get<bool>(u"fdb_allow_mini_apps"_q, true)) {
+		callback(base::make_unexpected(u"MINI_APPS_DISABLED"_q));
+		return;
+	}
 	_session->api().request(MTPbots_InvokeWebViewCustomMethod(
 		_bot->inputUser(),
 		MTP_string(request.method),

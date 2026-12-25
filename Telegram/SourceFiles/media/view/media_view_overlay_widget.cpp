@@ -1828,7 +1828,8 @@ void OverlayWidget::updateControls() {
 			&& _message->media()
 			&& _message->media()->ttlSeconds())
 		&& (_photo || (_document && _document->isImage()));
-	_recognizeVisible = _recognitionResult.success
+	_recognizeVisible = !hasCopyMediaRestriction()
+		&& _recognitionResult.success
 		&& !_recognitionResult.items.empty();
 	const auto navRect = [&](int i) {
 		return QRect(
@@ -2387,34 +2388,40 @@ void OverlayWidget::fillContextMenuActions(
 			[=] { showInFolder(); },
 			&st::mediaMenuIconShowInFolder);
 	}
+	const auto allowTranslate = _session
+		&& _session->appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true);
 	if (_session && !_stories && !_recognitionResult.items.empty()) {
-		auto spans = _recognition.spans();
-		const auto selected = !spans.empty();
-		if (position && !activeRecognition().hasSelection()) {
-			const auto hit = [&](const RecognitionSelection &selection) {
-				return selection.positionAt(
-					*position,
-					finalContentRect(),
-					_rotation,
-					false);
-			};
-			const auto translated = _translation->result().success
-				&& hit(_translation->selection()).item >= 0;
-			const auto at = translated
-				? RecognitionPosition()
-				: hit(_recognition);
-			if (at.item >= 0) {
-				const auto &text = _recognitionResult.items[at.item].text;
-				spans.push_back({ at.item, 0, int(text.size()) });
+		if (allowTranslate && !hasCopyMediaRestriction()) {
+			auto spans = _recognition.spans();
+			const auto selected = !spans.empty();
+			if (position && !activeRecognition().hasSelection()) {
+				const auto hit = [&](const RecognitionSelection &selection) {
+					return selection.positionAt(
+						*position,
+						finalContentRect(),
+						_rotation,
+						false);
+				};
+				const auto translated = _translation->result().success
+					&& hit(_translation->selection()).item >= 0;
+				const auto at = translated
+					? RecognitionPosition()
+					: hit(_recognition);
+				if (at.item >= 0) {
+					const auto &text = _recognitionResult.items[at.item].text;
+					spans.push_back({ at.item, 0, int(text.size()) });
+				}
 			}
-		}
-		if (!spans.empty() || !_translation->active()) {
-			addAction(
-				selected
-					? tr::lng_context_translate_selected(tr::now)
-					: tr::lng_context_translate(tr::now),
-				[=] { translateRecognition(spans); },
-				&st::mediaMenuIconTranslate);
+			if (!spans.empty() || !_translation->active()) {
+				addAction(
+					selected
+						? tr::lng_context_translate_selected(tr::now)
+						: tr::lng_context_translate(tr::now),
+					[=] { translateRecognition(spans); },
+					&st::mediaMenuIconTranslate);
+			}
 		}
 		if (_translation->active()) {
 			addAction(
@@ -2426,7 +2433,8 @@ void OverlayWidget::fillContextMenuActions(
 				&st::mediaMenuIconTranslate);
 		}
 	}
-	const auto hasRecognitionSelection = activeRecognition().hasSelection();
+	const auto hasRecognitionSelection = !hasCopyMediaRestriction()
+		&& activeRecognition().hasSelection();
 	if (hasRecognitionSelection) {
 		addAction(
 			tr::lng_context_copy_selected(tr::now),
@@ -3934,11 +3942,17 @@ RecognitionPosition OverlayWidget::recognitionPositionAt(QPoint position) {
 }
 
 bool OverlayWidget::recognitionInteractive() const {
-	return _showRecognitionResults || _translation->result().success;
+	return !hasCopyMediaRestriction()
+		&& (_showRecognitionResults || _translation->result().success);
 }
 
 void OverlayWidget::translateRecognition(std::vector<RecognitionSpan> spans) {
-	if (!_session || _recognitionResult.items.empty()) {
+	if (!_session
+		|| _recognitionResult.items.empty()
+		|| hasCopyMediaRestriction()
+		|| !_session->appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true)) {
 		return;
 	}
 	clearRecognitionSelection();
@@ -3955,6 +3969,15 @@ void OverlayWidget::translateRecognition(std::vector<RecognitionSpan> spans) {
 }
 
 void OverlayWidget::recognize() {
+	if (hasCopyMediaRestriction()) {
+		_translation->clear();
+		_showRecognitionResults = false;
+		clearRecognitionSelection();
+		_recognitionAnimation.stop();
+		updateControls();
+		update();
+		return;
+	}
 	_translation->clear();
 	_showRecognitionResults = !_showRecognitionResults;
 	if (!_showRecognitionResults) {
@@ -6694,6 +6717,7 @@ void OverlayWidget::validatePhotoCurrentImage() {
 void OverlayWidget::tryStartTextRecognition() {
 	if (_stories
 		|| !_session
+		|| hasCopyMediaRestriction()
 		|| !Platform::TextRecognition::IsAvailable()) {
 		return;
 	}
@@ -6797,6 +6821,15 @@ void OverlayWidget::tryStartTextRecognition() {
 void OverlayWidget::refreshRecognitionResult() {
 	const auto cache = RecognitionCache();
 	if (_stories || !cache || !_session || (!_photo && !_document)) {
+		return;
+	}
+	if (hasCopyMediaRestriction()) {
+		_recognitionResult = {};
+		_showRecognitionResults = false;
+		clearRecognitionSelection();
+		if (_translation) {
+			_translation->clear();
+		}
 		return;
 	}
 	const auto id = RecognitionId{
@@ -7854,9 +7887,10 @@ void OverlayWidget::handleKeyPress(not_null<QKeyEvent*> e) {
 			close();
 		}
 	} else if (key == Qt::Key_Copy || (key == Qt::Key_C && ctrl)) {
-		if (!copyRecognitionSelection()) {
-			copyMedia();
+		if (!hasCopyMediaRestriction() && copyRecognitionSelection()) {
+			return;
 		}
+		copyMedia();
 	} else if (key == Qt::Key_Enter
 		|| key == Qt::Key_Return
 		|| key == Qt::Key_Space) {
@@ -8320,6 +8354,32 @@ void OverlayWidget::setSession(not_null<Main::Session*> session) {
 	_session = session;
 	_window->setWindowIcon(Window::CreateIcon(session));
 
+	session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		refreshScreenshotProtection(_screenshotProtected);
+		if (hasCopyMediaRestriction()) {
+			clearRecognitionSelection();
+			_showRecognitionResults = false;
+			_recognitionAnimation.stop();
+			if (_translation) {
+				_translation->clear();
+			}
+		} else if (!session->appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)) {
+			if (_translation && _translation->active()) {
+				clearRecognitionSelection();
+				_translation->clear();
+			}
+		} else if (!isHidden() && _recognitionResult.items.empty()) {
+			tryStartTextRecognition();
+		}
+		if (!isHidden()) {
+			updateControls();
+			update();
+		}
+	}, _sessionLifetime);
+
 	session->downloaderTaskFinished(
 	) | rpl::on_next([=] {
 		if (!isHidden()) {
@@ -8647,6 +8707,10 @@ void OverlayWidget::clearRecognitionSelection() {
 }
 
 bool OverlayWidget::copyRecognitionSelection() {
+	if (hasCopyMediaRestriction()) {
+		clearRecognitionSelection();
+		return false;
+	}
 	const auto text = activeRecognition().selectedText();
 	if (text.isEmpty()) {
 		return false;
@@ -8974,7 +9038,8 @@ void OverlayWidget::handleMouseRelease(
 		clearRecognitionSelection();
 	}
 
-	if (_recognitionResult.success
+	if (!hasCopyMediaRestriction()
+		&& _recognitionResult.success
 		&& !_dragging
 		&& !_recognitionResult.items.empty()
 		&& recognitionInteractive()

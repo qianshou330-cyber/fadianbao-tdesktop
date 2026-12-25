@@ -65,6 +65,9 @@ public:
 
 	[[nodiscard]] rpl::producer<> refreshed() const;
 	[[nodiscard]] rpl::producer<> value() const;
+	[[nodiscard]] bool loaded() const {
+		return _loaded;
+	}
 
 	[[nodiscard]] bool newRequirePremiumFree() const;
 
@@ -231,6 +234,7 @@ private:
 	mtpRequestId _requestId = 0;
 	int32 _hash = 0;
 	bool _pendingRefresh = false;
+	bool _loaded = false;
 	base::flat_map<QString, MTPJSONValue> _data;
 	rpl::event_stream<> _refreshed;
 

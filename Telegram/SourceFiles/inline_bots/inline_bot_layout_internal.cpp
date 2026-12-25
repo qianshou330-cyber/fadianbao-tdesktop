@@ -179,11 +179,49 @@ QRect Gif::innerContentRect() const {
 	return QRect(QPoint(), size);
 }
 
+void Gif::preload() const {
+	const auto document = getShownDocument();
+	if (!document) {
+		return;
+	}
+	ensureDataMediaCreated(document);
+	const auto preview = Data::VideoPreviewState(_dataMedia.get());
+	preview.automaticLoad(fileOrigin());
+	if (!preview.usingThumbnail()
+		&& !preview.loaded()
+		&& !preview.loading()
+		&& document->status == FileReady
+		&& !document->uploading()
+		&& !document->cancelled()
+		&& document->isAnimation()
+		&& document->saveToCache()) {
+		document->save(
+			fileOrigin(),
+			QString(),
+			LoadFromCloudOrLocal,
+			true);
+	}
+}
+
 void Gif::paint(Painter &p, const QRect &clip, const PaintContext *context) const {
 	const auto document = getShownDocument();
 	ensureDataMediaCreated(document);
 	const auto preview = Data::VideoPreviewState(_dataMedia.get());
 	preview.automaticLoad(fileOrigin());
+	if (!preview.usingThumbnail()
+		&& !preview.loaded()
+		&& !preview.loading()
+		&& document->status == FileReady
+		&& !document->uploading()
+		&& !document->cancelled()
+		&& document->isAnimation()
+		&& document->saveToCache()) {
+		document->save(
+			fileOrigin(),
+			QString(),
+			LoadFromCloudOrLocal,
+			true);
+	}
 
 	const auto displayLoading = !preview.usingThumbnail()
 		&& document->displayLoading();
@@ -231,16 +269,23 @@ void Gif::paint(Painter &p, const QRect &clip, const PaintContext *context) cons
 		}
 	}
 
-	if (radial
-		|| _gif.isBad()
-		|| (!_gif && !loaded && !loading && !preview.usingThumbnail())) {
+	const auto hasPoster = !_thumb.isNull();
+	const auto hovered = (_state & StateFlag::Over);
+	const auto needsOverlay = (!hasPoster
+		&& (radial
+			|| _gif.isBad()
+			|| (!_gif && !loaded && !loading && !preview.usingThumbnail())))
+		|| (hasPoster
+			&& hovered
+			&& (radial
+				|| (!loaded && !loading && !preview.usingThumbnail())));
+	if (needsOverlay) {
 		auto radialOpacity = (radial && loaded) ? _animation->radial.opacity() : 1.;
 		if (_animation && _animation->_a_over.animating()) {
 			auto over = _animation->_a_over.value(1.);
 			p.fillRect(r, anim::brush(st::msgDateImgBg, st::msgDateImgBgOver, over));
 		} else {
-			auto over = (_state & StateFlag::Over);
-			p.fillRect(r, over ? st::msgDateImgBgOver : st::msgDateImgBg);
+			p.fillRect(r, hovered ? st::msgDateImgBgOver : st::msgDateImgBg);
 		}
 		p.setOpacity(radialOpacity * p.opacity());
 
@@ -389,6 +434,7 @@ void Gif::prepareThumbnail(QSize size, QSize frame) const {
 	Assert(document != nullptr);
 
 	ensureDataMediaCreated(document);
+	validateThumbnail(_dataMedia->goodThumbnail(), size, frame, true);
 	validateThumbnail(_dataMedia->thumbnail(), size, frame, true);
 	validateThumbnail(_dataMedia->thumbnailInline(), size, frame, false);
 }
@@ -398,6 +444,7 @@ void Gif::ensureDataMediaCreated(not_null<DocumentData*> document) const {
 		return;
 	}
 	_dataMedia = document->createMediaView();
+	_dataMedia->goodThumbnailWanted();
 	_dataMedia->thumbnailWanted(fileOrigin());
 	_dataMedia->videoThumbnailWanted(fileOrigin());
 }

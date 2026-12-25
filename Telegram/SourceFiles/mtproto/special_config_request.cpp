@@ -465,6 +465,10 @@ void SpecialConfigRequest::handleHeaderUnixtime(
 void SpecialConfigRequest::requestFinished(
 		Type type,
 		not_null<QNetworkReply*> reply) {
+	if (_deliveredEndpoints) {
+		finalizeRequest(reply);
+		return;
+	}
 	handleHeaderUnixtime(reply);
 	const auto result = finalizeRequest(reply);
 	if (!_callback || result.isEmpty()) {
@@ -669,6 +673,10 @@ bool SpecialConfigRequest::handleSignedManifest(const QByteArray &bytes) {
 		).arg(candidates.size()));
 	_deliveredEndpoints = true;
 	_attempts.clear();
+	auto pending = base::take(_requests);
+	for (auto &request : pending) {
+		request.destroy();
+	}
 	for (const auto &ep : candidates) {
 		if (_callback) {
 			_callback(ep.dcId, ep.host, ep.port, {});
