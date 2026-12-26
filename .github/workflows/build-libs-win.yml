@@ -73,14 +73,14 @@ jobs:
           nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
 
       - name: Restore Part 1 ThirdParty cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.TBUILD }}\ThirdParty
           key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
           restore-keys: win64-thirdparty-p1-
 
       - name: Restore Part 1 Libraries cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.LibrariesPath }}
           key: win64-libs-p1-${{ env.CACHE_KEY }}
@@ -105,13 +105,13 @@ jobs:
           du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
 
       - name: Save Part 1 ThirdParty cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.TBUILD }}\ThirdParty
           key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
 
       - name: Save Part 1 Libraries cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.LibrariesPath }}
           key: win64-libs-p1-${{ env.CACHE_KEY }}
@@ -177,14 +177,14 @@ jobs:
           nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
 
       - name: Restore Part 1 ThirdParty cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.TBUILD }}\ThirdParty
           key: win64-thirdparty-p1-${{ env.CACHE_KEY }}
           restore-keys: win64-thirdparty-p1-
 
       - name: Restore Part 1 Libraries cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.LibrariesPath }}
           key: win64-libs-p1-${{ env.CACHE_KEY }}
@@ -211,7 +211,7 @@ jobs:
           du -sh "$TBUILD/ThirdParty" "$LibrariesPath" || true
 
       - name: Save Part 2 full pruned cache (safety net)
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.LibrariesPath }}
           key: win64-libs-p2-${{ env.CACHE_KEY }}
