@@ -14,12 +14,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_ai_compose_tones.h"
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/layers/show.h"
 #include "ui/widgets/fields/input_field.h"
 
 namespace Api {
 namespace {
+
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
 
 base::options::option<QString> OptionAiApplyToneSlug({
 	.id = "ai-apply-tone-slug",
@@ -62,6 +69,14 @@ mtpRequestId ComposeWithAi::request(
 		Request request,
 		Fn<void(Result &&)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeAllowed(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return 0;
+	}
 	using Flag = MTPmessages_composeMessageWithAI::Flag;
 	auto flags = MTPmessages_composeMessageWithAI::Flags(0);
 	if (request.proofread) {
@@ -148,6 +163,14 @@ void ApplyAiInPlaceBySlug(
 		QString slug,
 		Fn<void(TextWithEntities)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeAllowed(session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	auto apply = [=, text = std::move(text), done = std::move(done)](
 			ComposeWithAi::ToneRef tone) mutable {
 		session->api().composeWithAi().request({
@@ -204,6 +227,10 @@ void TriggerAiApplyInPlace(
 		not_null<Ui::InputField*> field,
 		TextWithEntities fullFieldText,
 		Fn<void(TextWithTags textWithTags, int cursor)> applyToField) {
+	if (!AiComposeAllowed(session)) {
+		show->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	const auto slug = AiApplyBoundSlug();
 	if (slug.isEmpty()) {
 		show->showToast(tr::lng_ai_compose_apply_unbound(tr::now));
@@ -236,6 +263,10 @@ void TriggerAiApplyInPlace(
 		std::move(text),
 		slug,
 		crl::guard(guard.get(), [=](TextWithEntities result) {
+			if (!AiComposeAllowed(session)) {
+				show->showToast(u"管理员已关闭 AI 写作功能"_q);
+				return;
+			}
 			auto replacement = TextWithTags{
 				result.text,
 				TextUtilities::ConvertEntitiesToTextTags(result.entities),
@@ -294,7 +325,9 @@ void TriggerAiApplyInPlace(
 				return;
 			}
 			const auto type = error.type();
-			if (type == u"AICOMPOSE_TONE_SLUG_INVALID"_q
+			if (type == u"AI_COMPOSE_DISABLED"_q) {
+				show->showToast(u"管理员未开启 AI 写作功能"_q);
+			} else if (type == u"AICOMPOSE_TONE_SLUG_INVALID"_q
 				|| type == u"AICOMPOSE_TONE_INVALID"_q
 				|| type == u"TONE_NOT_FOUND"_q) {
 				ClearAiApplyBoundSlug();

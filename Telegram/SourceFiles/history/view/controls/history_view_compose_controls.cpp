@@ -48,6 +48,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/notify/data_notify_settings.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/stickers/data_stickers.h"
+#include "data/data_ai_compose_tones.h"
 #include "data/data_birthday.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -4736,6 +4737,13 @@ void ComposeControls::initAiButton() {
 		_aiButton,
 		tr::lng_ai_compose_tooltip(tr::rich),
 		"ai_compose_tooltip_hidden"_cs);
+
+	rpl::merge(
+		_session->appConfig().refreshed(),
+		_session->data().aiComposeTones().updated()
+	) | rpl::on_next([=] {
+		updateAiButtonVisibility();
+	}, _aiButton->lifetime());
 }
 
 void ComposeControls::initSendAsFileButton() {
@@ -5537,6 +5545,12 @@ bool ComposeControls::updateLikeShown() {
 }
 
 void ComposeControls::showAiComposeBox() {
+	const auto &cfg = _session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		_show->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	const auto text = prepareTextForEditMsg();
 	if (text.text.isEmpty()) {
 		return;
@@ -5575,7 +5589,10 @@ void ComposeControls::showAiComposeBox() {
 }
 
 void ComposeControls::triggerAiApplyInPlace() {
-	if (!_session) {
+	const auto &cfg = _session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		_show->showToast(u"管理员未开启 AI 写作功能"_q);
 		return;
 	}
 	const auto field = _field;

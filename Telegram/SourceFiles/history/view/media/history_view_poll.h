@@ -137,6 +137,8 @@ private:
 	std::unique_ptr<AddOption> _addOptionPart;
 	std::unique_ptr<Footer> _footerPart;
 
+	rpl::lifetime _lifetime;
+
 };
 
 } // namespace HistoryView

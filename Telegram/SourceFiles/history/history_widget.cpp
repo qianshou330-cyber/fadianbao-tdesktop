@@ -77,6 +77,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
 #include "data/data_group_call.h"
+#include "data/data_ai_compose_tones.h"
 #include "data/data_histories.h"
 #include "data/data_message_reactions.h"
 #include "data/data_peer_values.h" // Data::AmPremiumValue.
@@ -1532,6 +1533,13 @@ void HistoryWidget::initAiButton() {
 		_aiButton,
 		tr::lng_ai_compose_tooltip(tr::rich),
 		"ai_compose_tooltip_hidden"_cs);
+
+	rpl::merge(
+		session().appConfig().refreshed(),
+		session().data().aiComposeTones().updated()
+	) | rpl::on_next([=] {
+		updateAiButtonVisibility();
+	}, _aiButton->lifetime());
 }
 
 void HistoryWidget::initSendAsFileButton() {
@@ -5704,6 +5712,12 @@ void HistoryWidget::setupSendMenu(
 }
 
 void HistoryWidget::showAiComposeBox() {
+	const auto &cfg = session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		controller()->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	const auto text = prepareTextForEditMsg();
 	if (text.text.isEmpty()) {
 		return;
@@ -5747,6 +5761,12 @@ void HistoryWidget::showAiComposeBox() {
 }
 
 void HistoryWidget::triggerAiApplyInPlace() {
+	const auto &cfg = session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		controller()->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	Api::TriggerAiApplyInPlace(
 		&session(),
 		controller()->uiShow(),

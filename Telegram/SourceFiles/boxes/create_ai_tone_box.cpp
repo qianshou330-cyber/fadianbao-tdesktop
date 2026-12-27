@@ -22,7 +22,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/session/session_show.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
-#include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/custom_emoji_toast_icon.h"
 #include "ui/controls/warning_tooltip.h"
@@ -52,6 +51,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace {
 
 constexpr auto kAiComposeToneToastDuration = crl::time(4000);
+
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
 
 void ShowToneToast(
 		std::shared_ptr<Ui::Show> show,
@@ -86,13 +91,27 @@ void ChooseToneIconBox(
 		Fn<void(DocumentId)> chosen) {
 	using namespace ChatHelpers;
 
+	const auto session = &controller->session();
+	if (!AiComposeAllowed(session)) {
+		crl::on_main(box, [=] {
+			box->closeBox();
+		});
+		return;
+	}
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (!AiComposeAllowed(session)) {
+			box->closeBox();
+		}
+	}), box->lifetime());
+
 	box->setTitle(tr::lng_ai_compose_tone_icon_title());
 	box->setWidth(st::boxWideWidth);
 	box->setMaxHeight(st::editTopicMaxHeight);
 	box->setScrollStyle(st::reactPanelScroll);
 
-	const auto manager = &controller->session().data().customEmojiManager();
-	const auto icons = &controller->session().data().forumIcons();
+	const auto manager = &session->data().customEmojiManager();
+	const auto icons = &session->data().forumIcons();
 
 	auto factory = [=](DocumentId id, Fn<void()> repaint)
 	-> std::unique_ptr<Ui::Text::CustomEmoji> {
@@ -155,7 +174,9 @@ void ChooseToneIconBox(
 
 	selector->customChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		chosen(data.document->id);
+		if (AiComposeAllowed(session)) {
+			chosen(data.document->id);
+		}
 		box->closeBox();
 	}, selector->lifetime());
 
@@ -367,6 +388,9 @@ not_null<Ui::AbstractButton*> AddAiToneIconPreview(
 
 	if (emojiIdChosen) {
 		button->setClickedCallback([=] {
+			if (!AiComposeAllowed(session)) {
+				return;
+			}
 			const auto controller = ChatHelpers::ResolveWindowDefault()(
 				session);
 			if (!controller) {
@@ -419,6 +443,20 @@ QPointer<Ui::RoundButton> SetupToneBox(
 	box->setNoContentMargin(true);
 	box->setWidth(st::boxWideWidth);
 	box->addTopButton(st::aiComposeBoxClose, [=] { box->closeBox(); });
+	if (!AiComposeAllowed(session)) {
+		crl::on_main(box, [=] {
+			box->uiShow()->showToast(u"管理员未开启 AI 写作功能"_q);
+			box->closeBox();
+		});
+		return nullptr;
+	}
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (!AiComposeAllowed(session)) {
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+		}
+	}), box->lifetime());
 	box->setTitle(std::move(title));
 
 	const auto container = box->verticalLayout();
@@ -572,6 +610,11 @@ QPointer<Ui::RoundButton> SetupToneBox(
 				tr::lng_ai_compose_tone_warn_prompt(tr::marked));
 			return;
 		}
+		if (!AiComposeAllowed(session)) {
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+			return;
+		}
 		warning->hide(anim::type::normal);
 		submit(
 			emojiId->current(),
@@ -609,6 +652,11 @@ void CreateAiToneBox(
 				const QString &name,
 				const QString &prompt,
 				bool displayAuthor) {
+			if (!AiComposeAllowed(session)) {
+				box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+				box->closeBox();
+				return;
+			}
 			if (state->pending) {
 				return;
 			}
@@ -630,7 +678,10 @@ void CreateAiToneBox(
 				crl::guard(box, [=](const MTP::Error &error) {
 					state->pending = false;
 					SetToneSubmitPending(state->submitButton, false);
-					if (error.type() == u"TONES_SAVED_TOO_MANY"_q) {
+					if (error.type() == u"AI_COMPOSE_DISABLED"_q) {
+						box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+						box->closeBox();
+					} else if (error.type() == u"TONES_SAVED_TOO_MANY"_q) {
 						ShowAiComposeToneLimitError(box->uiShow(), session);
 					} else if (!MTP::IgnoreError(error)) {
 						box->showToast(error.type());
@@ -659,6 +710,11 @@ void EditAiToneBox(
 				const QString &name,
 				const QString &prompt,
 				bool displayAuthor) {
+			if (!AiComposeAllowed(session)) {
+				box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+				box->closeBox();
+				return;
+			}
 			session->data().aiComposeTones().update(
 				toneCopy,
 				name,
@@ -679,7 +735,7 @@ void EditAiToneBox(
 				box->uiShow(),
 				session,
 				toneCopy,
-				[=] { box->closeBox(); });
+				crl::guard(box, [=] { box->closeBox(); }));
 		});
 }
 
@@ -688,62 +744,65 @@ void ConfirmDeleteAiTone(
 		not_null<Main::Session*> session,
 		const Data::AiComposeTone &tone,
 		Fn<void()> done) {
+	if (!AiComposeAllowed(session)) {
+		if (show) {
+			show->showToast(u"管理员未开启 AI 写作功能"_q);
+		}
+		return;
+	}
+	const auto bindLiveClose = [=](base::weak_qptr<Ui::GenericBox> confirmBox) {
+		if (const auto raw = confirmBox.get()) {
+			session->appConfig().refreshed(
+			) | rpl::on_next(crl::guard(raw, [=] {
+				if (!AiComposeAllowed(session)) {
+					raw->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+					raw->closeBox();
+				}
+			}), raw->lifetime());
+		}
+	};
 	if (!tone.creator) {
-		show->show(Ui::MakeConfirmBox({
+		bindLiveClose(show->show(Ui::MakeConfirmBox({
 			.text = tr::lng_ai_compose_tone_remove_sure(),
 			.confirmed = [=](Fn<void()> &&close) {
 				close();
+				if (!AiComposeAllowed(session)) {
+					show->showToast(u"管理员已关闭 AI 写作功能"_q);
+					return;
+				}
 				session->data().aiComposeTones().save(
 					tone,
 					true,
 					done);
 			},
 			.confirmText = tr::lng_box_remove(),
-		}));
+		})));
 		return;
 	}
-	show->show(Ui::MakeConfirmBox({
+	bindLiveClose(show->show(Ui::MakeConfirmBox({
 		.text = tr::lng_ai_compose_tone_delete_sure(),
 		.confirmed = [=](Fn<void()> &&close) {
 			close();
+			if (!AiComposeAllowed(session)) {
+				show->showToast(u"管理员已关闭 AI 写作功能"_q);
+				return;
+			}
 			session->data().aiComposeTones().remove(tone, done);
 		},
 		.confirmText = tr::lng_box_delete(),
 		.confirmStyle = &st::attentionBoxButton,
 		.title = tr::lng_ai_compose_tone_delete(),
-	}));
+	})));
 }
 
 void ShowAiComposeToneLimitError(
 		std::shared_ptr<Ui::Show> show,
 		not_null<Main::Session*> session) {
 	const auto limits = Data::PremiumLimits(session);
-	const auto premium = session->premium();
-	const auto premiumPossible = session->premiumPossible();
-	const auto defaultLimit = limits.aiComposeSavedTonesDefault();
-	const auto premiumLimit = limits.aiComposeSavedTonesPremium();
-	const auto current = premium ? premiumLimit : defaultLimit;
-	if (premium || !premiumPossible) {
-		show->showToast(tr::lng_ai_compose_tone_saved_limit_final(
-			tr::now,
-			lt_count,
-			current,
-			tr::rich));
-	} else {
-		Settings::ShowPremiumPromoToast(
-			Main::MakeSessionShow(show, session),
-			ChatHelpers::ResolveWindowDefault(),
-			tr::lng_ai_compose_tone_saved_limit(
-				tr::now,
-				lt_count,
-				defaultLimit,
-				lt_link,
-				tr::bold(tr::lng_ai_compose_tone_saved_limit_link(
-					tr::now,
-					tr::link)),
-				lt_premium_count,
-				tr::bold(QString::number(premiumLimit)),
-				tr::rich),
-			u"ai_compose_tones"_q);
-	}
+	const auto current = limits.aiComposeSavedTonesDefault();
+	show->showToast(tr::lng_ai_compose_tone_saved_limit_final(
+		tr::now,
+		lt_count,
+		current,
+		tr::rich));
 }

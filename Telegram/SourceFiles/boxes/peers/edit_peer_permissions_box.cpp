@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_icon.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_config.h" // megagroupSizeMax
 #include "settings/settings_common.h"
@@ -1238,6 +1239,13 @@ void ShowEditPeerPermissionsBox(
 					Flag::ChangeInfo | Flag::PinMessages,
 					tr::lng_rights_permission_in_discuss(tr::now));
 			}
+		}
+		if (!peer->session().appConfig().get<bool>(
+				u"fdb_allow_member_tags"_q,
+				true)) {
+			result.emplace(
+				Flag::EditRank,
+				u"管理员已关闭群成员标签功能"_q);
 		}
 		return result;
 	}();

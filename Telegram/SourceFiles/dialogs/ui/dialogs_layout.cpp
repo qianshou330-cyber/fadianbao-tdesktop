@@ -52,6 +52,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
+#include <QtGui/QPainterPath>
+
+#include <algorithm>
+
 namespace Dialogs::Ui {
 
 const char kOptionDialogsMuteIcon[] = "dialogs-mute-icon";
@@ -500,6 +504,11 @@ void PaintRow(
 		p.translate(swipeMirrored ? swipeTranslation : -swipeTranslation, 0);
 	}
 	p.fillRect(geometry, bg);
+	if (context.multiSelected && !context.active) {
+		auto tint = st::dialogsBgActive->c;
+		tint.setAlphaF(0.14);
+		p.fillRect(geometry, tint);
+	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
 			? st::dialogsRippleBgActive
@@ -557,11 +566,42 @@ void PaintRow(
 			from,
 			videoUserpic,
 			context,
-			(context.narrow
-				&& !badgesState.empty()
-				&& !draft
-				&& item
-				&& !item->isEmpty()));
+			(context.multiSelected
+				|| (context.narrow
+					&& !badgesState.empty()
+					&& !draft
+					&& item
+					&& !item->isEmpty())));
+	}
+	if (context.multiSelected) {
+		const auto photoLeft = context.st->padding.left();
+		const auto photoTop = context.st->padding.top();
+		const auto photoSize = context.st->photoSize;
+		const auto badgeSize = std::min(18, std::max(14, photoSize * 2 / 5));
+		const auto badgeX = rtl()
+			? (context.width - photoLeft - photoSize)
+			: (photoLeft + photoSize - badgeSize);
+		const auto badgeY = photoTop + photoSize - badgeSize;
+		const auto badgeRect = QRectF(badgeX, badgeY, badgeSize, badgeSize);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(QPen(st::windowFgActive->c, 1.5));
+		p.setBrush(st::windowBgActive);
+		p.drawEllipse(badgeRect.adjusted(0.75, 0.75, -0.75, -0.75));
+		auto check = QPainterPath();
+		const auto cx = badgeRect.x();
+		const auto cy = badgeRect.y();
+		const auto s = badgeRect.width();
+		check.moveTo(cx + s * 0.28, cy + s * 0.52);
+		check.lineTo(cx + s * 0.44, cy + s * 0.68);
+		check.lineTo(cx + s * 0.74, cy + s * 0.34);
+		p.setPen(QPen(
+			st::windowFgActive->c,
+			std::max(1.8, s * 0.12),
+			Qt::SolidLine,
+			Qt::RoundCap,
+			Qt::RoundJoin));
+		p.setBrush(Qt::NoBrush);
+		p.drawPath(check);
 	}
 
 	const auto nameleft = context.st->nameLeft;
@@ -569,7 +609,7 @@ void PaintRow(
 		PaintExpandedTopicsBar(p, context.topicsExpanded);
 	}
 	if (context.narrow) {
-		if (!draft && item && !item->isEmpty()) {
+		if (!context.multiSelected && !draft && item && !item->isEmpty()) {
 			PaintNarrowCounter(p, context, badgesState);
 		}
 		return;

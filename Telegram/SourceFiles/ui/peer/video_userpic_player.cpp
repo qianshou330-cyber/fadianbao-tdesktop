@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/image/image_prepare.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 
 namespace Ui {
 
@@ -30,6 +31,10 @@ VideoUserpicPlayer::~VideoUserpicPlayer() = default;
 void VideoUserpicPlayer::setup(
 		not_null<PeerData*> peer,
 		not_null<PhotoData*> photo) {
+	if (PowerSaving::On(PowerSaving::kAvatars)) {
+		clear();
+		return;
+	}
 	if (_streamedPhoto == photo && _streamed && _peer == peer) {
 		return;
 	}
@@ -52,7 +57,8 @@ QImage VideoUserpicPlayer::frame(
 		QSize size,
 		not_null<PeerData*> peer,
 		bool paused) {
-	if (!_streamed
+	if (PowerSaving::On(PowerSaving::kAvatars)
+		|| !_streamed
 		|| !_streamed->player().ready()
 		|| _streamed->player().videoSize().isEmpty()
 		|| !_streamedPhoto) {
@@ -102,7 +108,8 @@ QImage VideoUserpicPlayer::frame(
 }
 
 bool VideoUserpicPlayer::ready() const {
-	return _streamed
+	return !PowerSaving::On(PowerSaving::kAvatars)
+		&& _streamed
 		&& _streamed->player().ready()
 		&& !_streamed->player().videoSize().isEmpty();
 }
@@ -157,7 +164,7 @@ void VideoUserpicPlayer::handleUpdate(
 		streamingReady(std::move(update));
 	}, [](PreloadedVideo) {
 	}, [&](UpdateVideo) {
-		if (_repaint) {
+		if (_repaint && !PowerSaving::On(PowerSaving::kAvatars)) {
 			_repaint();
 		}
 	}, [](PreloadedAudio) {

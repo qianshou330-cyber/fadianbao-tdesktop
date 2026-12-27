@@ -104,6 +104,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/color_contrast.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/top_background_gradient.h"
 #include "ui/ui_utility.h"
@@ -606,6 +607,12 @@ TopBar::TopBar(
 			[=] { update(); });
 	} else if (!_savedMessages) {
 		updateVideoUserpic();
+		PowerSaving::OnValue(
+			PowerSaving::kAvatars
+		) | rpl::skip(1) | rpl::on_next([=] {
+			updateVideoUserpic();
+			update();
+		}, lifetime());
 	}
 	rpl::merge(
 		windowActiveValue() | rpl::to_empty,
@@ -3027,7 +3034,9 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 		p.drawImage(geometry, _cachedUserpic);
 		return;
 	}
-	if (_videoUserpicPlayer && _videoUserpicPlayer->ready()) {
+	if (_videoUserpicPlayer
+		&& !PowerSaving::On(PowerSaving::kAvatars)
+		&& _videoUserpicPlayer->ready()) {
 		const auto size = st::infoProfileTopBarPhotoSize;
 		const auto paused = _gifPausedChecker();
 		const auto frame = _videoUserpicPlayer->frame(
@@ -3398,6 +3407,10 @@ void TopBar::fillTopBarMenu(
 }
 
 void TopBar::updateVideoUserpic() {
+	if (PowerSaving::On(PowerSaving::kAvatars)) {
+		_videoUserpicPlayer = nullptr;
+		return;
+	}
 	const auto id = _peer->userpicPhotoId();
 	if (!id) {
 		_videoUserpicPlayer = nullptr;

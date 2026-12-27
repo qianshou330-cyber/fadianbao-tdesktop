@@ -20,9 +20,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/controls/compose_ai_button_factory.h"
 #include "ui/layers/generic_box.h"
+#include "ui/layers/show.h"
 #include "ui/widgets/fields/input_field.h"
 
 #include "styles/style_chat_helpers.h"
@@ -38,15 +40,25 @@ void AddAiButton(
 	const auto button = Ui::CreateChild<AiButton>(
 		field.get(),
 		st::historyAiComposeButton);
+	const auto session = &bot->session();
+	const auto aiAllowed = [=] {
+		const auto &cfg = session->appConfig();
+		return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+			&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+	};
 	button->setAccessibleName(tr::lng_bot_info_action_ai(tr::now));
 	button->setClickedCallback([=] {
+		if (!aiAllowed()) {
+			box->uiShow()->showToast(u"管理员未开启 AI 写作功能"_q);
+			return;
+		}
 		const auto text = source();
 		if (text.isEmpty()) {
 			field->showError();
 			return;
 		}
 		HistoryView::Controls::ShowComposeAiBox(box->uiShow(), {
-			.session = &bot->session(),
+			.session = session,
 			.text = tr::marked(text),
 			.apply = crl::guard(field, [=](TextWithEntities result) {
 				field->setText(result.text);
@@ -54,7 +66,11 @@ void AddAiButton(
 			.allowPrompt = true,
 		});
 	});
-	button->show();
+	button->setVisible(aiAllowed());
+	session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		button->setVisible(aiAllowed());
+	}, button->lifetime());
 	PlaceBotInfoFieldButton(field, button, 1);
 }
 

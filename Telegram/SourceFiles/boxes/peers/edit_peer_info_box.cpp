@@ -1574,8 +1574,12 @@ void Controller::fillManageSection() {
 	const auto canEditWelcomeMessages = isChannel
 		? ((channel->isMegagroup()
 			|| (channel->isBroadcast() && channel->amIn()))
-			&& _peer->canManageWelcomeMessages())
-		: _peer->canManageWelcomeMessages();
+			&& (channel->amCreator()
+				|| (channel->adminRights()
+					& ChatAdminRight::ManageWelcomeMessages)))
+		: (chat->amCreator()
+			|| (chat->adminRights()
+				& ChatAdminRight::ManageWelcomeMessages));
 	const auto communityEligible = isChannel
 		&& (channel->isMegagroup() || channel->isBroadcast())
 		&& !channel->isMonoforum()
@@ -1657,16 +1661,32 @@ void Controller::fillManageSection() {
 				: preview;
 		});
 		auto callback = [=] {
+			if (!_peer->canManageWelcomeMessages()) {
+				_navigation->uiShow()->showToast(u"管理员已关闭入群欢迎消息功能"_q);
+				return;
+			}
 			_navigation->showSection(
 				std::make_shared<HistoryView::WelcomeMessagesMemento>(
 					history));
 		};
+		const auto wrap = _controls.buttonsLayout->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				_controls.buttonsLayout,
+				object_ptr<Ui::VerticalLayout>(
+					_controls.buttonsLayout)));
 		AddButtonWithCount(
-			_controls.buttonsLayout,
+			wrap->entity(),
 			tr::lng_manage_peer_welcome_messages(),
 			std::move(label),
 			std::move(callback),
 			{ &st::menuIconWelcomeMessage });
+		wrap->toggleOn(
+			rpl::single(rpl::empty) | rpl::then(
+				_peer->session().appConfig().refreshed()
+			) | rpl::map([peer = _peer] {
+				return peer->canManageWelcomeMessages();
+			}) | rpl::distinct_until_changed());
+		wrap->finishAnimating();
 	}
 	if (canEditPermissions) {
 		AddButtonWithCount(

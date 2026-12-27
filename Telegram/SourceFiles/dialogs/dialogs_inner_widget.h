@@ -156,6 +156,27 @@ public:
 	void clearSelection();
 	[[nodiscard]] bool hasSelection() const;
 
+	struct BatchActionsState {
+		bool archiveAvailable = false;
+		bool shouldArchive = false;
+		bool muteAvailable = false;
+		bool shouldMute = false;
+		bool deleteAvailable = false;
+	};
+	[[nodiscard]] static bool CanBatchArchive(not_null<History*> history);
+	[[nodiscard]] static bool IsCreatorOwned(not_null<PeerData*> peer);
+
+	void toggleRowSelection(Key key);
+	void clearMultiSelection();
+	[[nodiscard]] bool hasSelectedRows() const;
+	[[nodiscard]] bool isRowSelected(Key key) const;
+	[[nodiscard]] std::vector<Key> selectedKeys() const;
+	[[nodiscard]] rpl::producer<int> selectedCountValue() const;
+	[[nodiscard]] BatchActionsState batchActionsState() const;
+	[[nodiscard]] rpl::producer<> batchArchiveRequests() const;
+	[[nodiscard]] rpl::producer<> batchMuteRequests() const;
+	[[nodiscard]] rpl::producer<> batchDeleteRequests() const;
+
 	void changeOpenedFolder(Data::Folder *folder);
 	void changeOpenedForum(Data::Forum *forum);
 	void changeOpenedCommunity(Data::CommunityInfo *community);
@@ -366,6 +387,7 @@ private:
 
 	void clearMouseSelection(bool clearSelection = false);
 	void deselectAllRows();
+	[[nodiscard]] bool isRowSelectable(Key key) const;
 	void mousePressReleased(
 		QPoint globalPosition,
 		Qt::MouseButton button,
@@ -853,6 +875,12 @@ private:
 	bool _searchWaiting = false;
 
 	base::unique_qptr<Ui::PopupMenu> _menu;
+
+	base::flat_set<Key> _checkedKeys;
+	rpl::variable<int> _selectedCount = 0;
+	rpl::event_stream<> _batchArchiveRequests;
+	rpl::event_stream<> _batchMuteRequests;
+	rpl::event_stream<> _batchDeleteRequests;
 
 };
 

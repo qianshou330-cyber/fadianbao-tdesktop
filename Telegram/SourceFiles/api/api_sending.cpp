@@ -102,6 +102,10 @@ void InnerFillMessagePostFlags(
 		&& !cfg.get<bool>(u"fdb_allow_message_effects"_q, true)) {
 		options.effectId = 0;
 	}
+	if (options.scheduleRepeatPeriod
+		&& !cfg.get<bool>(u"fdb_allow_repeat_scheduled"_q, true)) {
+		options.scheduleRepeatPeriod = 0;
+	}
 	return true;
 }
 
@@ -115,6 +119,12 @@ void InnerFillMessagePostFlags(
 			u"fdb_allow_message_effects"_q,
 			true)) {
 		options.effectId = 0;
+	}
+	if (options.scheduleRepeatPeriod
+		&& !peer->session().appConfig().get<bool>(
+			u"fdb_allow_repeat_scheduled"_q,
+			true)) {
+		options.scheduleRepeatPeriod = 0;
 	}
 	const auto starsPaid = std::min(
 		peer->starsPerMessageChecked(),
@@ -1055,6 +1065,12 @@ MTPmessages_SendMedia::Flags PrepareSendMedia(
 		action.options.starsApproved);
 	if (silentPost) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_silent;
+	}
+	if (action.options.scheduleRepeatPeriod
+		&& !session->appConfig().get<bool>(
+			u"fdb_allow_repeat_scheduled"_q,
+			true)) {
+		action.options.scheduleRepeatPeriod = 0;
 	}
 	if (action.options.scheduled) {
 		sendFlags |= MTPmessages_SendMedia::Flag::f_schedule_date;

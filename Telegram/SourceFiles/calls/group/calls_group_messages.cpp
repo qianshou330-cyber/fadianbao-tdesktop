@@ -133,6 +133,11 @@ bool Messages::ready() const {
 }
 
 void Messages::send(TextWithTags text, int stars) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_group_call_comments"_q,
+			true)) {
+		return;
+	}
 	if (text.empty() && !stars) {
 		return;
 	} else if (!ready()) {
@@ -606,6 +611,11 @@ void Messages::finishPaidSending(
 }
 
 void Messages::reactionsPaidSend() {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_group_call_comments"_q,
+			true)) {
+		return;
+	}
 	const auto send = startPaidReactionSending();
 	if (!send.valid || !send.count) {
 		return;

@@ -49,6 +49,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/popup_menu.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "webrtc/webrtc_environment.h"
@@ -639,6 +640,14 @@ void UserpicButton::setupPeerViewers() {
 			startNewPhotoShowing();
 		}
 	}, _sourceLifetime);
+	if (_role == Role::OpenPhoto) {
+		PowerSaving::OnValue(
+			PowerSaving::kAvatars
+		) | rpl::skip(1) | rpl::on_next([=] {
+			updateVideo();
+			update();
+		}, _sourceLifetime);
+	}
 }
 
 void UserpicButton::paintEvent(QPaintEvent *e) {
@@ -766,8 +775,12 @@ void UserpicButton::paintEvent(QPaintEvent *e) {
 }
 
 void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
-	checkStreamedIsStarted();
-	if (_streamed
+	const auto avatarsPaused = PowerSaving::On(PowerSaving::kAvatars);
+	if (!avatarsPaused) {
+		checkStreamedIsStarted();
+	}
+	if (!avatarsPaused
+		&& _streamed
 		&& _streamed->player().ready()
 		&& !_streamed->player().videoSize().isEmpty()) {
 		const auto paused = _controller
@@ -962,6 +975,10 @@ void UserpicButton::streamingReady(Media::Streaming::Information &&info) {
 void UserpicButton::updateVideo() {
 	Expects(_role == Role::OpenPhoto);
 
+	if (PowerSaving::On(PowerSaving::kAvatars)) {
+		clearStreaming();
+		return;
+	}
 	const auto id = _peer->userpicPhotoId();
 	if (!id) {
 		clearStreaming();

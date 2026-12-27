@@ -89,33 +89,60 @@ Transcribes::Transcribes(not_null<ApiWrap*> api)
 			_session->appConfig().get<bool>(
 				u"fdb_allow_voice_transcription"_q,
 				false));
+		const auto lastAiAllowed = std::make_shared<bool>(
+			_session->appConfig().get<bool>(
+				u"fdb_allow_ai_tools"_q,
+				false));
 		_session->appConfig().refreshed(
 		) | rpl::on_next([=] {
 			const auto allowed = _session->appConfig().get<bool>(
 				u"fdb_allow_voice_transcription"_q,
 				false);
-			if (*lastAllowed == allowed) {
-				return;
-			}
-			*lastAllowed = allowed;
-			if (!allowed) {
-				auto ids = std::vector<FullMsgId>();
-				ids.reserve(_map.size());
-				for (const auto &[id, entry] : _map) {
-					ids.push_back(id);
+			if (*lastAllowed != allowed) {
+				*lastAllowed = allowed;
+				if (!allowed) {
+					auto ids = std::vector<FullMsgId>();
+					ids.reserve(_map.size());
+					for (const auto &[id, entry] : _map) {
+						ids.push_back(id);
+					}
+					for (const auto &id : ids) {
+						const auto wasRound = _map.contains(id)
+							&& _map[id].roundview;
+						forget(id);
+						if (wasRound) {
+							if (const auto item = _session->data().message(id)) {
+								_session->data().requestItemViewRefresh(item);
+							}
+						}
+					}
 				}
-				for (const auto &id : ids) {
-					const auto wasRound = _map.contains(id)
-						&& _map[id].roundview;
-					forget(id);
-					if (wasRound) {
+				_session->data().requestVoiceMessagesResize();
+			}
+
+			const auto aiAllowed = _session->appConfig().get<bool>(
+				u"fdb_allow_ai_tools"_q,
+				false);
+			if (*lastAiAllowed != aiAllowed) {
+				*lastAiAllowed = aiAllowed;
+				if (!aiAllowed && !_summaries.empty()) {
+					auto summaryIds = std::vector<FullMsgId>();
+					summaryIds.reserve(_summaries.size());
+					for (const auto &[id, entry] : _summaries) {
+						if (entry.requestId) {
+							_api.request(entry.requestId).cancel();
+						}
+						summaryIds.push_back(id);
+					}
+					_summaries.clear();
+					for (const auto &id : summaryIds) {
 						if (const auto item = _session->data().message(id)) {
-							_session->data().requestItemViewRefresh(item);
+							_session->data().requestItemTextRefresh(item);
+							_session->data().requestItemResize(item);
 						}
 					}
 				}
 			}
-			_session->data().requestVoiceMessagesResize();
 		}, _session->lifetime());
 	});
 }
@@ -217,6 +244,9 @@ void Transcribes::toggle(not_null<HistoryItem*> item) {
 }
 
 void Transcribes::toggleSummary(not_null<HistoryItem*> item) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_ai_tools"_q, false)) {
+		return;
+	}
 	const auto id = item->fullId();
 	auto i = _summaries.find(id);
 	if (i == _summaries.end()) {
@@ -253,6 +283,9 @@ bool Transcribes::onDevice(not_null<HistoryItem*> item) const {
 const SummaryEntry &Transcribes::summary(
 		not_null<const HistoryItem*> item) const {
 	static const auto empty = SummaryEntry();
+	if (!_session->appConfig().get<bool>(u"fdb_allow_ai_tools"_q, false)) {
+		return empty;
+	}
 	const auto i = _summaries.find(item->fullId());
 	return (i != _summaries.end()) ? i->second : empty;
 }
@@ -452,6 +485,9 @@ void Transcribes::requestResize(FullMsgId id) {
 }
 
 void Transcribes::summarize(not_null<HistoryItem*> item) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_ai_tools"_q, false)) {
+		return;
+	}
 	if (!item->isHistoryEntry() || item->isLocal()) {
 		return;
 	}
@@ -506,6 +542,9 @@ void Transcribes::summarize(not_null<HistoryItem*> item) {
 }
 
 void Transcribes::checkSummaryToTranslate(FullMsgId id) {
+	if (!_session->appConfig().get<bool>(u"fdb_allow_ai_tools"_q, false)) {
+		return;
+	}
 	const auto i = _summaries.find(id);
 	if (i == _summaries.end() || i->second.result.empty()) {
 		return;

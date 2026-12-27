@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_message_field.h"
 
 #include "base/event_filter.h"
-#include "boxes/premium_preview_box.h"
 #include "calls/group/calls_group_messages.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/emoji_suggestions_widget.h"
@@ -205,16 +204,10 @@ void ReactionPanel::create() {
 
 	_selector->chosen(
 	) | rpl::on_next([=](Chosen reaction) {
-		if (reaction.id.custom() && !_show->session().premium()) {
-			ShowPremiumPreviewBox(
-				_show,
-				PremiumFeature::AnimatedEmoji);
-		} else {
-			hide();
-			// Fire last: a consumer may synchronously destroy the
-			// MessageField that owns this ReactionPanel.
-			_chosen.fire(std::move(reaction));
-		}
+		hide();
+		// Fire last: a consumer may synchronously destroy the
+		// MessageField that owns this ReactionPanel.
+		_chosen.fire(std::move(reaction));
 	}, _selector->lifetime());
 
 	const auto desiredWidth = st::storiesReactionsWidth;
@@ -462,16 +455,7 @@ void MessageField::createControls(PeerData *peer) {
 	}, lifetime());
 	panel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		if (info
-			&& info->setType == Data::StickersType::Emoji
-			&& !_show->session().premium()) {
-			ShowPremiumPreviewBox(
-				_show,
-				PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(_field, data.document);
-		}
+		Data::InsertCustomEmoji(_field, data.document);
 	}, lifetime());
 
 	_emojiToggle = Ui::CreateChild<Ui::EmojiButton>(_wrap.get(), st.emoji);

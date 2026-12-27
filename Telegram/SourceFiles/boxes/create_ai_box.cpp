@@ -28,7 +28,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_response.h"
 #include "mtproto/sender.h"
 #include "spellcheck/spellcheck_types.h"
-#include "ui/boxes/about_cocoon_box.h"
 #include "ui/boxes/choose_language_box.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -407,13 +406,36 @@ struct State {
 } // namespace
 
 void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
-	const auto state = box->lifetime().make_state<State>(args.session);
-	state->applyToPage = std::move(args.applyToPage);
-	state->language = DefaultAiTranslateTo(LanguageId());
-
+	const auto session = args.session;
+	const auto isAiComposeAllowed = [=] {
+		const auto &cfg = session->appConfig();
+		return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+			&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+	};
 	box->setWidth(st::boxWideWidth);
 	box->setTitle(tr::lng_ai_compose_create_title());
 	box->setStyle(st::aiComposeBox);
+	if (!isAiComposeAllowed()) {
+		crl::on_main(box, [=] {
+			box->uiShow()->showToast(u"管理员未开启 AI 写作功能"_q);
+			box->closeBox();
+		});
+		return;
+	}
+
+	const auto state = box->lifetime().make_state<State>(session);
+	state->applyToPage = std::move(args.applyToPage);
+	state->language = DefaultAiTranslateTo(LanguageId());
+
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (!isAiComposeAllowed()) {
+			state->api.request(base::take(state->requestId)).cancel();
+			state->loading = false;
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+		}
+	}), box->lifetime());
 
 	const auto prompt = box->addRow(
 		object_ptr<Ui::InputField>(
@@ -496,18 +518,30 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 	}, prompt->lifetime());
 
 	const auto chooseLanguage = [=] {
+		if (!isAiComposeAllowed()) {
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+			return;
+		}
+		const auto currentLanguage = state->language;
 		box->uiShow()->showBox(Box([=](not_null<Ui::GenericBox*> chooser) {
+			session->appConfig().refreshed(
+			) | rpl::on_next(crl::guard(chooser, [=] {
+				if (!isAiComposeAllowed()) {
+					chooser->closeBox();
+				}
+			}), chooser->lifetime());
 			Ui::ChooseLanguageBox(
 				chooser,
 				tr::lng_languages(),
-				[=](std::vector<LanguageId> ids) {
-					if (ids.empty()) {
+				crl::guard(box, [=](std::vector<LanguageId> ids) {
+					if (ids.empty() || !isAiComposeAllowed()) {
 						return;
 					}
 					state->language = ids.front();
 					state->generate();
-				},
-				{ state->language },
+				}),
+				{ currentLanguage },
 				false,
 				nullptr);
 		}));
@@ -571,12 +605,14 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 		box->addTopButton(st::aiComposeBoxClose, [=] {
 			box->closeBox();
 		})->setAccessibleName(tr::lng_close(tr::now));
-		box->addTopButton(st::aiComposeBoxInfoButton, [=] {
-			box->uiShow()->show(Box(Ui::AboutCocoonBox));
-		})->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
 		state->primaryButton = nullptr;
 		if (state->phase == State::Phase::HasResult) {
 			addPill(tr::lng_ai_compose_add_to_page(), [=] {
+				if (!isAiComposeAllowed()) {
+					box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+					box->closeBox();
+					return;
+				}
 				if (state->applyToPage) {
 					state->applyToPage(state->page);
 				}
@@ -601,6 +637,13 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 	};
 
 	state->generate = [=] {
+		if (!isAiComposeAllowed()) {
+			state->api.request(base::take(state->requestId)).cancel();
+			state->loading = false;
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+			return;
+		}
 		const auto prompt = state->prompt->getLastText();
 		if (prompt.trimmed().isEmpty()
 			|| prompt.size() > promptLimit) {
@@ -649,6 +692,11 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 			if (MTP::IgnoreError(error)) {
 				return;
 			}
+			if (error.type() == u"AI_COMPOSE_DISABLED"_q) {
+				box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+				box->closeBox();
+				return;
+			}
 			box->showToast(error.type());
 		}).handleFloodErrors().send();
 	};
@@ -659,6 +707,14 @@ void CreateAiBox(not_null<Ui::GenericBox*> box, CreateAiBoxArgs &&args) {
 void ShowCreateAiBox(
 		std::shared_ptr<ChatHelpers::Show> show,
 		CreateAiBoxArgs &&args) {
+	const auto &cfg = args.session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		if (show) {
+			show->showToast(u"管理员未开启 AI 写作功能"_q);
+		}
+		return;
+	}
 	show->show(Box(CreateAiBox, std::move(args)));
 }
 

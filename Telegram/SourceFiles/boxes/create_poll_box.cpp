@@ -1588,6 +1588,8 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		rpl::event_stream<bool> multipleForceOff;
 		rpl::event_stream<bool> addOptionsForceOff;
 		rpl::event_stream<bool> revotingForceOff;
+		rpl::event_stream<bool> shuffleForceOff;
+		rpl::event_stream<bool> hideResultsForceOff;
 		rpl::event_stream<bool> quizForceOff;
 		rpl::event_stream<bool> showWhoVotedForceOn;
 		rpl::variable<int> closePeriod = 0;
@@ -2824,40 +2826,65 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		rpl::single(!!(_chosen & PollData::Flag::MultiChoice))
 			| rpl::then(state->multipleForceOff.events()),
 		st::detailedSettingsButtonStyle);
+	const auto pollExtensionsAllowed = [=] {
+		return _controller->session().appConfig().get<bool>(
+			u"fdb_allow_poll_extensions"_q,
+			true);
+	};
+	auto pollExtensionsValue = [=] {
+		return rpl::single(rpl::empty) | rpl::then(
+			_controller->session().appConfig().refreshed()
+		) | rpl::map(pollExtensionsAllowed) | rpl::distinct_until_changed();
+	};
+	const auto initialExtensionsAllowed = pollExtensionsAllowed();
+	const auto extensionsWrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto extensionsInner = extensionsWrap->entity();
 	const auto addOptions = (!(_disabled & PollData::Flag::OpenAnswers))
 		? AddPollToggleButton(
-			container,
+			extensionsInner,
 			tr::lng_polls_create_allow_adding_options(),
 			tr::lng_polls_create_allow_adding_options_about(),
 			{
 				.icon = &st::pollBoxFilledPollAddIcon,
 				.background = &st::settingsIconBg4,
 			},
-			rpl::single(!!(_chosen & PollData::Flag::OpenAnswers))
+			rpl::single(
+				initialExtensionsAllowed
+					&& !!(_chosen & PollData::Flag::OpenAnswers))
 				| rpl::then(state->addOptionsForceOff.events()),
 			st::detailedSettingsButtonStyle).get()
 		: nullptr;
 	const auto revoting = AddPollToggleButton(
-		container,
+		extensionsInner,
 		tr::lng_polls_create_allow_revoting(),
 		tr::lng_polls_create_allow_revoting_about(),
 		{
 			.icon = &st::pollBoxFilledPollRevoteIcon,
 			.background = &st::settingsIconBg6,
 		},
-		rpl::single(!(_chosen & PollData::Flag::RevotingDisabled))
+		rpl::single(
+			!initialExtensionsAllowed
+				|| !(_chosen & PollData::Flag::RevotingDisabled))
 			| rpl::then(state->revotingForceOff.events()),
 		st::detailedSettingsButtonStyle);
 	const auto shuffle = AddPollToggleButton(
-		container,
+		extensionsInner,
 		tr::lng_polls_create_shuffle_options(),
 		tr::lng_polls_create_shuffle_options_about(),
 		{
 			.icon = &st::pollBoxFilledPollShuffleIcon,
 			.background = &st::settingsIconBg8,
 		},
-		rpl::single(!!(_chosen & PollData::Flag::ShuffleAnswers)),
+		rpl::single(
+			initialExtensionsAllowed
+				&& !!(_chosen & PollData::Flag::ShuffleAnswers))
+			| rpl::then(state->shuffleForceOff.events()),
 		st::detailedSettingsButtonStyle);
+	extensionsWrap->toggleOn(pollExtensionsValue());
+	extensionsWrap->finishAnimating();
 	const auto quiz = AddPollToggleButton(
 		container,
 		tr::lng_polls_create_set_correct_answer(),
@@ -3072,17 +3099,35 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		}
 	}, duration->lifetime());
 
-	const auto hideResults = durationInner->add(
-		object_ptr<Ui::SettingsButton>(
+	const auto hideResultsWrap = durationInner->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			durationInner,
+			object_ptr<Ui::VerticalLayout>(durationInner)));
+	const auto hideResultsInner = hideResultsWrap->entity();
+	const auto hideResults = hideResultsInner->add(
+		object_ptr<Ui::SettingsButton>(
+			hideResultsInner,
 			tr::lng_polls_create_hide_results(),
 			st::settingsButtonNoIcon)
-	)->toggleOn(rpl::single(false));
+	)->toggleOn(
+		rpl::single(false)
+			| rpl::then(state->hideResultsForceOff.events()));
 
-	Ui::AddSkip(durationInner);
+	Ui::AddSkip(hideResultsInner);
 	Ui::AddDividerText(
-		durationInner,
+		hideResultsInner,
 		tr::lng_polls_create_hide_results_about());
+	hideResultsWrap->toggleOn(pollExtensionsValue());
+	hideResultsWrap->finishAnimating();
+
+	pollExtensionsValue() | rpl::on_next([=](bool allowed) {
+		if (!allowed) {
+			state->addOptionsForceOff.fire(false);
+			state->revotingForceOff.fire(true);
+			state->shuffleForceOff.fire(false);
+			state->hideResultsForceOff.fire(false);
+		}
+	}, lifetime());
 
 	const auto solution = setupSolution(
 		container,
@@ -3233,7 +3278,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		const auto multiChoice = multiple->toggled();
 		const auto subscribersOnly = (restrictToSubscribers
 			&& restrictToSubscribers->toggled());
-		const auto hideResultsEnabled = duration->toggled()
+		const auto allowExtensions = pollExtensionsAllowed();
+		const auto hideResultsEnabled = allowExtensions
+			&& duration->toggled()
 			&& hideResults->toggled();
 		result.countries = (limitByCountry
 			&& limitByCountry->toggled())
@@ -3242,9 +3289,15 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		result.setFlags(Flag(0)
 			| (publicVotes ? Flag::PublicVotes : Flag(0))
 			| (multiChoice ? Flag::MultiChoice : Flag(0))
-			| ((addOptions && addOptions->toggled()) ? Flag::OpenAnswers : Flag(0))
-			| (!revoting->toggled() ? Flag::RevotingDisabled : Flag(0))
-			| (shuffle->toggled() ? Flag::ShuffleAnswers : Flag(0))
+			| ((allowExtensions && addOptions && addOptions->toggled())
+				? Flag::OpenAnswers
+				: Flag(0))
+			| ((allowExtensions && !revoting->toggled())
+				? Flag::RevotingDisabled
+				: Flag(0))
+			| ((allowExtensions && shuffle->toggled())
+				? Flag::ShuffleAnswers
+				: Flag(0))
 			| (quiz->toggled() ? Flag::Quiz : Flag(0))
 			| (subscribersOnly ? Flag::SubscribersOnly : Flag(0))
 			| (hideResultsEnabled

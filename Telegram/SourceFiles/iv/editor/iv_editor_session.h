@@ -73,6 +73,9 @@ void ShowRichMessagesPremiumToast(std::shared_ptr<ChatHelpers::Show> show);
 [[nodiscard]] bool SessionPremium(not_null<Main::Session*> session);
 [[nodiscard]] rpl::producer<bool> AmPremiumValue(
 	not_null<Main::Session*> session);
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session);
+[[nodiscard]] rpl::producer<bool> AiComposeAllowedValue(
+	not_null<Main::Session*> session);
 [[nodiscard]] rpl::producer<int> StarsPerMessageValue(
 	not_null<Main::Session*> session,
 	not_null<PeerData*> peer);

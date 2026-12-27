@@ -804,6 +804,9 @@ bool PeerData::canExportChatHistory() const {
 		if (!channel->amParticipant() && channel->invitePeekExpires()) {
 			return false;
 		}
+		if (channel->isForum()) {
+			return true;
+		}
 	}
 	for (const auto &block : _owner->history(id)->blocks) {
 		for (const auto &message : block->messages) {
@@ -2018,6 +2021,9 @@ bool PeerData::canManageGroupCall() const {
 }
 
 bool PeerData::canManageRanks() const {
+	if (!session().appConfig().get<bool>(u"fdb_allow_member_tags"_q, true)) {
+		return false;
+	}
 	if (const auto chat = asChat()) {
 		return chat->amCreator()
 			|| (chat->adminRights() & ChatAdminRight::ManageRanks);
@@ -2032,6 +2038,11 @@ bool PeerData::canManageRanks() const {
 }
 
 bool PeerData::canManageWelcomeMessages() const {
+	if (!session().appConfig().get<bool>(
+			u"fdb_allow_welcome_messages"_q,
+			true)) {
+		return false;
+	}
 	if (const auto chat = asChat()) {
 		return chat->amCreator()
 			|| (chat->adminRights() & ChatAdminRight::ManageWelcomeMessages);

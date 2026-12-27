@@ -58,6 +58,11 @@ constexpr auto kParticipantsPerPage = 200;
 constexpr auto kSortByOnlineDelay = crl::time(1000);
 
 [[nodiscard]] bool SupportsMemberTags(not_null<PeerData*> peer) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_member_tags"_q,
+			true)) {
+		return false;
+	}
 	const auto channel = peer->asChannel();
 	return !channel || (!channel->isBroadcast() && !channel->isCommunity());
 }
@@ -309,6 +314,17 @@ void SaveMemberRank(
 		const QString &rank,
 		Fn<void()> onDone,
 		Fn<void()> onFail) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_member_tags"_q,
+			true)) {
+		if (show) {
+			show->showToast(u"管理员已关闭群成员标签功能"_q);
+		}
+		if (onFail) {
+			onFail();
+		}
+		return;
+	}
 	peer->session().api().request(MTPmessages_EditChatParticipantRank(
 		peer->input(),
 		user->input(),
@@ -1586,6 +1602,15 @@ void ParticipantsBoxController::prepare() {
 		}
 		_additional.applyMemberRankLocally(update.user, update.rank);
 		recomputeTypeFor(update.user);
+		refreshRows();
+	}, lifetime());
+
+	_peer->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto count = delegate()->peerListFullRowsCount();
+		for (auto i = 0; i != count; ++i) {
+			recomputeTypeFor(delegate()->peerListRowAt(i)->peer());
+		}
 		refreshRows();
 	}, lifetime());
 
@@ -3045,8 +3070,30 @@ void EditCustomRankBox(
 	box->setFocusCallback([=] { field->setFocusFast(); });
 
 	const auto close = crl::guard(box, [=] { box->closeBox(); });
+	const auto isAllowed = [=] {
+		return peer->session().appConfig().get<bool>(
+			u"fdb_allow_member_tags"_q,
+			true);
+	};
+	const auto closeIfDisabled = crl::guard(box, [=] {
+		if (!isAllowed()) {
+			if (show) {
+				show->showToast(u"管理员已关闭群成员标签功能"_q);
+			}
+			box->closeBox();
+		}
+	});
+	peer->session().appConfig().refreshed(
+	) | rpl::on_next(closeIfDisabled, box->lifetime());
+	if (!isAllowed()) {
+		crl::on_main(box, closeIfDisabled);
+	}
 	const auto save = [=] {
 		if (state->saving) {
+			return;
+		}
+		if (!isAllowed()) {
+			closeIfDisabled();
 			return;
 		}
 		state->saving = true;
@@ -3062,7 +3109,7 @@ void EditCustomRankBox(
 				}
 				close();
 			},
-			[=] { state->saving = false; });
+			crl::guard(box, [=] { state->saving = false; }));
 	};
 	field->submits(
 	) | rpl::on_next([=] { save(); }, field->lifetime());

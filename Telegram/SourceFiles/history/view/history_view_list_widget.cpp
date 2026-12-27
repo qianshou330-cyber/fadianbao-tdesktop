@@ -655,6 +655,23 @@ ListWidget::ListWidget(
 	}
 
 	_scrollDateHideTimer.setCallback([this] { scrollDateHideByTimer(); });
+	PowerSaving::OnValue(
+		PowerSaving::kAvatars
+	) | rpl::skip(1) | rpl::on_next([=](bool disabled) {
+		if (disabled) {
+			_videoUserpics.clear();
+		}
+		update();
+	}, lifetime());
+	_session->appConfig().value(
+	) | rpl::map([=] {
+		return _session->appConfig().get<bool>(
+			u"fdb_allow_ai_tools"_q,
+			false);
+	}) | rpl::distinct_until_changed(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		update();
+	}, lifetime());
 
 	if (const auto window = controllerOrNull()) {
 		using PlayRequest = ChatHelpers::EmojiInteractionPlayRequest;
@@ -3819,7 +3836,8 @@ void ListWidget::paintUserpics(
 
 ListWidget::VideoUserpic *ListWidget::validateVideoUserpic(
 		not_null<PeerData*> peer) {
-	if (peer->userpicPhotoUnknown()
+	if (PowerSaving::On(PowerSaving::kAvatars)
+		|| peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()) {
 		_videoUserpics.remove(peer);
 		return nullptr;

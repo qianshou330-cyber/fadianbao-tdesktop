@@ -514,6 +514,13 @@ void Panel::initWidget() {
 }
 
 void Panel::toggleMessageTyping() {
+	if (!_call->messagesEnabled()) {
+		_messageField = nullptr;
+		_messageTyping = false;
+		updateWideControlsVisibility();
+		updateButtonsGeometry();
+		return;
+	}
 	const auto typing = !_messageTyping.current();
 	if (_messageField) {
 		_messageField->toggle(typing);
@@ -1464,7 +1471,17 @@ void Panel::subscribeToChanges(not_null<Data::GroupCall*> real) {
 		showStickedTooltip();
 	}, lifetime());
 
-	_call->messagesEnabledValue() | rpl::on_next([=] {
+	_call->messagesEnabledValue() | rpl::on_next([=](bool enabled) {
+		if (!enabled && _messageField) {
+			_messageField = nullptr;
+			_messageTyping = false;
+			updateWideControlsVisibility();
+			if (!_peer->session().appConfig().get<bool>(
+					u"fdb_allow_group_call_comments"_q,
+					true)) {
+				uiShow()->showToast(u"管理员已关闭群通话评论功能"_q);
+			}
+		}
 		updateButtonsGeometry();
 		raiseControls();
 	}, lifetime());

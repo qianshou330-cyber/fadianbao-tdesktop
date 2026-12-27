@@ -2223,7 +2223,10 @@ void FillPollOptionPage(
 			&st::menuIconLink);
 	}
 	const auto canDelete = [&] {
-		if (!a->addedDate) {
+		if (!a->addedDate
+			|| !poll->session().appConfig().get<bool>(
+				u"fdb_allow_poll_extensions"_q,
+				true)) {
 			return false;
 		}
 		if (poll->creator()) {

@@ -308,6 +308,12 @@ bool ShowAiStyle(
 	if (!controller) {
 		return false;
 	}
+	const auto &cfg = controller->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		controller->window().showToast(u"管理员未开启 AI 写作功能"_q);
+		return true;
+	}
 	const auto slug = match->captured(1);
 	Core::App().hideMediaView();
 	const auto weak = base::make_weak(controller);
@@ -315,6 +321,12 @@ bool ShowAiStyle(
 	tones.resolve(slug, [=](Data::AiComposeTone tone) {
 		const auto strong = weak.get();
 		if (!strong) {
+			return;
+		}
+		const auto &currentCfg = strong->session().appConfig();
+		if (!currentCfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+			|| !currentCfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+			strong->window().showToast(u"管理员已关闭 AI 写作功能"_q);
 			return;
 		}
 		strong->window().show(Box(
@@ -326,6 +338,8 @@ bool ShowAiStyle(
 		const auto strong = weak.get();
 		if (!strong) {
 			return;
+		} else if (error.type() == u"AI_COMPOSE_DISABLED"_q) {
+			strong->window().showToast(u"管理员未开启 AI 写作功能"_q);
 		} else if (error.type() == u"AICOMPOSE_TONE_SLUG_INVALID"_q) {
 			strong->window().showToast(
 				tr::lng_ai_compose_tone_invalid(tr::now));

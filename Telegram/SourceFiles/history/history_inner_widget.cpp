@@ -450,6 +450,23 @@ HistoryInner::HistoryInner(
 			update();
 		}
 	}, lifetime());
+	PowerSaving::OnValue(
+		PowerSaving::kAvatars
+	) | rpl::skip(1) | rpl::on_next([=](bool disabled) {
+		if (disabled) {
+			_videoUserpics.clear();
+		}
+		update();
+	}, lifetime());
+	_history->session().appConfig().value(
+	) | rpl::map([=] {
+		return _history->session().appConfig().get<bool>(
+			u"fdb_allow_ai_tools"_q,
+			false);
+	}) | rpl::distinct_until_changed(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		update();
+	}, lifetime());
 
 	using PlayRequest = ChatHelpers::EmojiInteractionPlayRequest;
 	_controller->emojiInteractions().playRequests(
@@ -1905,7 +1922,8 @@ int HistoryInner::SelectionViewOffset(
 
 HistoryInner::VideoUserpic *HistoryInner::validateVideoUserpic(
 		not_null<PeerData*> peer) {
-	if (peer->userpicPhotoUnknown()
+	if (PowerSaving::On(PowerSaving::kAvatars)
+		|| peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()) {
 		_videoUserpics.remove(peer);
 		return nullptr;

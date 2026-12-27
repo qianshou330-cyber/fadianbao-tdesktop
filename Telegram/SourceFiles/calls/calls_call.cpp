@@ -38,6 +38,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <tgcalls/VideoCaptureInterface.h>
 #include <tgcalls/StaticThreads.h>
 
+#ifdef Q_OS_WIN
+#include "base/platform/win/base_windows_safe_library.h"
+
+#include <AudioClient.h>
+#include <MMDeviceAPI.h>
+#include <audioclientactivationparams.h>
+#include <mmreg.h>
+#include <objbase.h>
+#include <propidl.h>
+
+#include "base/platform/win/base_windows_winrt.h"
+
+#include <QtCore/QOperatingSystemVersion>
+
+#include <atomic>
+#include <thread>
+#endif // Q_OS_WIN
+
 namespace tgcalls {
 class InstanceV2Impl;
 class InstanceV2ReferenceImpl;
@@ -237,6 +255,322 @@ void ConvertStereoToMono(std::vector<uint8_t> &samples) {
 		memcpy(data + i * kSample, &mono, kSample);
 	}
 	samples.resize(frames * kSample);
+}
+
+#ifdef Q_OS_WIN
+constexpr auto kLoopbackWantedFrequency = 48000;
+constexpr auto kLoopbackWantedChannels = 2;
+constexpr auto kLoopbackWantedBitsPerSample = 16;
+constexpr auto kLoopbackWantedFrameSize
+	= kLoopbackWantedChannels * (kLoopbackWantedBitsPerSample / 8);
+constexpr auto kLoopbackWantedPartBytes
+	= (kLoopbackWantedFrequency / 100) * kLoopbackWantedFrameSize;
+
+[[nodiscard]] bool WindowsProcessLoopbackSupported() {
+	return QOperatingSystemVersion::current()
+		>= QOperatingSystemVersion(
+			QOperatingSystemVersion::Windows,
+			10,
+			0,
+			20348);
+}
+
+#pragma warning(push)
+#pragma warning(disable:4265)
+class LoopbackActivationHandler
+	: public winrt::implements<
+		LoopbackActivationHandler,
+		IActivateAudioInterfaceCompletionHandler> {
+public:
+	HRESULT STDMETHODCALLTYPE ActivateCompleted(
+			IActivateAudioInterfaceAsyncOperation *operation) override {
+		auto result = HRESULT();
+		auto activated = winrt::com_ptr<IUnknown>();
+		if (operation
+			&& SUCCEEDED(operation->GetActivateResult(
+				&result,
+				activated.put()))
+			&& SUCCEEDED(result)
+			&& activated) {
+			_client = activated.try_as<IAudioClient>();
+		}
+		if (_completed) {
+			SetEvent(_completed.get());
+		}
+		return S_OK;
+	}
+
+	[[nodiscard]] winrt::com_ptr<IAudioClient> wait(HANDLE stopEvent) const {
+		if (!_completed) {
+			return nullptr;
+		}
+		HANDLE handles[2] = { _completed.get(), stopEvent };
+		const auto res = WaitForMultipleObjects(2, handles, FALSE, 5000);
+		return (res == WAIT_OBJECT_0) ? _client : nullptr;
+	}
+
+private:
+	winrt::handle _completed{ CreateEvent(nullptr, TRUE, FALSE, nullptr) };
+	winrt::com_ptr<IAudioClient> _client;
+
+};
+#pragma warning(pop)
+
+[[nodiscard]] winrt::com_ptr<IAudioClient> ActivateProcessLoopbackClient(
+		HANDLE stopEvent) {
+	using ActivateFn = HRESULT(__stdcall *)(
+		LPCWSTR,
+		REFIID,
+		PROPVARIANT *,
+		IActivateAudioInterfaceCompletionHandler *,
+		IActivateAudioInterfaceAsyncOperation **);
+	static const auto activateFn = []() -> ActivateFn {
+		auto fn = ActivateFn(nullptr);
+		const auto mmdevapi = base::Platform::SafeLoadLibrary(L"mmdevapi.dll");
+		return base::Platform::LoadMethod(
+			mmdevapi,
+			"ActivateAudioInterfaceAsync",
+			fn)
+			? fn
+			: nullptr;
+	}();
+	if (!activateFn) {
+		return nullptr;
+	}
+
+	auto params = AUDIOCLIENT_ACTIVATION_PARAMS();
+	params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+	params.ProcessLoopbackParams.TargetProcessId = GetCurrentProcessId();
+	params.ProcessLoopbackParams.ProcessLoopbackMode
+		= PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE;
+
+	auto variant = PROPVARIANT();
+	variant.vt = VT_BLOB;
+	variant.blob.cbSize = sizeof(params);
+	variant.blob.pBlobData = reinterpret_cast<BYTE*>(&params);
+
+	const auto handler = winrt::make_self<LoopbackActivationHandler>();
+	auto operation = winrt::com_ptr<IActivateAudioInterfaceAsyncOperation>();
+	const auto hr = activateFn(
+		VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+		__uuidof(IAudioClient),
+		&variant,
+		handler.get(),
+		operation.put());
+	return SUCCEEDED(hr) ? handler->wait(stopEvent) : nullptr;
+}
+
+class WindowsLoopbackAudioCapture final : public Webrtc::SystemAudioCapture {
+public:
+	explicit WindowsLoopbackAudioCapture(
+		Webrtc::SystemAudioSamplesCallback callback)
+	: _callback(std::move(callback))
+	, _stopEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr))
+	, _samplesReadyEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)) {
+	}
+
+	~WindowsLoopbackAudioCapture() override {
+		stop();
+		if (_samplesReadyEvent
+			&& _samplesReadyEvent != INVALID_HANDLE_VALUE) {
+			CloseHandle(_samplesReadyEvent);
+		}
+		if (_stopEvent && _stopEvent != INVALID_HANDLE_VALUE) {
+			CloseHandle(_stopEvent);
+		}
+	}
+
+	void start() override {
+		if (_thread.joinable() || !_stopEvent || !_samplesReadyEvent) {
+			return;
+		}
+		ResetEvent(_stopEvent);
+		ResetEvent(_samplesReadyEvent);
+		_stopped.store(false, std::memory_order_release);
+		_thread = std::thread([this] { run(); });
+	}
+
+	void stop() override {
+		_stopped.store(true, std::memory_order_release);
+		if (_stopEvent) {
+			SetEvent(_stopEvent);
+		}
+		if (_thread.joinable()) {
+			_thread.join();
+		}
+	}
+
+private:
+	void run() {
+		if (!WindowsProcessLoopbackSupported()
+			|| _stopped.load(std::memory_order_acquire)) {
+			return;
+		}
+
+		const auto coHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		const auto coGuard = gsl::finally([&] {
+			if (SUCCEEDED(coHr)) {
+				CoUninitialize();
+			}
+		});
+
+		auto audioClient = ActivateProcessLoopbackClient(_stopEvent);
+		if (!audioClient || _stopped.load(std::memory_order_acquire)) {
+			return;
+		}
+
+		auto format = WAVEFORMATEX();
+		format.wFormatTag = WAVE_FORMAT_PCM;
+		format.nChannels = kLoopbackWantedChannels;
+		format.nSamplesPerSec = kLoopbackWantedFrequency;
+		format.wBitsPerSample = kLoopbackWantedBitsPerSample;
+		format.nBlockAlign = kLoopbackWantedFrameSize;
+		format.nAvgBytesPerSec
+			= format.nSamplesPerSec * format.nBlockAlign;
+
+		auto hr = audioClient->Initialize(
+			AUDCLNT_SHAREMODE_SHARED,
+			AUDCLNT_STREAMFLAGS_LOOPBACK
+				| AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+			100 * 1000 * 10,
+			0,
+			&format,
+			nullptr);
+		if (FAILED(hr)) {
+			return;
+		}
+		hr = audioClient->SetEventHandle(_samplesReadyEvent);
+		if (FAILED(hr)) {
+			return;
+		}
+		auto captureClient = winrt::com_ptr<IAudioCaptureClient>();
+		hr = audioClient->GetService(IID_PPV_ARGS(captureClient.put()));
+		if (FAILED(hr)
+			|| !captureClient
+			|| _stopped.load(std::memory_order_acquire)) {
+			return;
+		}
+		if (FAILED(audioClient->Start())) {
+			return;
+		}
+		const auto stopAudioGuard = gsl::finally([&] {
+			audioClient->Stop();
+		});
+		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+
+		auto pending = std::vector<uint8_t>();
+		pending.reserve(kLoopbackWantedPartBytes * 4);
+
+		while (!_stopped.load(std::memory_order_acquire)) {
+			HANDLE handles[2] = { _stopEvent, _samplesReadyEvent };
+			const auto waitResult = WaitForMultipleObjects(
+				2,
+				handles,
+				FALSE,
+				50);
+			if (waitResult == WAIT_OBJECT_0
+				|| waitResult == WAIT_FAILED) {
+				break;
+			}
+
+			auto packetFrames = UINT32(0);
+			auto deviceFailed = false;
+			while (!_stopped.load(std::memory_order_acquire)) {
+				hr = captureClient->GetNextPacketSize(&packetFrames);
+				if (FAILED(hr)) {
+					deviceFailed = true;
+					break;
+				} else if (packetFrames == 0) {
+					break;
+				}
+
+				BYTE *data = nullptr;
+				UINT32 framesAvailable = 0;
+				DWORD flags = 0;
+				hr = captureClient->GetBuffer(
+					&data,
+					&framesAvailable,
+					&flags,
+					nullptr,
+					nullptr);
+				if (hr == AUDCLNT_S_BUFFER_EMPTY) {
+					break;
+				} else if (FAILED(hr)) {
+					deviceFailed = true;
+					break;
+				}
+
+				const auto silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT)
+					|| !data
+					|| (framesAvailable == 0);
+				if (!silent) {
+					const auto bytes = size_t(framesAvailable)
+						* kLoopbackWantedFrameSize;
+					pending.insert(pending.end(), data, data + bytes);
+				}
+
+				hr = captureClient->ReleaseBuffer(framesAvailable);
+				if (FAILED(hr)) {
+					deviceFailed = true;
+					break;
+				}
+
+				const auto alignedBytes
+					= (pending.size() / kLoopbackWantedFrameSize)
+					* kLoopbackWantedFrameSize;
+				if (alignedBytes >= kLoopbackWantedPartBytes) {
+					auto chunk = std::vector<uint8_t>(
+						pending.begin(),
+						pending.begin() + alignedBytes);
+					pending.erase(
+						pending.begin(),
+						pending.begin() + alignedBytes);
+					if (!_stopped.load(std::memory_order_acquire)
+						&& _callback) {
+						_callback(std::move(chunk));
+					}
+				}
+			}
+			if (deviceFailed) {
+				break;
+			}
+		}
+	}
+
+	Webrtc::SystemAudioSamplesCallback _callback;
+	HANDLE _stopEvent = nullptr;
+	HANDLE _samplesReadyEvent = nullptr;
+	std::atomic<bool> _stopped = false;
+	std::thread _thread;
+
+};
+#endif // Q_OS_WIN
+
+[[nodiscard]] bool IsScreenAudioCaptureSupported() {
+#ifdef Q_OS_WIN
+	return (WindowsProcessLoopbackSupported()
+			&& Webrtc::LoopbackAudioCaptureSupported())
+		|| Webrtc::SystemAudioCaptureSupported();
+#else // Q_OS_WIN
+	return Webrtc::SystemAudioCaptureSupported();
+#endif // Q_OS_WIN
+}
+
+[[nodiscard]] std::unique_ptr<Webrtc::SystemAudioCapture> CreateScreenAudioCapture(
+		Webrtc::SystemAudioSamplesCallback callback) {
+	if (Webrtc::SystemAudioCaptureSupported()) {
+		if (auto result = Webrtc::CreateSystemAudioCapture(callback)) {
+			return result;
+		}
+	}
+#ifdef Q_OS_WIN
+	if (WindowsProcessLoopbackSupported()
+		&& Webrtc::LoopbackAudioCaptureSupported()) {
+		return std::make_unique<WindowsLoopbackAudioCapture>(
+			std::move(callback));
+	}
+#endif // Q_OS_WIN
+	return nullptr;
 }
 
 } // namespace
@@ -711,8 +1045,11 @@ void Call::setupOutgoingVideo() {
 			return;
 		}
 		if (!cfg.get<bool>(u"fdb_allow_screen_share"_q, true)
-			&& isSharingScreen()) {
+			&& (isSharingScreen()
+				|| _screenWithAudio
+				|| _systemAudioCapture)) {
 			toggleScreenSharing(std::nullopt);
+			_screenShareRevoked.fire({});
 		}
 		if (!allowVideo && isSharingCamera()) {
 			toggleCameraSharing(false);
@@ -1656,13 +1993,18 @@ void Call::toggleScreenSharing(
 
 void Call::startScreenAudio() {
 	if (!_screenWithAudio
+		|| !isSharingScreen()
 		|| muted()
-		|| !Webrtc::SystemAudioCaptureSupported()) {
+		|| _systemAudioCapture
+		|| !_user->session().appConfig().get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true)
+		|| !IsScreenAudioCaptureSupported()) {
 		return;
 	}
 	const auto weak = base::make_weak(this);
 	const auto generation = _screenGeneration;
-	_systemAudioCapture = Webrtc::CreateSystemAudioCapture([=](
+	_systemAudioCapture = CreateScreenAudioCapture([=](
 			std::vector<uint8_t> &&samples) {
 		ConvertStereoToMono(samples);
 		if (samples.empty()) {

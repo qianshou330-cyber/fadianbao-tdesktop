@@ -60,6 +60,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "settings/sections/settings_premium.h"
@@ -4235,7 +4236,11 @@ TextState Message::textState(
 					- QPoint(fastShareLeft, fastShareTop));
 			}
 		}
-		if (_summarize && _summarize->contains(point)) {
+		if (_summarize
+			&& data()->history()->session().appConfig().get<bool>(
+				u"fdb_allow_ai_tools"_q,
+				false)
+			&& _summarize->contains(point)) {
 			result.link = _summarize->link();
 		}
 	} else if (media && media->isDisplayed()) {
@@ -7390,6 +7395,9 @@ const HistoryMessageEdited *Message::displayedEditBadge() const {
 void Message::ensureSummarizeButton() const {
 	if (data()->canBeSummarized()
 		&& (context() != Context::MediaEditor)
+		&& data()->history()->session().appConfig().get<bool>(
+			u"fdb_allow_ai_tools"_q,
+			false)
 		/*&& item->originalText().text.size() >= kSummarizeThreshold*/) {
 		if (!_summarize) {
 			_summarize
@@ -7407,7 +7415,10 @@ void Message::paintSummarize(
 		bool right,
 		const PaintContext &context,
 		QRect g) const {
-	if (!_summarize) {
+	if (!_summarize
+		|| !data()->history()->session().appConfig().get<bool>(
+			u"fdb_allow_ai_tools"_q,
+			false)) {
 		return;
 	}
 	const auto s = _summarize->size();

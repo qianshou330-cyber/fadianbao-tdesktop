@@ -40,6 +40,12 @@ Manager::Manager() = default;
 Manager::~Manager() = default;
 
 void Manager::start(not_null<PeerData*> peer) {
+	if (!peer->allowsForwarding()) {
+		if (const auto window = Core::App().activeWindow()) {
+			window->showToast(u"该对话已开启内容保护，无法导出聊天记录"_q);
+		}
+		return;
+	}
 	start(&peer->session(), peer->input());
 }
 
@@ -50,13 +56,23 @@ void Manager::startTopic(
 	if (IsExportBlockedByPolicy(&peer->session())) {
 		return;
 	}
+	if (!peer->allowsForwarding()) {
+		if (const auto window = Core::App().activeWindow()) {
+			window->showToast(u"该对话已开启内容保护，无法导出聊天记录"_q);
+		}
+		return;
+	}
+	const auto inputPeer = peer->input();
+	if (inputPeer.type() != mtpc_inputPeerChannel) {
+		return;
+	}
 	if (_panel) {
 		_panel->activatePanel();
 		return;
 	}
 	_controller = std::make_unique<Controller>(
 		&peer->session().mtp(),
-		peer->input(),
+		inputPeer,
 		int32(topicRootId.bare),
 		uint64(peer->id.value),
 		topicTitle);

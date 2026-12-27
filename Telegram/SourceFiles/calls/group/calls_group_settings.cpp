@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_helpers.h" // GetErrorForSending.
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/settings_common.h"
@@ -42,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/level_meter.h"
@@ -100,6 +102,11 @@ void SaveCallMessagesEnabled(
 		not_null<PeerData*> peer,
 		CallId callId,
 		bool messagesEnabled) {
+	if (!peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_call_comments"_q,
+			true)) {
+		return;
+	}
 	const auto call = peer->groupCall();
 	if (!call
 		|| call->id() != callId
@@ -287,6 +294,11 @@ void SettingsBox(
 		&& goodReal
 		&& real->canChangeMessagesEnabled();
 	const auto addCheck = canChangeJoinMuted && peer->canManageGroupCall();
+	const auto commentsPolicyAllowed = [=] {
+		return peer->session().appConfig().get<bool>(
+			u"fdb_allow_group_call_comments"_q,
+			true);
+	};
 	const auto addMessages = canChangeMessagesEnabled
 		&& (call->conference() || peer->canManageGroupCall());
 
@@ -306,13 +318,25 @@ void SettingsBox(
 			tr::lng_group_call_new_muted(),
 			st::groupCallSettingsButton))->toggleOn(rpl::single(joinMuted))
 		: nullptr;
-	const auto enableMessages = addMessages
-		? layout->add(object_ptr<Ui::SettingsButton>(
+	const auto enableMessagesWrap = addMessages
+		? layout->add(object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 			layout,
-			tr::lng_group_call_enable_messages(),
-			st::groupCallSettingsButton))->toggleOn(
-				rpl::single(messagesEnabled))
+			object_ptr<Ui::SettingsButton>(
+				layout,
+				tr::lng_group_call_enable_messages(),
+				st::groupCallSettingsButton)))
 		: nullptr;
+	const auto enableMessages = enableMessagesWrap
+		? enableMessagesWrap->entity()->toggleOn(
+			rpl::single(messagesEnabled))
+		: nullptr;
+	if (enableMessagesWrap) {
+		enableMessagesWrap->toggleOn(
+			peer->session().appConfig().value(
+			) | rpl::map(commentsPolicyAllowed)
+			| rpl::distinct_until_changed());
+		enableMessagesWrap->finishAnimating();
+	}
 	if (addCheck || addMessages) {
 		Ui::AddSkip(layout);
 	}
@@ -884,6 +908,7 @@ void SettingsBox(
 			SaveCallJoinMuted(peer, id, muteJoined->toggled());
 		}
 		if (canChangeMessagesEnabled
+			&& commentsPolicyAllowed()
 			&& enableMessages
 			&& enableMessages->toggled() != messagesEnabled) {
 			const auto value = enableMessages->toggled();

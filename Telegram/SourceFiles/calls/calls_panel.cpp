@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "webrtc/webrtc_create_adm.h"
 #include "webrtc/webrtc_environment.h"
+#include "webrtc/webrtc_system_audio_capture.h"
 #include "webrtc/webrtc_video_track.h"
 #include "window/main_window.h"
 #include "window/window_controller.h"
@@ -79,6 +80,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QWindow>
 #include <QtCore/QTimer>
 #include <QtSvg/QSvgRenderer>
+
+#ifdef Q_OS_WIN
+#include <QtCore/QOperatingSystemVersion>
+#endif // Q_OS_WIN
 
 namespace Calls {
 namespace {
@@ -643,11 +648,24 @@ bool Panel::chooseSourceActiveWithAudio() {
 }
 
 bool Panel::chooseSourceWithAudioSupported() {
-	return Webrtc::LoopbackAudioCaptureSupported();
+#ifdef Q_OS_WIN
+	const auto supportsProcessLoopback
+		= (QOperatingSystemVersion::current()
+			>= QOperatingSystemVersion(
+				QOperatingSystemVersion::Windows,
+				10,
+				0,
+				20348));
+	return (supportsProcessLoopback
+			&& Webrtc::LoopbackAudioCaptureSupported())
+		|| Webrtc::SystemAudioCaptureSupported();
+#else // Q_OS_WIN
+	return Webrtc::SystemAudioCaptureSupported();
+#endif // Q_OS_WIN
 }
 
 rpl::lifetime &Panel::chooseSourceInstanceLifetime() {
-	return lifetime();
+	return _chooseSourceLifetime;
 }
 
 rpl::producer<bool> Panel::startOutgoingRequests() const {
@@ -660,6 +678,15 @@ rpl::producer<bool> Panel::startOutgoingRequests() const {
 void Panel::chooseSourceAccepted(
 		const QString &deviceId,
 		bool withAudio) {
+	if (!_call) {
+		return;
+	} else if (!_user->session().appConfig().get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true)) {
+		_chooseSourceLifetime.destroy();
+		uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+		return;
+	}
 	_call->toggleScreenSharing(deviceId, withAudio);
 }
 
@@ -689,6 +716,7 @@ void Panel::refreshIncomingGeometry() {
 
 void Panel::reinitWithCall(Call *call) {
 	_callLifetime.destroy();
+	_chooseSourceLifetime.destroy();
 	_rateNameFade.stop();
 	_rateCall = nullptr;
 	_rateClose = nullptr;
@@ -712,6 +740,12 @@ void Panel::reinitWithCall(Call *call) {
 
 	_user = _call->user();
 
+	_call->screenShareRevoked(
+	) | rpl::on_next([=] {
+		_chooseSourceLifetime.destroy();
+		uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+	}, _callLifetime);
+
 	_user->session().appConfig().refreshed(
 	) | rpl::on_next([=] {
 		if (!_call) {
@@ -723,10 +757,34 @@ void Panel::reinitWithCall(Call *call) {
 			_call->toggleCameraSharing(false);
 			uiShow()->showToast(u"管理员已关闭视频通话功能"_q);
 		}
-		if (!_call->screenSharingDeviceId().isEmpty()
-			&& !cfg.get<bool>(u"fdb_allow_screen_share"_q, true)) {
-			_call->toggleScreenSharing(std::nullopt);
-			uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+		const auto allowScreenShare = cfg.get<bool>(
+			u"fdb_allow_screen_share"_q,
+			true);
+		if (!allowScreenShare) {
+			_chooseSourceLifetime.destroy();
+			if (!_call->screenSharingDeviceId().isEmpty()
+				|| _call->screenSharingWithAudio()) {
+				_call->toggleScreenSharing(std::nullopt);
+				uiShow()->showToast(u"管理员已关闭屏幕共享功能"_q);
+			}
+		}
+		const auto state = _call->state();
+		const auto isBusy = (state == State::Busy);
+		const auto isWaitingUser = (state == State::WaitingUserConfirmation);
+		const auto incomingWaiting = _call->isIncomingWaiting();
+		const auto ending = (state == State::HangingUp)
+			|| (state == State::MigrationHangingUp)
+			|| (state == State::Ended)
+			|| (state == State::EndedByOtherDevice)
+			|| (state == State::FailedHangingUp)
+			|| (state == State::Failed);
+		if (!ending && !_rateCall) {
+			_screencast->toggle(
+				!(isBusy || isWaitingUser || incomingWaiting)
+					&& allowScreenShare,
+				window()->isHidden()
+					? anim::type::instant
+					: anim::type::normal);
 		}
 	}, _callLifetime);
 
@@ -1887,7 +1945,10 @@ void Panel::stateChanged(State state) {
 		toggleButton(_mute, !isWaitingUser);
 		toggleButton(
 			_screencast,
-			!(isBusy || isWaitingUser || incomingWaiting));
+			!(isBusy || isWaitingUser || incomingWaiting)
+				&& _user->session().appConfig().get<bool>(
+					u"fdb_allow_screen_share"_q,
+					true));
 		toggleButton(_addPeople, !isWaitingUser && _conferenceSupported);
 		const auto hangupShown = !_decline->toggled()
 			&& !_cancel->toggled();

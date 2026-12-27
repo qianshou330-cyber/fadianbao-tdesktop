@@ -10,7 +10,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_compose_with_ai.h"
 #include "apiwrap.h"
 #include "boxes/create_ai_tone_box.h"
-#include "boxes/premium_preview_box.h"
 #include "boxes/share_box.h"
 #include "chat_helpers/compose/compose_show.h"
 #include "chat_helpers/stickers_lottie.h"
@@ -39,10 +38,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_check_item.h"
-#include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_shortcuts.h"
 #include "spellcheck/platform/platform_language.h"
-#include "ui/boxes/about_cocoon_box.h"
 #include "ui/boxes/choose_language_box.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -51,8 +48,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/skeleton_animation.h"
 #include "ui/layers/generic_box.h"
-#include "ui/text/custom_emoji_helper.h"
-#include "ui/text/custom_emoji_text_badge.h"
 #include "ui/text/text_extended_data.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/fields/input_field.h"
@@ -102,6 +97,12 @@ enum class CardState {
 	Ready,
 	Failed,
 };
+
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
 
 [[nodiscard]] QColor ComposeAiColorWithAlpha(
 		const style::color &color,
@@ -548,6 +549,7 @@ public:
 	void selectToneById(uint64 id);
 	void generateFromPrompt();
 	void start();
+	void cancelRequest();
 
 protected:
 	int resizeGetHeight(int newWidth) override;
@@ -559,7 +561,6 @@ private:
 	void setMode(ComposeAiMode mode);
 	void updateTitles();
 	void updatePinnedTabs(anim::type animated);
-	void cancelRequest();
 	void request();
 	void requestRich(Api::ComposeWithAi::Request &&request);
 	void resetState(CardState state);
@@ -612,6 +613,7 @@ private:
 	bool _emojify = false;
 	CardState _state = CardState::Waiting;
 	mtpRequestId _requestId = 0;
+	bool _requestIsRich = false;
 	int _requestToken = 0;
 	TextWithEntities _result;
 	std::shared_ptr<const Iv::RichPage> _richResult;
@@ -1586,6 +1588,10 @@ const Data::AiComposeTone *ComposeAiContent::toneByTabIndex(int index) const {
 }
 
 void ComposeAiContent::refreshTones() {
+	if (!AiComposeAllowed(_session)) {
+		cancelRequest();
+		return;
+	}
 	auto previousKey = QString();
 	auto hadSelection = false;
 	if (_styleIndex >= 0 && _styleIndex < int(_tones.size())) {
@@ -1671,35 +1677,45 @@ void ComposeAiContent::refreshLayout() {
 }
 
 void ComposeAiContent::chooseLanguage() {
-	if (_mode != ComposeAiMode::Translate) {
+	if (_mode != ComposeAiMode::Translate || !AiComposeAllowed(_session)) {
 		return;
 	}
-	const auto weak = QPointer<ComposeAiContent>(this);
+	const auto weak = base::make_weak(this);
 	const auto session = _session;
+	const auto currentTo = _to;
 	const auto styles = _translateStylesData;
+	const auto stylesCount = int(styles.size());
 	const auto selectedStyle = std::make_shared<int>(_translateStyleIndex);
-	_box->uiShow()->showBox(Box([=](not_null<Ui::GenericBox*> box) {
-		const auto apply = [=](LanguageId id, int styleIndex) {
-			if (!weak) {
+	_box->uiShow()->showBox(Box([weak, session, currentTo, styles, stylesCount, selectedStyle](
+			not_null<Ui::GenericBox*> box) {
+		session->appConfig().refreshed(
+		) | rpl::on_next(crl::guard(box, [box, session] {
+			if (!AiComposeAllowed(session)) {
+				box->closeBox();
+			}
+		}), box->lifetime());
+		const auto apply = [weak, session](LanguageId id, int styleIndex) {
+			const auto strong = weak.get();
+			if (!strong || !AiComposeAllowed(session)) {
 				return;
 			}
-			weak->_to = id;
-			if (const auto count = int(weak->_translateStylesData.size())) {
-				weak->_translateStyleIndex = std::clamp(styleIndex, 0, count - 1);
+			strong->_to = id;
+			if (const auto count = int(strong->_translateStylesData.size())) {
+				strong->_translateStyleIndex = std::clamp(styleIndex, 0, count - 1);
 			}
-			weak->updateTitles();
-			weak->request();
+			strong->updateTitles();
+			strong->request();
 		};
 		Ui::ChooseLanguageBox(
 			box,
 			tr::lng_languages(),
-			[=](std::vector<LanguageId> ids) {
+			[apply, selectedStyle](std::vector<LanguageId> ids) {
 				if (ids.empty()) {
 					return;
 				}
 				apply(ids.front(), *selectedStyle);
 			},
-			{ _to },
+			{ currentTo },
 			false,
 			nullptr);
 		const auto bottom = box->setPinnedToBottomContent(
@@ -1717,15 +1733,19 @@ void ComposeAiContent::chooseLanguage() {
 				(skip - st::aiComposeStyleTabsPadding.right()),
 				0));
 		tabs->setPaintOuterCorners(false);
-		tabs->setChangedCallback([=](int index) {
-			if (index >= 0 && index < int(styles.size())) {
+		tabs->setChangedCallback([weak, box, stylesCount, selectedStyle, apply](int index) {
+			if (index >= 0 && index < stylesCount) {
 				*selectedStyle = index;
-				apply(_to, index);
+				if (const auto strong = weak.get()) {
+					apply(strong->_to, index);
+				}
 				box->closeBox();
 			}
 		});
-		tabs->setActive(std::clamp(*selectedStyle, 0, int(styles.size()) - 1));
-		tabs->scrollToActive();
+		if (stylesCount > 0) {
+			tabs->setActive(std::clamp(*selectedStyle, 0, stylesCount - 1));
+			tabs->scrollToActive();
+		}
 	}));
 }
 
@@ -1797,18 +1817,25 @@ void ComposeAiContent::updatePinnedTabs(anim::type animated) {
 
 void ComposeAiContent::cancelRequest() {
 	++_requestToken;
-	if (_requestId) {
-		if (_richSource) {
-			_session->api().request(_requestId).cancel();
+	if (const auto requestId = base::take(_requestId)) {
+		if (base::take(_requestIsRich)) {
+			_session->api().request(requestId).cancel();
 		} else {
-			_session->api().composeWithAi().cancel(_requestId);
+			_session->api().composeWithAi().cancel(requestId);
 		}
-		_requestId = 0;
+	} else {
+		_requestIsRich = false;
 	}
 }
 
 void ComposeAiContent::request() {
 	cancelRequest();
+	if (!AiComposeAllowed(_session)) {
+		if (_state != CardState::Waiting) {
+			resetState(CardState::Waiting);
+		}
+		return;
+	}
 	const auto styleWaiting = _promptSelected
 		? _promptApplied.isEmpty()
 		: (_styleIndex < 0 && !_emojify);
@@ -1855,6 +1882,7 @@ void ComposeAiContent::request() {
 	}
 	const auto token = ++_requestToken;
 	const auto weak = QPointer<ComposeAiContent>(this);
+	_requestIsRich = false;
 	_requestId = _session->api().composeWithAi().request(
 		std::move(request),
 		[=](Api::ComposeWithAi::Result &&result) {
@@ -1862,6 +1890,7 @@ void ComposeAiContent::request() {
 				return;
 			}
 			weak->_requestId = 0;
+			weak->_requestIsRich = false;
 			weak->applyResult(std::move(result));
 		},
 		[=](const MTP::Error &error) {
@@ -1869,6 +1898,7 @@ void ComposeAiContent::request() {
 				return;
 			}
 			weak->_requestId = 0;
+			weak->_requestIsRich = false;
 			if (MTP::IgnoreError(error)) {
 				weak->resetState(CardState::Waiting);
 				return;
@@ -1878,6 +1908,13 @@ void ComposeAiContent::request() {
 }
 
 void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {
+	if (!AiComposeAllowed(_session)) {
+		cancelRequest();
+		if (_state != CardState::Waiting) {
+			resetState(CardState::Waiting);
+		}
+		return;
+	}
 	const auto source = promptRichSource();
 	const auto serialized = Iv::SerializeInputRichMessage(
 		_session,
@@ -1905,6 +1942,7 @@ void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {
 	}
 	const auto token = ++_requestToken;
 	const auto weak = QPointer<ComposeAiContent>(this);
+	_requestIsRich = true;
 	_requestId = _session->api().request(
 		MTPmessages_ComposeRichMessageWithAI(
 			MTP_flags(flags),
@@ -1918,6 +1956,7 @@ void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {
 			return;
 		}
 		weak->_requestId = 0;
+		weak->_requestIsRich = false;
 		const auto &message = result.data().vresult();
 		auto page = Iv::ParseRichPage(weak->_session, message);
 		if (!weak->_richSource) {
@@ -1940,6 +1979,7 @@ void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {
 			return;
 		}
 		weak->_requestId = 0;
+		weak->_requestIsRich = false;
 		if (MTP::IgnoreError(error)) {
 			weak->resetState(CardState::Waiting);
 			return;
@@ -2208,12 +2248,19 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 	box->setNoContentMargin(true);
 	box->setWidth(st::boxWideWidth);
 	const auto session = args.session;
+	const auto isAiComposeAllowed = [=] {
+		return AiComposeAllowed(session);
+	};
 	box->addTopButton(st::aiComposeBoxClose, [=] {
 		box->closeBox();
 	})->setAccessibleName(tr::lng_close(tr::now));
-	box->addTopButton(st::aiComposeBoxInfoButton, [=] {
-		box->uiShow()->show(Box(Ui::AboutCocoonBox));
-	})->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
+	if (!isAiComposeAllowed()) {
+		crl::on_main(box, [=] {
+			box->uiShow()->showToast(u"管理员未开启 AI 写作功能"_q);
+			box->closeBox();
+		});
+		return;
+	}
 
 	const auto body = box->verticalLayout();
 	const auto tabsSkip = QMargins(0, 0, 0, st::aiComposeBoxStyleTabsSkip);
@@ -2225,6 +2272,19 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 	const auto content = body->add(
 		object_ptr<ComposeAiContent>(box, box, args),
 		st::aiComposeContentMargin);
+	const auto show = box->uiShow();
+	const auto weakBox = base::make_weak(box);
+	const auto weakContent = base::make_weak(content);
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (!isAiComposeAllowed()) {
+			if (const auto strong = weakContent.get()) {
+				strong->cancelRequest();
+			}
+			show->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+		}
+	}), box->lifetime());
 	const auto contextMenu = box->lifetime().make_state<
 		base::unique_qptr<Ui::PopupMenu>>();
 	const auto panelHolder = box->lifetime().make_state<
@@ -2372,6 +2432,9 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 
 	session->data().aiComposeTones().updated(
 	) | rpl::on_next([=] {
+		if (!isAiComposeAllowed()) {
+			return;
+		}
 		content->refreshTones();
 		rebuildStylesWrap();
 	}, box->lifetime());
@@ -2394,26 +2457,74 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 	auto premiumFlooded = std::make_shared<bool>(false);
 	auto sendButton = std::make_shared<QPointer<Ui::SendButton>>();
 
-	const auto applyAndClose = [=] {
-		if (!content->hasResult()) {
+	const auto applyAndClose = [
+		show,
+		weakBox,
+		weakContent,
+		isAiComposeAllowed,
+		applyRich = args.applyRich,
+		apply = args.apply
+	] {
+		const auto strongBox = weakBox.get();
+		const auto strongContent = weakContent.get();
+		if (!isAiComposeAllowed()) {
+			if (strongContent) {
+				strongContent->cancelRequest();
+			}
+			if (show) {
+				show->showToast(u"管理员已关闭 AI 写作功能"_q);
+			}
+			if (strongBox) {
+				strongBox->closeBox();
+			}
 			return;
 		}
-		if (args.applyRich) {
-			args.applyRich(content->richResult());
-		} else {
-			args.apply(TextWithEntities(content->result()));
+		if (!strongBox || !strongContent || !strongContent->hasResult()) {
+			return;
 		}
-		box->closeBox();
+		if (applyRich) {
+			applyRich(strongContent->richResult());
+		} else if (apply) {
+			apply(TextWithEntities(strongContent->result()));
+		}
+		if (const auto closing = weakBox.get()) {
+			closing->closeBox();
+		}
 	};
-	const auto sendResult = [=](Api::SendOptions options) {
-		if (!args.send || !content->hasResult()) {
+	const auto sendResult = [
+		show,
+		weakBox,
+		weakContent,
+		isAiComposeAllowed,
+		send = args.send
+	](Api::SendOptions options) {
+		const auto strongBox = weakBox.get();
+		const auto strongContent = weakContent.get();
+		if (!isAiComposeAllowed()) {
+			if (strongContent) {
+				strongContent->cancelRequest();
+			}
+			if (show) {
+				show->showToast(u"管理员已关闭 AI 写作功能"_q);
+			}
+			if (strongBox) {
+				strongBox->closeBox();
+			}
 			return;
 		}
-		args.send(
-			TextWithEntities(content->result()),
+		if (!strongBox
+			|| !strongContent
+			|| !send
+			|| !strongContent->hasResult()) {
+			return;
+		}
+		send(
+			TextWithEntities(strongContent->result()),
 			options,
-			crl::guard(box, [=] {
-				box->closeBox();
+			crl::guard(strongBox, [weakBox] {
+				if (const auto strong = weakBox.get()) {
+					strong->closeBox();
+				}
 			}));
 	};
 	const auto loadingShown = [=] {
@@ -2461,37 +2572,13 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 		box->addTopButton(st::aiComposeBoxClose, [=] {
 			box->closeBox();
 		})->setAccessibleName(tr::lng_close(tr::now));
-		box->addTopButton(st::aiComposeBoxInfoButton, [=] {
-			box->uiShow()->show(Box(Ui::AboutCocoonBox));
-		})->setAccessibleName(tr::lng_sr_ai_compose_info(tr::now));
 
 		if (*premiumFlooded) {
-			auto helper = Ui::Text::CustomEmojiHelper();
-			const auto badge = helper.paletteDependent(
-				Ui::Text::CustomEmojiTextBadge(
-					u"x50"_q,
-					st::aiComposeBadge,
-					st::aiComposeBadgeMargin));
 			const auto btn = addApplyButton(
 				*boxStyleNoSend,
-				tr::lng_ai_compose_increase_limit(), nullptr);
-			btn->setContext(helper.context());
-			btn->setText(rpl::single(
-				tr::lng_ai_compose_increase_limit(tr::now, tr::marked)
-					.append(' ')
-					.append(badge)));
-			const auto resolve = ChatHelpers::ResolveWindowDefault();
-			const auto close = crl::guard(box, [=] {
-				box->closeBox();
-			});
-			btn->setClickedCallback([=] {
-				if (const auto controller = resolve(session)) {
-					ShowPremiumPreviewBox(
-						controller,
-						PremiumFeature::AiCompose);
-				}
-				close();
-			});
+				rpl::single(u"今日 AI 写作次数已达上限"_q),
+				nullptr);
+			disableButton(btn);
 		} else if (content->mode() == ComposeAiMode::Style
 				&& content->promptSelected()
 				&& !content->hasResult()) {
@@ -2534,13 +2621,13 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 							+ st::aiComposeSendButtonSkip,
 						geometry.y() + (geometry.height() - size) / 2);
 				}, send->lifetime());
-				send->setClickedCallback([=] {
+				send->setClickedCallback([sendResult] {
 					sendResult({});
 				});
 				if (args.setupMenu) {
 					args.setupMenu(
 						send,
-						[=](Api::SendOptions options) {
+						[sendResult](Api::SendOptions options) {
 							sendResult(options);
 						});
 				}
@@ -2585,22 +2672,27 @@ void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args) {
 void ShowComposeAiBox(
 		std::shared_ptr<Ui::Show> show,
 		ComposeAiBoxArgs &&args) {
+	if (!AiComposeAllowed(args.session)) {
+		if (show) {
+			show->showToast(u"管理员未开启 AI 写作功能"_q);
+		}
+		return;
+	}
 	show->show(Box(ComposeAiBox, std::move(args)));
 }
 
 void ShowComposeAiError(
 		std::shared_ptr<Main::SessionShow> show,
 		const QString &error) {
-	if (error == u"AICOMPOSE_FLOOD_PREMIUM"_q) {
-		Settings::ShowPremiumPromoToast(
-			show,
-			ChatHelpers::ResolveWindowDefault(),
-			tr::lng_ai_compose_flood_text(
-				tr::now,
-				lt_link,
-				tr::link(tr::lng_ai_compose_flood_link(tr::now, tr::bold)),
-				tr::rich),
-			u"ai_compose"_q);
+	if (error == u"AI_COMPOSE_DISABLED"_q) {
+		show->showToast(u"管理员已关闭 AI 写作功能"_q);
+	} else if (error == u"AICOMPOSE_FLOOD_PREMIUM"_q
+		|| error.startsWith(u"FLOOD_WAIT_"_q)
+		|| error == u"AI_RATE_LIMITED"_q) {
+		show->showToast(u"今日 AI 写作次数已达上限，请明天再试"_q);
+	} else if (error == u"AICOMPOSE_TONES_LIMIT"_q
+		|| error == u"TONES_LIMIT_EXCEEDED"_q) {
+		show->showToast(u"已达自定义风格数量上限"_q);
 	} else if (error == u"INPUT_TEXT_TOO_LONG"_q) {
 		show->showToast(tr::lng_ai_compose_error_too_long(tr::now));
 	} else {

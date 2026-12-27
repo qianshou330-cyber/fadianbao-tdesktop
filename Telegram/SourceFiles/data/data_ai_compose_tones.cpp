@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
 #include "data/data_session.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 
 namespace Data {
@@ -17,12 +18,36 @@ namespace {
 
 constexpr auto kRefreshInterval = 3600 * crl::time(1000);
 
+[[nodiscard]] bool AiComposeEnabled(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
+
 } // namespace
 
 AiComposeTones::AiComposeTones(not_null<Main::Session*> session)
 : _session(session)
 , _refreshTimer([=] { refresh(); }) {
-	refresh();
+	_session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (!AiComposeEnabled(_session)) {
+			_pendingRefresh = PendingRefresh::None;
+			if (const auto id = base::take(_refreshRequestId)) {
+				_session->api().request(id).cancel();
+			}
+			_hash = 0;
+			if (!_list.empty()) {
+				_list.clear();
+				_updates.fire({});
+			}
+		} else if (_list.empty()) {
+			refreshWithHash(0);
+		}
+	}, _lifetime);
+	if (AiComposeEnabled(_session)) {
+		refresh();
+	}
 	_refreshTimer.callEach(kRefreshInterval);
 }
 
@@ -31,6 +56,18 @@ void AiComposeTones::refresh() {
 }
 
 void AiComposeTones::refreshWithHash(uint64 hash) {
+	if (!AiComposeEnabled(_session)) {
+		_pendingRefresh = PendingRefresh::None;
+		if (const auto id = base::take(_refreshRequestId)) {
+			_session->api().request(id).cancel();
+		}
+		_hash = 0;
+		if (!_list.empty()) {
+			_list.clear();
+			_updates.fire({});
+		}
+		return;
+	}
 	if (_refreshRequestId) {
 		if (hash == 0) {
 			_pendingRefresh = PendingRefresh::Full;
@@ -108,6 +145,14 @@ void AiComposeTones::create(
 		bool displayAuthor,
 		Fn<void(AiComposeTone)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeEnabled(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	using Flag = MTPaicompose_CreateTone::Flag;
 	auto flags = MTPaicompose_CreateTone::Flags(0);
 	if (displayAuthor) {
@@ -142,6 +187,14 @@ void AiComposeTones::update(
 		std::optional<bool> displayAuthor,
 		Fn<void(AiComposeTone)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeEnabled(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	using Flag = MTPaicompose_UpdateTone::Flag;
 	auto flags = MTPaicompose_UpdateTone::Flags(0);
 	if (displayAuthor) {
@@ -186,6 +239,14 @@ void AiComposeTones::save(
 		bool unsave,
 		Fn<void()> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeEnabled(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	_session->api().request(MTPaicompose_SaveTone(
 		toneToMTP(tone),
 		unsave ? MTP_boolTrue() : MTP_boolFalse()
@@ -212,6 +273,9 @@ void AiComposeTones::save(
 void AiComposeTones::remove(
 		const AiComposeTone &tone,
 		Fn<void()> done) {
+	if (!AiComposeEnabled(_session)) {
+		return;
+	}
 	const auto toneCopy = tone;
 	_session->api().request(MTPaicompose_DeleteTone(
 		toneToMTP(tone)
@@ -234,6 +298,14 @@ void AiComposeTones::resolve(
 		const QString &slug,
 		Fn<void(AiComposeTone)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeEnabled(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	_session->api().request(MTPaicompose_GetTone(
 		MTP_inputAiComposeToneSlug(MTP_string(slug))
 	)).done([=](const MTPaicompose_Tones &result) {
@@ -268,6 +340,14 @@ void AiComposeTones::getToneExample(
 		int num,
 		Fn<void(AiComposeToneExample)> done,
 		Fn<void(const MTP::Error &)> fail) {
+	if (!AiComposeEnabled(_session)) {
+		if (fail) {
+			fail(MTP::Error::Local(
+				"AI_COMPOSE_DISABLED",
+				"AI compose is disabled."));
+		}
+		return;
+	}
 	_session->api().request(MTPaicompose_GetToneExample(
 		toneToMTP(tone),
 		MTP_int(num)

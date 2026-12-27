@@ -2205,6 +2205,10 @@ Poll::Poll(
 		_headerPart->updateDescription();
 	}
 	history()->owner().registerPollView(_poll, _parent);
+	_poll->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		history()->owner().requestViewResize(_parent);
+	}, _lifetime);
 }
 
 QSize Poll::countOptimalSize() {
@@ -2358,6 +2362,9 @@ bool Poll::inlineFooter() const {
 
 bool Poll::canAddOption() const {
 	return (_parent->context() != Context::MediaEditor)
+		&& _poll->session().appConfig().get<bool>(
+			u"fdb_allow_poll_extensions"_q,
+			true)
 		&& (_flags & PollData::Flag::OpenAnswers)
 		&& !(_flags & PollData::Flag::Closed)
 		&& !_parent->data()->Has<HistoryMessageForwarded>()

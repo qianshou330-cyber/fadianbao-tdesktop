@@ -112,6 +112,7 @@ private:
 	rpl::event_stream<> _updates;
 	base::Timer _refreshTimer;
 	PendingRefresh _pendingRefresh = PendingRefresh::None;
+	rpl::lifetime _lifetime;
 
 };
 

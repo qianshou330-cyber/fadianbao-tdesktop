@@ -15,8 +15,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/chat/attach/attach_prepare.h"
+#include "ui/layers/show.h"
 #include "ui/text/text.h"
 #include "ui/text/text_entity.h"
 #include "ui/widgets/fields/input_field.h"
@@ -33,10 +35,21 @@ base::options::toggle HideAiButtonOption({
 	.description = "Hide the AI Tools button in message compose fields.",
 });
 
+namespace {
+
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
+
+} // namespace
+
 bool HasEnoughLinesForAi(
 		not_null<Main::Session*> session,
 		not_null<Ui::InputField*> field) {
 	if (HideAiButtonOption.value()
+		|| !AiComposeAllowed(session)
 		|| session->data().aiComposeTones().list().empty()) {
 		return false;
 	}
@@ -165,6 +178,12 @@ auto SetupCaptionAiButton(SetupCaptionAiButtonArgs &&args)
 	button->setAccessibleName(tr::lng_ai_compose_title(tr::now));
 
 	button->setClickedCallback(crl::guard(field, [=] {
+		if (!AiComposeAllowed(session)) {
+			if (show) {
+				show->showToast(u"管理员未开启 AI 写作功能"_q);
+			}
+			return;
+		}
 		const auto textWithTags = field->getTextWithAppliedMarkdown();
 		if (textWithTags.text.isEmpty()) {
 			return;
@@ -202,7 +221,9 @@ auto SetupCaptionAiButton(SetupCaptionAiButtonArgs &&args)
 	rpl::merge(
 		field->heightChanges() | rpl::to_empty,
 		field->changes() | rpl::to_empty,
-		field->shownValue() | rpl::to_empty
+		field->shownValue() | rpl::to_empty,
+		session->appConfig().refreshed(),
+		session->data().aiComposeTones().updated()
 	) | rpl::on_next([=] {
 		updateVisibility();
 	}, button->lifetime());

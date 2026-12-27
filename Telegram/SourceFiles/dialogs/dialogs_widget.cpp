@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "data/components/recent_peers.h"
 #include "data/components/sponsored_messages.h"
+#include "data/notify/data_notify_settings.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -70,6 +71,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "storage/storage_domain.h"
 #include "storage/storage_media_prepare.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/chat/group_call_bar.h"
 #include "ui/chat/more_chats_bar.h"
 #include "ui/chat/requests_bar.h"
@@ -83,6 +85,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/chat_filters_tabs_strip.h"
 #include "ui/widgets/elastic_scroll.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/fade_wrap.h"
@@ -104,6 +107,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_dialogs.h"
 #include "styles/style_dialogs_widget.h"
 #include "styles/style_info.h"
+#include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_window.h"
 
@@ -111,6 +115,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QTextBlock>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTextEdit>
+
+#include <algorithm>
+#include <array>
+#include <memory>
 
 namespace Dialogs {
 namespace {
@@ -541,6 +549,7 @@ Widget::Widget(
 		std::move(fillPasscodeMenu));
 
 	setupMainMenuToggle();
+	setupBatchBar();
 	setupShortcuts();
 	if (_stories) {
 		setupStories();
@@ -1535,6 +1544,443 @@ void Widget::setupSupportMode() {
 	) | rpl::to_empty);
 }
 
+void Widget::setupBatchBar() {
+	_batchBar = base::make_unique_q<Ui::SlideWrap<Ui::RpWidget>>(
+		this,
+		object_ptr<Ui::RpWidget>(this));
+	const auto content = _batchBar->entity();
+	content->resize(content->width(), st::topBarHeight);
+	content->paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		auto p = QPainter(content);
+		p.fillRect(clip, st::topBarBg);
+		p.fillRect(
+			0,
+			content->height() - st::lineWidth,
+			content->width(),
+			st::lineWidth,
+			st::shadowFg);
+	}, content->lifetime());
+
+	_batchCancel = Ui::CreateChild<Ui::IconButton>(
+		content,
+		st::dialogsCancelSearchInPeer);
+	_batchCancel->setAccessibleName(tr::lng_cancel(tr::now));
+	_batchCancel->setClickedCallback([=] {
+		_inner->clearMultiSelection();
+	});
+
+	_batchCount = Ui::CreateChild<Ui::FlatLabel>(
+		content,
+		tr::lng_dialogs_selected_count(
+			lt_count,
+			_inner->selectedCountValue() | tr::to_count()),
+		st::infoTopBarTitle);
+
+	_batchArchive = Ui::CreateChild<Ui::RoundButton>(
+		content,
+		tr::lng_dialogs_batch_archive(),
+		st::dialogsUnconfirmedAuthButton);
+	_batchShouldArchive = true;
+	_batchArchive->setClickedCallback([=] {
+		batchArchiveSelected();
+	});
+
+	_batchMute = Ui::CreateChild<Ui::RoundButton>(
+		content,
+		tr::lng_dialogs_batch_mute(),
+		st::dialogsUnconfirmedAuthButton);
+	_batchShouldMute = true;
+	_batchMute->setClickedCallback([=] {
+		batchMuteSelected();
+	});
+
+	_batchDelete = Ui::CreateChild<Ui::RoundButton>(
+		content,
+		tr::lng_dialogs_batch_delete(),
+		st::dialogsUnconfirmedAuthButtonNo);
+	_batchDelete->setClickedCallback([=] {
+		batchDeleteSelected();
+	});
+
+	content->widthValue(
+	) | rpl::on_next([=](int w) {
+		layoutBatchBar(w);
+	}, content->lifetime());
+
+	rpl::merge(
+		_batchArchive->widthValue(),
+		_batchMute->widthValue(),
+		_batchDelete->widthValue()
+	) | rpl::skip(3) | rpl::on_next([=](int) {
+		if (_batchBar) {
+			layoutBatchBar(_batchBar->entity()->width());
+		}
+	}, _batchBar->lifetime());
+
+	Lang::Updated(
+	) | rpl::on_next([=] {
+		if (_batchCancel) {
+			_batchCancel->setAccessibleName(tr::lng_cancel(tr::now));
+		}
+		if (_batchBar) {
+			layoutBatchBar(_batchBar->entity()->width());
+		}
+	}, _batchBar->lifetime());
+
+	_batchBar->toggle(false, anim::type::instant);
+	_batchBar->toggleOn(
+		_inner->selectedCountValue() | rpl::map([](int count) {
+			return count > 0;
+		}));
+
+	_inner->selectedCountValue(
+	) | rpl::on_next([=](int count) {
+		if (count > 0) {
+			updateBatchBarActions();
+			if (_batchBar) {
+				_batchBar->raise();
+			}
+		}
+	}, _inner->lifetime());
+
+	_inner->batchArchiveRequests(
+	) | rpl::on_next([=] {
+		batchArchiveSelected();
+	}, _inner->lifetime());
+
+	_inner->batchMuteRequests(
+	) | rpl::on_next([=] {
+		batchMuteSelected();
+	}, _inner->lifetime());
+
+	_inner->batchDeleteRequests(
+	) | rpl::on_next([=] {
+		batchDeleteSelected();
+	}, _inner->lifetime());
+
+	session().changes().peerUpdates(
+		Data::PeerUpdate::Flag::Notifications
+	) | rpl::on_next([=](const Data::PeerUpdate &update) {
+		if (_inner->hasSelectedRows()) {
+			if (const auto history = session().data().historyLoaded(
+					update.peer)) {
+				if (_inner->isRowSelected(Dialogs::Key(history))) {
+					updateBatchBarActions();
+				}
+			}
+		}
+	}, _inner->lifetime());
+
+	session().changes().historyUpdates(
+		Data::HistoryUpdate::Flag::Folder
+	) | rpl::on_next([=](const Data::HistoryUpdate &update) {
+		if (_inner->hasSelectedRows()
+			&& _inner->isRowSelected(Dialogs::Key(update.history))) {
+			updateBatchBarActions();
+		}
+	}, _inner->lifetime());
+}
+
+void Widget::layoutBatchBar(int width) {
+	if (!_batchBar
+		|| !_batchCancel
+		|| !_batchCount
+		|| !_batchArchive
+		|| !_batchMute
+		|| !_batchDelete
+		|| width <= 0) {
+		return;
+	}
+	const auto h = st::topBarHeight;
+	const auto rightPad = 8;
+	const auto gap = 4;
+	const auto cancelLeft = 2;
+	const auto labelLeft = cancelLeft + _batchCancel->width() + 2;
+	struct ButtonEntry {
+		Ui::RoundButton *button = nullptr;
+		bool available = false;
+	};
+	const auto buttons = std::array<ButtonEntry, 3>{{
+		{ _batchArchive, _batchArchiveAvailable },
+		{ _batchMute, _batchMuteAvailable },
+		{ _batchDelete, _batchDeleteAvailable },
+	}};
+	auto buttonsWidth = 0;
+	auto visibleCount = 0;
+	for (const auto &entry : buttons) {
+		if (entry.available) {
+			if (visibleCount > 0) {
+				buttonsWidth += gap;
+			}
+			buttonsWidth += entry.button->width();
+			++visibleCount;
+		}
+	}
+	if ((width <= _narrowWidth)
+		|| (width < labelLeft + buttonsWidth + rightPad)) {
+		_batchCancel->moveToLeft(
+			(width - _batchCancel->width()) / 2,
+			(h - _batchCancel->height()) / 2,
+			width);
+		_batchCount->hide();
+		_batchArchive->hide();
+		_batchMute->hide();
+		_batchDelete->hide();
+		return;
+	}
+	_batchCount->show();
+	for (const auto &entry : buttons) {
+		entry.button->setVisible(entry.available);
+	}
+	const auto cancelTop = (h - _batchCancel->height()) / 2;
+	_batchCancel->moveToLeft(cancelLeft, cancelTop, width);
+
+	const auto availableSingle = width
+		- labelLeft
+		- buttonsWidth
+		- rightPad
+		- 6;
+	if (availableSingle >= 72) {
+		_batchCount->resizeToWidth(availableSingle);
+		_batchCount->moveToLeft(
+			labelLeft,
+			(h - _batchCount->height()) / 2,
+			width);
+		auto right = rightPad;
+		for (auto i = int(buttons.size()) - 1; i >= 0; --i) {
+			const auto &entry = buttons[i];
+			if (!entry.available) {
+				continue;
+			}
+			entry.button->moveToRight(
+				right,
+				(h - entry.button->height()) / 2,
+				width);
+			right += entry.button->width() + gap;
+		}
+	} else {
+		const auto labelWidth = std::max(0, width - labelLeft - rightPad);
+		_batchCount->resizeToWidth(labelWidth);
+		_batchCount->moveToLeft(labelLeft, 4, width);
+		auto right = rightPad;
+		for (auto i = int(buttons.size()) - 1; i >= 0; --i) {
+			const auto &entry = buttons[i];
+			if (!entry.available) {
+				continue;
+			}
+			entry.button->moveToRight(
+				right,
+				h - entry.button->height() - 3,
+				width);
+			right += entry.button->width() + gap;
+		}
+	}
+}
+
+void Widget::updateBatchBarActions() {
+	if (!_batchBar) {
+		return;
+	}
+	const auto batch = _inner->batchActionsState();
+	_batchArchiveAvailable = batch.archiveAvailable;
+	_batchMuteAvailable = batch.muteAvailable;
+	_batchDeleteAvailable = batch.deleteAvailable;
+
+	if (!_batchShouldArchive || (*_batchShouldArchive != batch.shouldArchive)) {
+		_batchShouldArchive = batch.shouldArchive;
+		_batchArchive->setText(batch.shouldArchive
+			? tr::lng_dialogs_batch_archive()
+			: tr::lng_dialogs_batch_unarchive());
+	}
+	if (!_batchShouldMute || (*_batchShouldMute != batch.shouldMute)) {
+		_batchShouldMute = batch.shouldMute;
+		_batchMute->setText(batch.shouldMute
+			? tr::lng_dialogs_batch_mute()
+			: tr::lng_dialogs_batch_unmute());
+	}
+
+	layoutBatchBar(_batchBar->entity()->width());
+}
+
+void Widget::batchArchiveSelected() {
+	const auto keys = _inner->selectedKeys();
+	auto targets = std::vector<not_null<History*>>();
+	auto archive = false;
+	for (const auto &key : keys) {
+		const auto history = key.history();
+		if (!history || !InnerWidget::CanBatchArchive(history)) {
+			continue;
+		}
+		targets.push_back(history);
+		if (!history->folder()) {
+			archive = true;
+		}
+	}
+	_inner->clearMultiSelection();
+	if (targets.empty()) {
+		return;
+	}
+	const auto weak = base::make_weak(this);
+	const auto toastShown = std::make_shared<bool>(false);
+	for (const auto &history : targets) {
+		if ((history->folder() != nullptr) != archive) {
+			history->session().api().toggleHistoryArchived(
+				history,
+				archive,
+				[weak, toastShown, archive] {
+					if (*toastShown) {
+						return;
+					}
+					*toastShown = true;
+					if (const auto strong = weak.get()) {
+						strong->controller()->showToast(archive
+							? tr::lng_archived_added(tr::now)
+							: tr::lng_archived_removed(tr::now));
+					}
+				});
+		}
+	}
+}
+
+void Widget::batchMuteSelected() {
+	const auto keys = _inner->selectedKeys();
+	auto targets = std::vector<not_null<PeerData*>>();
+	auto &notify = session().data().notifySettings();
+	auto mute = false;
+	for (const auto &key : keys) {
+		const auto history = key.history();
+		if (!history || history->peer->isSelf()) {
+			continue;
+		}
+		const auto peer = history->peer;
+		targets.push_back(peer);
+		if (!notify.isMuted(peer)) {
+			mute = true;
+		}
+	}
+	_inner->clearMultiSelection();
+	for (const auto &peer : targets) {
+		notify.update(
+			peer,
+			mute
+				? Data::MuteValue{ .forever = true }
+				: Data::MuteValue{ .unmute = true });
+	}
+}
+
+void Widget::batchDeleteSelected() {
+	if (controller()->showFrozenError()) {
+		return;
+	}
+	const auto keys = _inner->selectedKeys();
+	const auto allowClearHistory = session().appConfig().get<bool>(
+		u"fdb_allow_clear_history"_q,
+		true);
+	auto targets = std::vector<not_null<PeerData*>>();
+	auto skippedByPolicy = false;
+	auto skippedCreatorOwned = false;
+	for (const auto &key : keys) {
+		const auto history = key.history();
+		if (!history || history->peer->isSelf()) {
+			continue;
+		}
+		const auto peer = history->peer;
+		if (InnerWidget::IsCreatorOwned(peer)) {
+			skippedCreatorOwned = true;
+			continue;
+		}
+		if (!peer->isChannel() && !allowClearHistory) {
+			skippedByPolicy = true;
+			continue;
+		}
+		targets.push_back(peer);
+	}
+	if (targets.empty()) {
+		if (skippedByPolicy && skippedCreatorOwned) {
+			controller()->showToast(
+				u"管理员已关闭清空/删除聊天记录功能；群主或频道主创建的群组/频道请单独进入会话转让或解散"_q);
+		} else if (skippedByPolicy) {
+			controller()->showToast(u"管理员已关闭清空/删除聊天记录功能"_q);
+		} else if (skippedCreatorOwned) {
+			controller()->showToast(
+				u"群主或频道主创建的群组/频道请单独进入会话转让或解散"_q);
+		}
+		return;
+	}
+	const auto count = int(targets.size());
+	auto text = tr::lng_dialogs_selected_count(
+		tr::now,
+		lt_count,
+		count)
+		+ u"\n确定要删除或退出这些会话吗？"_q;
+	if (skippedCreatorOwned) {
+		text += u"\n（群主或频道主创建的群组/频道已自动跳过，请单独进入会话转让或解散）"_q;
+	}
+	const auto weak = base::make_weak(this);
+	auto confirmed = [weak, peers = std::move(targets), skippedCreatorOwned](
+			Fn<void()> close) {
+		close();
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		strong->_inner->clearMultiSelection();
+		auto &api = strong->session().api();
+		const auto allowClear = strong->session().appConfig().get<bool>(
+			u"fdb_allow_clear_history"_q,
+			true);
+		auto blockedByClearPolicy = false;
+		auto skippedCreator = skippedCreatorOwned;
+		for (const auto &peer : peers) {
+			if (peer->isSelf()) {
+				continue;
+			}
+			if (InnerWidget::IsCreatorOwned(peer)) {
+				skippedCreator = true;
+				continue;
+			}
+			if (const auto channel = peer->asChannel()) {
+				Core::App().closeChatFromWindows(peer);
+				channel->ptsSetWaitingForShortPoll(-1);
+				api.leaveChannel(channel);
+				strong->session().data().deleteConversationLocally(peer);
+			} else if (allowClear) {
+				Core::App().closeChatFromWindows(peer);
+				api.deleteConversation(peer, false);
+			} else {
+				blockedByClearPolicy = true;
+			}
+		}
+		if (blockedByClearPolicy && skippedCreator) {
+			strong->controller()->showToast(
+				u"管理员已关闭清空/删除聊天记录功能；群主或频道主创建的群组/频道请单独进入会话转让或解散"_q);
+		} else if (blockedByClearPolicy) {
+			strong->controller()->showToast(
+				u"管理员已关闭清空/删除聊天记录功能"_q);
+		} else if (skippedCreator) {
+			strong->controller()->showToast(
+				u"群主或频道主创建的群组/频道请单独进入会话转让或解散"_q);
+		}
+	};
+	controller()->show(Ui::MakeConfirmBox({
+		.text = text,
+		.confirmed = std::move(confirmed),
+		.confirmText = tr::lng_dialogs_batch_delete(),
+		.confirmStyle = &st::attentionBoxButton,
+	}));
+}
+
+bool Widget::hasMultiSelection() const {
+	return _inner && _inner->hasSelectedRows();
+}
+
+void Widget::clearMultiSelection() {
+	if (_inner) {
+		_inner->clearMultiSelection();
+	}
+}
+
 void Widget::setupMainMenuToggle() {
 	_mainMenu.under->setClickedCallback([=] {
 		_mainMenu.toggle->clicked({}, Qt::LeftButton);
@@ -1928,6 +2374,10 @@ void Widget::updateControlsVisibility(bool fast) {
 		setInnerFocus();
 	}
 	updateTopBarActionsPosition();
+	if (_batchBar && _batchBar->toggled()) {
+		_batchBar->show();
+		_batchBar->raise();
+	}
 }
 
 void Widget::updateTopBarActionsPosition() {
@@ -2969,6 +3419,10 @@ void Widget::startSlideAnimation(
 	if (_forumReportBar) {
 		_forumReportBar->bar().hide();
 	}
+	if (_batchBar) {
+		_batchBar->finishAnimating();
+		_batchBar->hide();
+	}
 
 	_showAnimation = std::make_unique<Window::SlideAnimation>();
 	_showAnimation->setDirection(direction);
@@ -3006,6 +3460,10 @@ void Widget::escape() {
 }
 
 void Widget::escape(CancelSearchOptions options) {
+	if (_inner->hasSelectedRows()) {
+		_inner->clearMultiSelection();
+		return;
+	}
 	if (!cancelSearch(options)) {
 		if (const auto forum = controller()->shownForum().current()) {
 			const auto id = controller()->windowId();
@@ -4057,6 +4515,7 @@ void Widget::showForum(
 	if (_openedForum == forum) {
 		return;
 	}
+	_inner->clearMultiSelection();
 	const auto nochat = !controller()->mainSectionShown();
 	if (!params.childColumn
 		|| (_layout != Layout::Main)
@@ -4195,6 +4654,9 @@ void Widget::closeChildList(anim::type animated) {
 }
 
 bool Widget::applySearchState(SearchState state) {
+	if (!state.empty()) {
+		_inner->clearMultiSelection();
+	}
 	if (_searchState == state) {
 		return true;
 	} else if (_childList) {
@@ -4701,6 +5163,13 @@ void Widget::updateControlsGeometry() {
 			_searchControls->geometry(),
 			_narrowWidth,
 			narrowRatio);
+	}
+	if (_batchBar) {
+		_batchBar->resizeToWidth(ratiow);
+		_batchBar->moveToLeft(0, filterAreaTop);
+		if (_batchBar->toggled()) {
+			_batchBar->raise();
+		}
 	}
 
 	auto filterTop = (filterAreaHeight - _search->height()) / 2;

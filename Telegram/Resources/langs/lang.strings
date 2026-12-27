@@ -9631,4 +9631,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_all_styles" = "All Styles";
 "lng_dictation_original" = "Restore Original";
 
+"lng_settings_power_avatars" = "视频头像与动态头像";
+"lng_dialogs_select" = "选择会话";
+"lng_dialogs_selected_count#one" = "已选 {count} 个会话";
+"lng_dialogs_selected_count#other" = "已选 {count} 个会话";
+"lng_dialogs_batch_archive" = "归档";
+"lng_dialogs_batch_unarchive" = "取消归档";
+"lng_dialogs_batch_mute" = "静音";
+"lng_dialogs_batch_unmute" = "取消静音";
+"lng_dialogs_batch_delete" = "删除";
+"lng_export_topic" = "导出话题记录";
+
 // Keys finished

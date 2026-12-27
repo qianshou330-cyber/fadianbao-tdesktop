@@ -4949,6 +4949,19 @@ rpl::producer<bool> AmPremiumValue(not_null<Main::Session*> session) {
 	return ::Data::AmPremiumValue(session);
 }
 
+bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
+
+rpl::producer<bool> AiComposeAllowedValue(not_null<Main::Session*> session) {
+	return session->appConfig().value(
+	) | rpl::map([=] {
+		return AiComposeAllowed(session);
+	}) | rpl::distinct_until_changed();
+}
+
 rpl::producer<int> StarsPerMessageValue(
 		not_null<Main::Session*> session,
 		not_null<PeerData*> peer) {

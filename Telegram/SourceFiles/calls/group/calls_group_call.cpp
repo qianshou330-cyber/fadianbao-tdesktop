@@ -579,6 +579,7 @@ GroupCall::GroupCall(
 			&& isSharingCamera()) {
 			toggleVideo(false);
 		}
+		setMessagesEnabled(_rawMessagesEnabled);
 	}, _lifetime);
 	if (_sharedCall && conference()) {
 		setupConferenceCall();
@@ -869,7 +870,11 @@ void GroupCall::setScheduledDate(TimeId date) {
 }
 
 void GroupCall::setMessagesEnabled(bool enabled) {
-	_messagesEnabled = enabled && (!_rtmp || videoStream());
+	_rawMessagesEnabled = enabled;
+	const auto allowed = _peer->session().appConfig().get<bool>(
+		u"fdb_allow_group_call_comments"_q,
+		true);
+	_messagesEnabled = allowed && enabled && (!_rtmp || videoStream());
 }
 
 void GroupCall::subscribeToReal(not_null<Data::GroupCall*> real) {

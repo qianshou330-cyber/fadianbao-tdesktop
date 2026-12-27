@@ -250,6 +250,7 @@ private:
 
 	std::unique_ptr<PanelBackground> _background;
 
+	rpl::lifetime _chooseSourceLifetime;
 	rpl::lifetime _geometryLifetime;
 	rpl::lifetime _lifetime;
 

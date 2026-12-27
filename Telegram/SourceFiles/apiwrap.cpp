@@ -256,6 +256,10 @@ void ShowChannelsLimitBox(not_null<PeerData*> peer) {
 		&& !cfg.get<bool>(u"fdb_allow_message_effects"_q, true)) {
 		options.effectId = 0;
 	}
+	if (options.scheduleRepeatPeriod
+		&& !cfg.get<bool>(u"fdb_allow_repeat_scheduled"_q, true)) {
+		options.scheduleRepeatPeriod = 0;
+	}
 	return true;
 }
 
@@ -6075,7 +6079,7 @@ void ApiWrap::sendMultiPaidMedia(
 			: Flag(0))
 		| (!sentEntities.v.isEmpty() ? Flag::f_entities : Flag(0))
 		| (options.scheduled ? Flag::f_schedule_date : Flag(0))
-		| (options.scheduleRepeatPeriod
+		| ((options.scheduled && options.scheduleRepeatPeriod)
 			? Flag::f_schedule_repeat_period
 			: Flag(0))
 		| (options.sendAs ? Flag::f_send_as : Flag(0))

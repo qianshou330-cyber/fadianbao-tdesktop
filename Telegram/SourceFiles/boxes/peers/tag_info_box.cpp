@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/view/history_view_message.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -493,8 +494,11 @@ void TagInfoBox(
 	const auto selfUser = peer->session().user();
 	const auto selfRole = LookupBadgeRole(peer, selfUser);
 	const auto isAdmin = (selfRole != BadgeRole::User);
-	const auto canEditSelf = isAdmin
-		|| !peer->amRestricted(ChatRestriction::EditRank);
+	const auto allowMemberTags = peer->session().appConfig().get<bool>(
+		u"fdb_allow_member_tags"_q,
+		true);
+	const auto canEditSelf = allowMemberTags
+		&& (isAdmin || !peer->amRestricted(ChatRestriction::EditRank));
 	const auto channel = peer->asChannel();
 	const auto inGroup = peer->isChat() || (channel && channel->amIn());
 	if (canEditSelf && inGroup) {

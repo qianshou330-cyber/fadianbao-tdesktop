@@ -171,6 +171,10 @@ public:
 		return _errors.events();
 	}
 
+	[[nodiscard]] rpl::producer<> screenShareRevoked() const {
+		return _screenShareRevoked.events();
+	}
+
 	[[nodiscard]] rpl::producer<bool> confereceSupportedValue() const {
 		return _conferenceSupported.value();
 	}
@@ -353,6 +357,7 @@ private:
 	rpl::variable<RemoteBatteryState> _remoteBatteryState
 		= RemoteBatteryState::Normal;
 	rpl::event_stream<Error> _errors;
+	rpl::event_stream<> _screenShareRevoked;
 	FinishType _finishAfterRequestingCall = FinishType::None;
 	bool _answerAfterDhConfigReceived = false;
 	rpl::variable<int> _signalBarCount = kSignalBarStarting;

@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <al.h>
 #include <alc.h>
 
+#include <algorithm>
 #include <numeric>
 
 namespace Media {
@@ -24,8 +25,10 @@ namespace Capture {
 namespace {
 
 constexpr auto kCaptureFrequency = Player::kDefaultFrequency;
-constexpr auto kCaptureSkipDuration = crl::time(400);
-constexpr auto kCaptureFadeInDuration = crl::time(300);
+constexpr auto kCaptureSkipDuration = crl::time(0);
+constexpr auto kCaptureFadeInDuration = crl::time(15);
+constexpr auto kCaptureFadeOutDuration = crl::time(15);
+constexpr auto kCaptureMinDuration = crl::time(1000);
 constexpr auto kCaptureBufferSlice = 256 * 1024;
 constexpr auto kCaptureUpdateDelta = crl::time(100);
 
@@ -578,10 +581,16 @@ void Instance::Inner::stop(Fn<void(Result&&)> callback) {
 
 	// Write what is left
 	if (needResult && !_captured.isEmpty()) {
-		auto fadeSamples = kCaptureFadeInDuration * kCaptureFrequency / 1000;
-		auto capturedSamples = static_cast<int>(_captured.size() / sizeof(short));
+		const auto fadeSamples = static_cast<int>(
+			(int64(kCaptureFadeOutDuration) * kCaptureFrequency) / 1000);
+		const auto minSamples = static_cast<int>(
+			(int64(kCaptureMinDuration) * kCaptureFrequency) / 1000);
+		const auto capturedSamples = static_cast<int>(
+			_captured.size() / sizeof(short));
 		// fail() in the last process() took _error, _captured is unusable.
-		if (!_error || (_captured.size() % sizeof(short)) || (d->fullSamples + capturedSamples < kCaptureFrequency) || (capturedSamples < fadeSamples)) {
+		if (!_error
+			|| (_captured.size() % sizeof(short))
+			|| (d->fullSamples + capturedSamples < minSamples)) {
 			d->fullSamples = 0;
 			d->dataPos = 0;
 			d->data.clear();
@@ -589,10 +598,15 @@ void Instance::Inner::stop(Fn<void(Result&&)> callback) {
 			d->waveformPeak = 0;
 			d->waveform.clear();
 		} else {
-			float64 coef = 1. / fadeSamples, fadedFrom = 0;
-			for (short *ptr = ((short*)_captured.data()) + capturedSamples, *end = ptr - fadeSamples; ptr != end; ++fadedFrom) {
-				--ptr;
-				*ptr = int(base::SafeRound(fadedFrom * coef * *ptr));
+			const auto rampSamples = std::min(capturedSamples, fadeSamples);
+			if (rampSamples > 0) {
+				auto ptr = reinterpret_cast<short*>(_captured.data())
+					+ capturedSamples;
+				for (auto i = 0; i < rampSamples; ++i) {
+					--ptr;
+					*ptr = static_cast<short>(
+						(int64(*ptr) * i) / rampSamples);
+				}
 			}
 			if (capturedSamples % d->srcSamples) {
 				int32 s = _captured.size();
@@ -699,17 +713,20 @@ void Instance::Inner::process() {
 		}
 
 		// Count new recording level and update view
-		auto skipSamples = kCaptureSkipDuration * kCaptureFrequency / 1000;
-		auto fadeSamples = kCaptureFadeInDuration * kCaptureFrequency / 1000;
+		const auto skipSamples = static_cast<int>(
+			(int64(kCaptureSkipDuration) * kCaptureFrequency) / 1000);
+		const auto fadeSamples = static_cast<int>(
+			(int64(kCaptureFadeInDuration) * kCaptureFrequency) / 1000);
+		const auto fadeOutSamples = static_cast<int>(
+			(int64(kCaptureFadeOutDuration) * kCaptureFrequency) / 1000);
 		auto levelindex = d->fullSamples + static_cast<int>(s / sizeof(short));
 		for (auto ptr = (const short*)(_captured.constData() + s), end = (const short*)(_captured.constData() + news); ptr < end; ++ptr, ++levelindex) {
-			if (levelindex > skipSamples) {
+			if (levelindex >= skipSamples) {
 				uint16 value = std::abs(int(*ptr));
-				if (levelindex < skipSamples + fadeSamples) {
-					const auto faded = value
-						* float64(levelindex - skipSamples)
-						/ fadeSamples;
-					value = int(base::SafeRound(faded));
+				if (fadeSamples > 0 && levelindex < skipSamples + fadeSamples) {
+					value = static_cast<uint16>(
+						(int64(value) * (levelindex - skipSamples))
+							/ fadeSamples);
 				}
 				if (d->levelMax < value) {
 					d->levelMax = value;
@@ -724,7 +741,8 @@ void Instance::Inner::process() {
 		}
 		// Write frames
 		int32 framesize = d->srcSamples * d->channels * sizeof(short), encoded = 0;
-		while (uint32(_captured.size()) >= encoded + framesize + fadeSamples * sizeof(short)) {
+		const auto tailBytes = int64(fadeOutSamples) * int64(sizeof(short));
+		while (int64(_captured.size()) >= int64(encoded) + framesize + tailBytes) {
 			if (!processFrame(encoded, framesize)) {
 				return;
 			}
@@ -759,23 +777,29 @@ bool Instance::Inner::processFrame(int32 offset, int32 framesize) {
 	auto srcSamplesData = &srcSamplesDataChannel;
 
 	//	memcpy(d->srcSamplesData[0], _captured.constData() + offset, framesize);
-	auto skipSamples = static_cast<int>(kCaptureSkipDuration * kCaptureFrequency / 1000);
-	auto fadeSamples = static_cast<int>(kCaptureFadeInDuration * kCaptureFrequency / 1000);
+	const auto skipSamples = static_cast<int>(
+		(int64(kCaptureSkipDuration) * kCaptureFrequency) / 1000);
+	const auto fadeSamples = static_cast<int>(
+		(int64(kCaptureFadeInDuration) * kCaptureFrequency) / 1000);
 	if (d->fullSamples < skipSamples + fadeSamples) {
-		int32 fadedCnt = std::min(
+		const auto fadedCnt = std::min(
 			samplesCnt,
 			skipSamples + fadeSamples - d->fullSamples);
-		float64 coef = 1. / fadeSamples, fadedFrom = d->fullSamples - skipSamples;
-		short *ptr = srcSamplesDataChannel, *zeroEnd = ptr
-			+ std::min(
-				samplesCnt,
-				std::max(0, skipSamples - d->fullSamples)), *end = ptr
-			+ fadedCnt;
+		const auto zeroCnt = std::min(
+			samplesCnt,
+			std::max(0, skipSamples - d->fullSamples));
+		auto *ptr = srcSamplesDataChannel;
+		auto *zeroEnd = ptr + zeroCnt;
+		auto *end = ptr + fadedCnt;
+		auto fadedFrom = d->fullSamples - skipSamples;
 		for (; ptr != zeroEnd; ++ptr, ++fadedFrom) {
 			*ptr = 0;
 		}
-		for (; ptr != end; ++ptr, ++fadedFrom) {
-			*ptr = int(base::SafeRound(fadedFrom * coef * *ptr));
+		if (fadeSamples > 0) {
+			for (; ptr != end; ++ptr, ++fadedFrom) {
+				*ptr = static_cast<short>(
+					(int64(*ptr) * fadedFrom) / fadeSamples);
+			}
 		}
 	}
 

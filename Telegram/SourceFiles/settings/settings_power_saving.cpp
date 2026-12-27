@@ -181,12 +181,20 @@ EditFlagsDescriptor<PowerSaving::Flags> PowerSavingLabels() {
 			&st::menuIconStartStream,
 		},
 	};
+	auto avatars = std::vector<Label>{
+		{
+			kAvatars,
+			tr::lng_settings_power_avatars(tr::now),
+			&st::menuIconProfile,
+		},
+	};
 	return { .labels = {
 		{ tr::lng_settings_power_stickers(), std::move(stickers) },
 		{ tr::lng_settings_power_emoji(), std::move(emoji) },
 		{ tr::lng_settings_power_chat(), std::move(chat) },
 		{ std::nullopt, std::move(calls) },
 		{ std::nullopt, std::move(animations) },
+		{ std::nullopt, std::move(avatars) },
 	},
 		.st = &st::powerSavingButton,
 		.roundNestedCheckboxes = true,

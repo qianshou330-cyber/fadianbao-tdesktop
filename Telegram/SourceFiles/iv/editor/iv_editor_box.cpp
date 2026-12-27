@@ -1820,20 +1820,14 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 		_aiPill->addButton(std::move(owned), st::ivEditorToolbarButton);
 		button->setAccessibleName(tr::lng_ai_compose_title(tr::now));
 		button->setClickedCallback([=] {
-			const auto premiumRequired = [=] {
-				if (SessionPremium(session)) {
-					return false;
-				}
-				ShowRichMessagesPremiumToast(_show);
-				return true;
-			};
+			if (!AiComposeAllowed(session)) {
+				_show->showToast(u"管理员未开启 AI 写作功能"_q);
+				return;
+			}
 			const auto editor = _editor;
 			if (editor && editor->hasActiveSelection()) {
 				auto span = editor->textSpanForCurrentSelection();
 				if (!span.text.isEmpty()) {
-					if (premiumRequired()) {
-						return;
-					}
 					HistoryView::Controls::ShowComposeAiBox(_show, {
 						.session = session,
 						.text = std::move(span),
@@ -1850,9 +1844,6 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 				}
 				auto source = editor->richPageForCurrentSelection();
 				if (source && !source->blocks.empty()) {
-					if (premiumRequired()) {
-						return;
-					}
 					HistoryView::Controls::ShowComposeAiBox(_show, {
 						.session = session,
 						.richSource = std::move(source),
@@ -1880,6 +1871,15 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 			});
 		});
 		setupBottomAiStar(button, session);
+		AiComposeAllowedValue(
+			session
+		) | rpl::on_next([=](bool allowed) {
+			if (!_aiPill) {
+				return;
+			}
+			_aiPill->setVisible(allowed);
+			updateBottomMask();
+		}, _aiPill->lifetime());
 	}
 	_send = object_ptr<Ui::SendButton>(
 		_bottom.data(),
@@ -2022,32 +2022,7 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 void WindowHost::Impl::setupBottomAiStar(
 		not_null<HistoryView::Controls::ComposeAiButton*> button,
 		not_null<Main::Session*> session) {
-	const auto editor = not_null<Widget*>(_editor.data());
-	const auto locked = button->lifetime().make_state<bool>(false);
-	const auto refresh = [=] {
-		if (!*locked) {
-			button->setPremiumStar(QImage(), QPoint(), 0);
-		} else {
-			const auto side = st::ivEditorToolbarPremiumStarSize;
-			const auto skip = st::ivEditorToolbarPremiumStarSkip;
-			button->setPremiumStar(
-				PremiumStarImage(),
-				QPoint(
-					button->width() - side - skip.x(),
-					button->height() - side - skip.y()),
-				st::ivEditorToolbarPremiumStarOutline);
-		}
-	};
-	rpl::combine(
-		AmPremiumValue(session),
-		editor->hasSelectionValue()
-	) | rpl::on_next([=](bool premium, bool selection) {
-		*locked = (selection && !premium);
-		refresh();
-	}, button->lifetime());
-	style::PaletteChanged() | rpl::on_next([=] {
-		refresh();
-	}, button->lifetime());
+	button->setPremiumStar(QImage(), QPoint(), 0);
 }
 
 void WindowHost::Impl::setupEmojiColumn(const ShowWindowDescriptor &descriptor) {

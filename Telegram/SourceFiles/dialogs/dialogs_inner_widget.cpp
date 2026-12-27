@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/shortcuts.h"
 #include "core/ui_integration.h"
 #include "data/components/sponsored_messages.h"
+#include "data/notify/data_notify_settings.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/stickers/data_stickers.h"
 #include "data/data_changes.h"
@@ -96,6 +97,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/delayed_activation.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/screen_reader_mode.h"
 #include "ui/ui_utility.h"
@@ -370,6 +372,17 @@ InnerWidget::InnerWidget(
 	session().downloaderTaskFinished(
 	) | rpl::on_next([=] {
 		invalidateLoadedUserpics();
+		update();
+	}, lifetime());
+
+	PowerSaving::OnValue(
+		PowerSaving::kAvatars
+	) | rpl::skip(1) | rpl::on_next([=](bool disabled) {
+		if (disabled) {
+			_videoUserpics.clear();
+		}
+		_rowsScrollCache.clear();
+		_cachedRows.clear();
 		update();
 	}, lifetime());
 
@@ -965,6 +978,7 @@ void InnerWidget::changeOpenedFolder(Data::Folder *folder) {
 	}
 	stopReorderPinned();
 	clearSelection();
+	clearMultiSelection();
 	_openedFolder = folder;
 	refreshShownList();
 	refreshWithCollapsedRows(true);
@@ -981,6 +995,7 @@ void InnerWidget::changeOpenedForum(Data::Forum *forum) {
 	}
 	stopReorderPinned();
 	clearSelection();
+	clearMultiSelection();
 
 	if (forum) {
 		saveChatsFilterScrollState(_filterId);
@@ -1052,6 +1067,7 @@ void InnerWidget::changeOpenedCommunity(Data::CommunityInfo *community) {
 	}
 	stopReorderPinned();
 	clearSelection();
+	clearMultiSelection();
 	if (community) {
 		_communityScrollTop = _visibleTop;
 	}
@@ -1124,6 +1140,7 @@ void InnerWidget::showSavedSublists() {
 
 	stopReorderPinned();
 	clearSelection();
+	clearMultiSelection();
 
 	_filterId = 0;
 	_openedForum = nullptr;
@@ -1218,6 +1235,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		context.st = (forum || monoforum) ? &st::forumDialogRow : _st.get();
 
 		const auto videoUserpic = validateVideoUserpic(row);
+		const auto multiSelected = isRowSelected(key);
 		const auto cacheRatio = style::DevicePixelRatio();
 		const auto cacheKey = RowsCacheKey(row->entry());
 		const auto cacheSize = QSize(fullWidth, row->height()) * cacheRatio;
@@ -1230,6 +1248,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			&& (!videoUserpic || !context.narrow)
 			&& !active
 			&& !cacheSelected
+			&& !multiSelected
 			&& !context.quickActionContext
 			&& !context.rightButton
 			&& !expanding
@@ -1240,6 +1259,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			context.active = false;
 			context.selected = false;
 			context.topicJumpSelected = false;
+			context.multiSelected = false;
 			context.chatsFilterTags = nullptr;
 			_rowsScrollCache.paintRow(
 				p,
@@ -1326,6 +1346,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		context.topicJumpSelected = selected
 			&& _selectedTopicJump
 			&& (!_pressed || _pressedTopicJump);
+		context.multiSelected = multiSelected;
 		if (cacheAllowed) {
 			const auto thread = row->thread();
 			const auto view = thread
@@ -1951,7 +1972,8 @@ Ui::VideoUserpic *InnerWidget::validateVideoUserpic(not_null<Row*> row) {
 Ui::VideoUserpic *InnerWidget::validateVideoUserpic(
 		not_null<History*> history) {
 	const auto peer = history->peer;
-	if (peer->userpicPhotoUnknown()
+	if (PowerSaving::On(PowerSaving::kAvatars)
+		|| peer->userpicPhotoUnknown()
 		|| !peer->userpicHasVideo()
 		|| peer->isSelf()
 		|| peer->isRepliesChat()) {
@@ -2647,7 +2669,10 @@ void InnerWidget::mousePressEvent(QMouseEvent *e) {
 	const auto alt = (e->modifiers() & Qt::AltModifier);
 	if (alt && showChatPreview()) {
 		return;
-	} else if (!alt && isUserpicPress()) {
+	} else if (!alt
+		&& isUserpicPress()
+		&& !hasSelectedRows()
+		&& !(e->modifiers() & Qt::ControlModifier)) {
 		scheduleChatPreview(e->globalPos());
 	}
 
@@ -2892,7 +2917,8 @@ void InnerWidget::checkReorderPinnedStart(QPoint localPosition) {
 	if (!_pressed
 		|| _dragging
 		|| (_state != WidgetState::Default)
-		|| _pressedRightButtonData) {
+		|| _pressedRightButtonData
+		|| hasSelectedRows()) {
 		return;
 	} else if (std::abs(localPosition.y() - _dragStart.y())
 		< style::ConvertScale(kStartReorderThreshold)) {
@@ -3264,7 +3290,17 @@ void InnerWidget::mousePressReleased(
 				&& pressedMorePosts == _selectedMorePosts)
 			|| (pressedChatTypeFilter
 				&& pressedChatTypeFilter == _selectedChatTypeFilter)) {
-			if (pressedRightButton && (pressed || filteredPressed >= 0)) {
+			const auto toggleMultiSelect = (_state == WidgetState::Default)
+				&& pressed
+				&& (pressed == _selected)
+				&& isRowSelectable(pressed->key())
+				&& (hasSelectedRows()
+					|| ((modifiers & Qt::ControlModifier)
+						&& !pressedRightButton
+						&& !pressedTopicJump));
+			if (toggleMultiSelect) {
+				toggleRowSelection(pressed->key());
+			} else if (pressedRightButton && (pressed || filteredPressed >= 0)) {
 				const auto &row = pressed
 					? pressed
 					: _filterResults[filteredPressed].row.get();
@@ -3480,6 +3516,11 @@ void InnerWidget::dialogRowReplaced(
 		Row *newRow) {
 	if (oldRow && !newRow) {
 		prepareRemovedRowSlide(oldRow);
+		if (const auto i = _checkedKeys.find(oldRow->key())
+			; i != _checkedKeys.end()) {
+			_checkedKeys.erase(i);
+			_selectedCount = int(_checkedKeys.size());
+		}
 	}
 	if (oldRow) {
 		invalidateCachedRow(RowsCacheKey(oldRow->entry()));
@@ -4090,6 +4131,137 @@ bool InnerWidget::hasSelection() const {
 	return isSelected();
 }
 
+bool InnerWidget::CanBatchArchive(not_null<History*> history) {
+	const auto peer = history->peer;
+	if (history->useTopPromotion()
+		|| peer->isSelf()
+		|| peer->isRepliesChat()
+		|| peer->isVerifyCodes()
+		|| peer->isNotificationsUser()) {
+		return false;
+	}
+	if (const auto info = history->communityListInfo()) {
+		if (info->collapsedInDialogs()) {
+			return false;
+		}
+	}
+	if (const auto channel = peer->asChannel()) {
+		if (channel->isCommunity()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool InnerWidget::IsCreatorOwned(not_null<PeerData*> peer) {
+	if (const auto channel = peer->asChannel()) {
+		return channel->amCreator();
+	} else if (const auto chat = peer->asChat()) {
+		return chat->amCreator();
+	}
+	return false;
+}
+
+bool InnerWidget::isRowSelectable(Key key) const {
+	if (_openedForum || _openedCommunity || _savedSublists) {
+		return false;
+	}
+	const auto history = key.history();
+	if (!history
+		|| history->useTopPromotion()
+		|| history->peer->isSelf()) {
+		return false;
+	}
+	if (const auto channel = history->peer->asChannel()) {
+		if (channel->isCommunity()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void InnerWidget::toggleRowSelection(Key key) {
+	if (!isRowSelectable(key) && !_checkedKeys.contains(key)) {
+		return;
+	}
+	if (const auto i = _checkedKeys.find(key); i != _checkedKeys.end()) {
+		_checkedKeys.erase(i);
+	} else {
+		_checkedKeys.emplace(key);
+	}
+	invalidateCachedRow(RowsCacheKey(key.entry()));
+	_selectedCount = int(_checkedKeys.size());
+	updateDialogRow({ key, FullMsgId() });
+	update();
+}
+
+void InnerWidget::clearMultiSelection() {
+	if (_checkedKeys.empty()) {
+		return;
+	}
+	_checkedKeys.clear();
+	_rowsScrollCache.clear();
+	_cachedRows.clear();
+	_selectedCount = 0;
+	update();
+}
+
+bool InnerWidget::hasSelectedRows() const {
+	return !_checkedKeys.empty();
+}
+
+bool InnerWidget::isRowSelected(Key key) const {
+	return _checkedKeys.contains(key);
+}
+
+std::vector<Key> InnerWidget::selectedKeys() const {
+	return { _checkedKeys.begin(), _checkedKeys.end() };
+}
+
+rpl::producer<int> InnerWidget::selectedCountValue() const {
+	return _selectedCount.value();
+}
+
+InnerWidget::BatchActionsState InnerWidget::batchActionsState() const {
+	auto result = BatchActionsState();
+	const auto &notify = session().data().notifySettings();
+	for (const auto &key : _checkedKeys) {
+		const auto history = key.history();
+		if (!history) {
+			continue;
+		}
+		const auto peer = history->peer;
+		if (CanBatchArchive(history)) {
+			result.archiveAvailable = true;
+			if (!history->folder()) {
+				result.shouldArchive = true;
+			}
+		}
+		if (!peer->isSelf()) {
+			result.muteAvailable = true;
+			if (!IsCreatorOwned(peer)) {
+				result.deleteAvailable = true;
+			}
+			if (!notify.isMuted(peer)) {
+				result.shouldMute = true;
+			}
+		}
+	}
+	return result;
+}
+
+rpl::producer<> InnerWidget::batchArchiveRequests() const {
+	return _batchArchiveRequests.events();
+}
+
+rpl::producer<> InnerWidget::batchMuteRequests() const {
+	return _batchMuteRequests.events();
+}
+
+rpl::producer<> InnerWidget::batchDeleteRequests() const {
+	return _batchDeleteRequests.events();
+}
+
 void InnerWidget::deselectAllRows() {
 	if (!isSelected()) {
 		return;
@@ -4364,6 +4536,79 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 				.filterId = _filterId,
 			},
 			addAction);
+		if (_state == WidgetState::Default) {
+			const auto key = row.key;
+			const auto selectable = isRowSelectable(key);
+			const auto alreadySelected = isRowSelected(key);
+			if (!hasSelectedRows()) {
+				if (selectable) {
+					_menu->addAction(
+						tr::lng_dialogs_select(tr::now),
+						crl::guard(this, [=] { toggleRowSelection(key); }),
+						&st::menuIconSelect);
+				}
+			} else if (selectable || alreadySelected) {
+				if (!_menu->empty()) {
+					_menu->addSeparator();
+				}
+				const auto selectedCount = int(_checkedKeys.size());
+				_menu->addAction(
+					alreadySelected
+						? u"取消勾选"_q
+						: tr::lng_dialogs_select(tr::now),
+					crl::guard(this, [=] { toggleRowSelection(key); }),
+					alreadySelected
+						? &st::menuIconCancel
+						: &st::menuIconSelect);
+				if (alreadySelected) {
+					const auto batch = batchActionsState();
+					const auto suffix = u" (%1)"_q.arg(selectedCount);
+					if (batch.archiveAvailable) {
+						_menu->addAction(
+							(batch.shouldArchive
+								? tr::lng_dialogs_batch_archive(tr::now)
+								: tr::lng_dialogs_batch_unarchive(tr::now))
+								+ suffix,
+							crl::guard(this, [=] {
+								_batchArchiveRequests.fire({});
+							}),
+							batch.shouldArchive
+								? &st::menuIconArchive
+								: &st::menuIconUnarchive);
+					}
+					if (batch.muteAvailable) {
+						_menu->addAction(
+							(batch.shouldMute
+								? tr::lng_dialogs_batch_mute(tr::now)
+								: tr::lng_dialogs_batch_unmute(tr::now))
+								+ suffix,
+							crl::guard(this, [=] {
+								_batchMuteRequests.fire({});
+							}),
+							batch.shouldMute
+								? &st::menuIconMute
+								: &st::menuIconUnmute);
+					}
+					if (batch.deleteAvailable) {
+						addAction({
+							.text = tr::lng_dialogs_batch_delete(tr::now)
+								+ suffix,
+							.handler = crl::guard(this, [=] {
+								_batchDeleteRequests.fire({});
+							}),
+							.icon = &st::menuIconDeleteAttention,
+							.isAttention = true,
+						});
+					}
+				}
+				if (!alreadySelected || (selectedCount > 1)) {
+					_menu->addAction(
+						tr::lng_selected_clear(tr::now),
+						crl::guard(this, [=] { clearMultiSelection(); }),
+						&st::menuIconCancel);
+				}
+			}
+		}
 	}
 	QObject::connect(_menu.get(), &QObject::destroyed, [=] {
 		if (_menuRow.key) {
@@ -5756,6 +6001,9 @@ void InnerWidget::clearFilter() {
 
 void InnerWidget::setState(WidgetState state) {
 	_state = state;
+	if (_state != WidgetState::Default) {
+		clearMultiSelection();
+	}
 	updateCommunityRequestableGeometry();
 	refreshListViews();
 }
@@ -6103,6 +6351,7 @@ void InnerWidget::switchToFilter(FilterId filterId) {
 		return;
 	}
 	saveChatsFilterScrollState(_filterId);
+	clearMultiSelection();
 	if (_openedFolder) {
 		_filterId = filterId;
 		refreshShownList();
@@ -6325,6 +6574,13 @@ bool InnerWidget::chooseRow(
 				: nullptr);
 		}
 		_menu->popup(QCursor::pos());
+		return true;
+	}
+	if (hasSelectedRows()
+		&& (_state == WidgetState::Default)
+		&& _selected
+		&& isRowSelectable(_selected->key())) {
+		toggleRowSelection(_selected->key());
 		return true;
 	}
 	const auto modifyChosenRow = [&](
@@ -7121,6 +7377,10 @@ bool InnerWidget::processKeyDispatch(QKeyEvent *e) {
 }
 
 void InnerWidget::keyPressEvent(QKeyEvent *e) {
+	if ((e->key() == Qt::Key_Escape) && hasSelectedRows()) {
+		clearMultiSelection();
+		return;
+	}
 	if (processKeyDispatch(e)) {
 		return;
 	} else if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {

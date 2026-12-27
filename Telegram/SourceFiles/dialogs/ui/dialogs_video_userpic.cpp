@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_layout.h"
 #include "dialogs/dialogs_entry.h"
 #include "ui/painter.h"
+#include "ui/power_saving.h"
 
 #include "styles/style_dialogs.h"
 
@@ -41,6 +42,10 @@ void VideoUserpic::paintLeft(
 		int size,
 		bool paused) {
 	_lastSize = size;
+	if (PowerSaving::On(PowerSaving::kAvatars)) {
+		_peer->paintUserpicLeft(p, view, x, y, w, size);
+		return;
+	}
 
 	const auto photoId = _peer->userpicPhotoId();
 	if (_videoPhotoId != photoId) {
@@ -129,7 +134,11 @@ void VideoUserpic::clipCallback(Media::Clip::Notification notification) {
 		}
 	} break;
 
-	case Notification::Repaint: _repaint(); break;
+	case Notification::Repaint: {
+		if (!PowerSaving::On(PowerSaving::kAvatars)) {
+			_repaint();
+		}
+	} break;
 	}
 }
 
@@ -166,7 +175,7 @@ void PaintUserpic(
 		int outerWidth,
 		int size,
 		bool paused) {
-	if (videoUserpic) {
+	if (videoUserpic && !PowerSaving::On(PowerSaving::kAvatars)) {
 		videoUserpic->paintLeft(p, view, x, y, outerWidth, size, paused);
 	} else {
 		peer->paintUserpicLeft(p, view, x, y, outerWidth, size);

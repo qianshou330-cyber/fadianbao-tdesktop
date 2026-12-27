@@ -1123,8 +1123,36 @@ void Filler::addDirectMessages() {
 }
 
 void Filler::addExportChat() {
-	// Hidden under WIN-R24-05 (aligned with settings_advanced.cpp):
-	// account.initTakeoutSession is not implemented on backend.
+	if (!_peer || _sublist) {
+		return;
+	}
+	const auto &cfg = _peer->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
+		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return;
+	}
+	if (!_peer->canExportChatHistory()) {
+		return;
+	}
+	const auto controller = _controller;
+	const auto peer = _peer;
+	if (_topic) {
+		if (_topic->creating()
+			|| !peer->isChannel()
+			|| peer->input().type() != mtpc_inputPeerChannel) {
+			return;
+		}
+		const auto rootId = _topic->rootId();
+		_addAction(
+			tr::lng_export_topic(tr::now),
+			[=] { PeerMenuExportTopic(controller, peer, rootId); },
+			&st::menuIconExport);
+	} else {
+		_addAction(
+			tr::lng_profile_export_chat(tr::now),
+			[=] { PeerMenuExportChat(controller, peer); },
+			&st::menuIconExport);
+	}
 }
 
 void Filler::addTranslate() {
@@ -1906,6 +1934,7 @@ void Filler::fillChatsListActions() {
 	addNewMembers();
 	addBoostChat();
 	addVideoChat();
+	addExportChat();
 	_addAction(PeerMenuCallback::Args{ .isSeparator = true });
 	addReport();
 	if (_peer->asChannel()->amIn()) {
@@ -1956,6 +1985,9 @@ void Filler::fillContextMenuActions() {
 	addToggleMuteSubmenu(false);
 	addToggleUnreadMark();
 	addToggleTopicClosed();
+	if (_topic) {
+		addExportChat();
+	}
 	addToggleFolder();
 	if (const auto user = _peer->asUser()) {
 		if (!user->isContact()) {
@@ -2050,6 +2082,9 @@ void Filler::fillRepliesActions() {
 	addCreatePoll();
 	addCreateTodoList();
 	addToggleTopicClosed();
+	if (_topic) {
+		addExportChat();
+	}
 	addDeleteTopic();
 }
 

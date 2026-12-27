@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_voice_record_button.h"
 #include "info/channel_statistics/boosts/giveaway/boost_badge.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
 #include "speech/speech_catalog.h"
@@ -332,6 +333,23 @@ VoiceLiveText::VoiceLiveText(
 	}, lifetime());
 	_recognizer->updates() | rpl::on_next([=] {
 		animateText();
+	}, lifetime());
+	_show->session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		const auto &cfg = _show->session().appConfig();
+		if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+			|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+			if (_styling) {
+				cancelStyle();
+			}
+			_menu = nullptr;
+			if (const auto box = _box.data()) {
+				box->closeBox();
+			}
+			refresh();
+		} else {
+			refresh();
+		}
 	}, lifetime());
 	level->paintRequest() | rpl::to_empty | rpl::on_next([=] {
 		updateGlow(level->currentLevel());
@@ -834,8 +852,11 @@ void VoiceLiveText::updateRow() {
 }
 
 void VoiceLiveText::toggleRow(bool starting) {
+	const auto &cfg = _show->session().appConfig();
+	const auto aiAllowed = cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
 	const auto has = HasSendText(_shown);
-	const auto enhance = _paused && (has || _original || _styling);
+	const auto enhance = aiAllowed && _paused && (has || _original || _styling);
 	const auto instant = anim::type::instant;
 	const auto fade = (_paused || starting || isHidden() || anim::Disabled())
 		? instant
@@ -1149,12 +1170,18 @@ void VoiceLiveText::showStyles() {
 	if (_menu || _styling || !_paused) {
 		return;
 	}
+	const auto session = &_show->session();
+	const auto &cfg = session->appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		_show->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	_menu = base::make_unique_q<Ui::PopupMenu>(this, _st.live.menu);
 	const auto menu = _menu.get();
 	menu->addAction(tr::lng_dictation_all_styles(tr::now), [=] {
 		showStylesBox();
 	});
-	const auto session = &_show->session();
 	for (const auto &tone : session->data().aiComposeTones().list()) {
 		if (tone.title.isEmpty()) {
 			continue;
@@ -1184,6 +1211,12 @@ void VoiceLiveText::showStyles() {
 }
 
 void VoiceLiveText::showStylesBox() {
+	const auto &cfg = _show->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		_show->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	_field = nullptr;
 	const auto source = _shown;
 	const auto fixed = _fixed || _head;
@@ -1198,6 +1231,12 @@ void VoiceLiveText::showStylesBox() {
 }
 
 void VoiceLiveText::applyStyle(const Data::AiComposeTone *tone) {
+	const auto &cfg = _show->session().appConfig();
+	if (!cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		|| !cfg.get<bool>(u"ai_compose_enabled"_q, false)) {
+		_show->showToast(u"管理员未开启 AI 写作功能"_q);
+		return;
+	}
 	const auto source = _original.value_or(_shown);
 	if (_styling || !_paused || source.trimmed().isEmpty()) {
 		return;

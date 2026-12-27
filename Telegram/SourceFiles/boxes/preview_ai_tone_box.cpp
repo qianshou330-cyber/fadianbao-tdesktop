@@ -420,6 +420,12 @@ void ShowToneRemovedToast(std::shared_ptr<Ui::Show> show, bool deleted) {
 	return !bound.isEmpty() && (bound == tone.slug);
 }
 
+[[nodiscard]] bool AiComposeAllowed(not_null<Main::Session*> session) {
+	const auto &cfg = session->appConfig();
+	return cfg.get<bool>(u"fdb_allow_ai_tools"_q, false)
+		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
+}
+
 } // namespace
 
 void PreviewAiToneBox(
@@ -431,6 +437,20 @@ void PreviewAiToneBox(
 	box->setNoContentMargin(true);
 	box->setWidth(st::boxWideWidth);
 	box->addTopButton(st::aiComposeBoxClose, [=] { box->closeBox(); });
+	if (!AiComposeAllowed(session)) {
+		crl::on_main(box, [=] {
+			box->uiShow()->showToast(u"管理员未开启 AI 写作功能"_q);
+			box->closeBox();
+		});
+		return;
+	}
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (!AiComposeAllowed(session)) {
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+		}
+	}), box->lifetime());
 
 	const auto top = box->setPinnedToTopContent(
 		object_ptr<Ui::VerticalLayout>(box));
@@ -476,6 +496,11 @@ void PreviewAiToneBox(
 	};
 	updateAnother();
 	const auto loadAnother = [=] {
+		if (!AiComposeAllowed(session)) {
+			box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+			box->closeBox();
+			return;
+		}
 		if (state->requesting->current()) {
 			return;
 		}
@@ -494,7 +519,10 @@ void PreviewAiToneBox(
 			crl::guard(box, [=](const MTP::Error &error) {
 				*state->requesting = false;
 				card->showSkeleton(false);
-				if (!MTP::IgnoreError(error)) {
+				if (error.type() == u"AI_COMPOSE_DISABLED"_q) {
+					box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+					box->closeBox();
+				} else if (!MTP::IgnoreError(error)) {
 					box->showToast(error.type());
 				}
 			}));
@@ -595,6 +623,11 @@ void PreviewAiToneBox(
 				? tr::lng_ai_compose_tone_delete()
 				: tr::lng_ai_compose_tone_remove(),
 			[=] {
+				if (!AiComposeAllowed(session)) {
+					box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+					box->closeBox();
+					return;
+				}
 				const auto show = box->uiShow();
 				ConfirmDeleteAiTone(
 					show,
@@ -611,6 +644,11 @@ void PreviewAiToneBox(
 		const auto add = box->addButton(
 			tr::lng_ai_compose_tone_preview_add(),
 			[=] {
+				if (!AiComposeAllowed(session)) {
+					box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+					box->closeBox();
+					return;
+				}
 				const auto show = box->uiShow();
 				session->data().aiComposeTones().save(
 					tone,
@@ -620,7 +658,10 @@ void PreviewAiToneBox(
 						ShowToneAddedToast(show, session, tone);
 					}),
 					crl::guard(box, [=](const MTP::Error &error) {
-						if (error.type() == u"TONES_SAVED_TOO_MANY"_q) {
+						if (error.type() == u"AI_COMPOSE_DISABLED"_q) {
+							box->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+							box->closeBox();
+						} else if (error.type() == u"TONES_SAVED_TOO_MANY"_q) {
 							ShowAiComposeToneLimitError(show, session);
 						} else if (!MTP::IgnoreError(error)) {
 							box->showToast(error.type());

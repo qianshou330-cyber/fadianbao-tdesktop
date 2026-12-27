@@ -379,14 +379,6 @@ object_ptr<Ui::RpWidget> ChooseRepeatPeriod(
 		{ 7 * 24 * 60 * 60, tr::lng_schedule_repeat_weekly(tr::now) },
 		{ 14 * 24 * 60 * 60, tr::lng_schedule_repeat_biweekly(tr::now) },
 		{ 30 * 24 * 60 * 60, tr::lng_schedule_repeat_monthly(tr::now) },
-		{
-			91 * 24 * 60 * 60,
-			tr::lng_schedule_repeat_every_month(tr::now, lt_count, 3)
-		},
-		{
-			182 * 24 * 60 * 60,
-			tr::lng_schedule_repeat_every_month(tr::now, lt_count, 6)
-		},
 		{ 365 * 24 * 60 * 60, tr::lng_schedule_repeat_yearly(tr::now) },
 	};
 	if (args.test) {

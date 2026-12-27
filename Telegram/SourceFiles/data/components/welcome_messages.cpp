@@ -40,6 +40,12 @@ constexpr auto kRequestTimeLimit = 60 * crl::time(1000);
 	return (received > 0) && (received + kRequestTimeLimit > crl::now());
 }
 
+[[nodiscard]] bool AllowWelcomeMessages(not_null<Main::Session*> session) {
+	return session->appConfig().get<bool>(
+		u"fdb_allow_welcome_messages"_q,
+		true);
+}
+
 } // namespace
 
 bool IsWelcomeMsgId(MsgId id) {
@@ -47,6 +53,9 @@ bool IsWelcomeMsgId(MsgId id) {
 }
 
 int WelcomeMessagesLimit(not_null<Main::Session*> session) {
+	if (!AllowWelcomeMessages(session)) {
+		return 0;
+	}
 	return session->appConfig().get<int>(
 		u"ephemeral_welcome_messages_max"_q,
 		5);
@@ -107,6 +116,32 @@ WelcomeMessages::WelcomeMessages(not_null<Main::Session*> session)
 			if (owns(item)) {
 				_session->data().destroyMessageWithCacheCleanup(item);
 			}
+		}
+	}, _lifetime);
+
+	_session->appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (AllowWelcomeMessages(_session)) {
+			return;
+		}
+		for (const auto &request : base::take(_requests)) {
+			_session->api().request(request.second.requestId).cancel();
+		}
+		_hashes.clear();
+		auto items = std::vector<not_null<HistoryItem*>>();
+		auto histories = std::vector<not_null<History*>>();
+		histories.reserve(_data.size());
+		for (const auto &[history, list] : _data) {
+			histories.push_back(history);
+			for (const auto &owned : list.items) {
+				items.push_back(owned.get());
+			}
+		}
+		if (!items.empty()) {
+			_session->data().destroyMessagesWithCacheCleanup(items);
+		}
+		for (const auto history : histories) {
+			_updates.fire_copy(history);
 		}
 	}, _lifetime);
 }
@@ -201,6 +236,9 @@ void WelcomeMessages::removeSending(not_null<HistoryItem*> item) {
 }
 
 void WelcomeMessages::applyNew(const MTPDephemeralMessage &data) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	const auto peerId = PeerIdFromEphemeral(data);
 	if (!peerId) {
 		return;
@@ -245,6 +283,9 @@ void WelcomeMessages::applyNew(const MTPDephemeralMessage &data) {
 }
 
 void WelcomeMessages::applyEdit(const MTPDephemeralMessage &data) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	const auto peerId = PeerIdFromEphemeral(data);
 	if (!peerId) {
 		return;
@@ -272,6 +313,9 @@ bool WelcomeMessages::applyDelete(
 void WelcomeMessages::send(
 		not_null<History*> history,
 		TextWithEntities text) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	const auto entities = Api::EntitiesToMTP(
 		_session,
 		text.entities,
@@ -309,6 +353,10 @@ void WelcomeMessages::sendMedia(
 	Expects(item->isSending());
 	Expects(IsClientMsgId(item->id));
 
+	if (!AllowWelcomeMessages(_session)) {
+		_session->data().destroyMessageWithCacheCleanup(item);
+		return;
+	}
 	const auto session = _session;
 	const auto history = item->history();
 	const auto localId = item->fullId();
@@ -375,6 +423,9 @@ void WelcomeMessages::sendMedia(
 void WelcomeMessages::sendRich(
 		not_null<History*> history,
 		Fn<std::optional<MTPInputRichMessage>()> richMessage) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	auto first = richMessage
 		? richMessage()
 		: std::optional<MTPInputRichMessage>();
@@ -428,6 +479,12 @@ void WelcomeMessages::edit(
 		TextWithEntities text,
 		Fn<void()> done,
 		Fn<void(const QString &)> fail) {
+	if (!AllowWelcomeMessages(_session)) {
+		if (fail) {
+			fail(u"FEATURE_DISABLED"_q);
+		}
+		return;
+	}
 	const auto entities = Api::EntitiesToMTP(
 		_session,
 		text.entities,
@@ -465,6 +522,12 @@ void WelcomeMessages::editRich(
 		Fn<std::optional<MTPInputRichMessage>()> richMessage,
 		Fn<void()> done,
 		Fn<void(const QString &)> fail) {
+	if (!AllowWelcomeMessages(_session)) {
+		if (fail) {
+			fail(u"FEATURE_DISABLED"_q);
+		}
+		return;
+	}
 	auto first = richMessage
 		? richMessage()
 		: std::optional<MTPInputRichMessage>();
@@ -516,6 +579,9 @@ void WelcomeMessages::editRich(
 }
 
 void WelcomeMessages::deleteTemplate(not_null<HistoryItem*> item) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	const auto history = item->history();
 	const auto id = lookupId(item);
 	_session->api().request(MTPephemeral_DeleteWelcomeMessage(
@@ -529,6 +595,9 @@ void WelcomeMessages::deleteTemplate(not_null<HistoryItem*> item) {
 }
 
 void WelcomeMessages::deleteAll(not_null<History*> history) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	_session->api().request(MTPephemeral_DeleteAllWelcomeMessages(
 		history->peer->input()
 	)).fail([=](const MTP::Error &error) {
@@ -580,6 +649,9 @@ Data::MessagesSlice WelcomeMessages::list(
 }
 
 void WelcomeMessages::request(not_null<History*> history) {
+	if (!AllowWelcomeMessages(_session)) {
+		return;
+	}
 	auto &request = _requests[history];
 	if (request.requestId || TooEarlyForRequest(request.lastReceived)) {
 		return;

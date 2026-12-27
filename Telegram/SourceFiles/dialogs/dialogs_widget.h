@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/userpic_view.h"
 #include "window/section_widget.h"
 
+#include <optional>
+
 class ChannelData;
 
 namespace MTP {
@@ -45,6 +47,8 @@ class IconButton;
 class PopupMenu;
 class DropdownMenu;
 class FlatButton;
+class FlatLabel;
+class RoundButton;
 class InputField;
 class CrossButton;
 class PlainShadow;
@@ -148,6 +152,8 @@ public:
 	QRect floatPlayerAvailableRect() override;
 
 	bool cancelSearchByMouseBack();
+	[[nodiscard]] bool hasMultiSelection() const;
+	void clearMultiSelection();
 
 	QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
@@ -218,6 +224,12 @@ private:
 	void setupFrozenAccountBar();
 	void setupConnectingWidget();
 	void setupMainMenuToggle();
+	void setupBatchBar();
+	void layoutBatchBar(int width);
+	void updateBatchBarActions();
+	void batchArchiveSelected();
+	void batchMuteSelected();
+	void batchDeleteSelected();
 	void setupMoreChatsBar();
 	void switchToChatsFilter(FilterId id);
 	[[nodiscard]] QPixmap grabForChatsFilterSlide();
@@ -359,6 +371,18 @@ private:
 	object_ptr<Ui::CrossButton> _cancelSearch;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _lockUnlock;
 	object_ptr<Ui::FadeWrapScaled<Ui::IconButton>> _addStory;
+
+	base::unique_qptr<Ui::SlideWrap<Ui::RpWidget>> _batchBar;
+	Ui::IconButton *_batchCancel = nullptr;
+	Ui::FlatLabel *_batchCount = nullptr;
+	Ui::RoundButton *_batchArchive = nullptr;
+	Ui::RoundButton *_batchMute = nullptr;
+	Ui::RoundButton *_batchDelete = nullptr;
+	bool _batchArchiveAvailable = false;
+	bool _batchMuteAvailable = false;
+	bool _batchDeleteAvailable = false;
+	std::optional<bool> _batchShouldArchive;
+	std::optional<bool> _batchShouldMute;
 
 	std::unique_ptr<Ui::MoreChatsBar> _moreChatsBar;
 

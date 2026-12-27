@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_view_swipe_back_session.h"
 #include "inline_bots/inline_bot_result.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
 #include "storage/localimageloader.h"
@@ -208,6 +209,29 @@ WelcomeMessagesWidget::WelcomeMessagesWidget(
 
 	setupComposeControls();
 	Window::SetupSwipeBackSection(this, _scroll, _inner);
+
+	const auto closingOnRevoke = lifetime().make_state<bool>(false);
+	const auto closeIfRevoked = [=] {
+		if (*closingOnRevoke || _history->peer->canManageWelcomeMessages()) {
+			return;
+		}
+		*closingOnRevoke = true;
+		crl::on_main(this, [=] {
+			if (!_history->peer->canManageWelcomeMessages()) {
+				if (!session().appConfig().get<bool>(
+						u"fdb_allow_welcome_messages"_q,
+						true)) {
+					controller->showToast(u"管理员已关闭入群欢迎消息功能"_q);
+				}
+				controller->showBackFromStack();
+			} else {
+				*closingOnRevoke = false;
+			}
+		});
+	};
+	session().appConfig().refreshed(
+	) | rpl::on_next(closeIfRevoked, lifetime());
+	closeIfRevoked();
 }
 
 WelcomeMessagesWidget::~WelcomeMessagesWidget() {
@@ -389,7 +413,7 @@ void WelcomeMessagesWidget::checkReplyReturns() {
 void WelcomeMessagesWidget::uploadFile(
 		const QByteArray &fileContent,
 		SendMediaType type) {
-	if (!checkLimit()) {
+	if (!_history->peer->canManageWelcomeMessages() || !checkLimit()) {
 		return;
 	}
 	session().api().sendFile(
@@ -438,7 +462,9 @@ bool WelcomeMessagesWidget::confirmSendingFiles(
 			| SendFilesAllow::Files,
 		.check = DefaultCheckForPeer(show, _history->peer),
 		.sendType = Api::SendType::Normal,
-		.sendMenuDetails = [=] { return sendMenuDetails(); },
+		.sendMenuDetails = [weak = base::make_weak(this)] {
+			return weak ? weak->sendMenuDetails() : SendMenu::Details();
+		},
 		.confirmed = crl::guard(this, [=](
 				std::shared_ptr<Ui::PreparedBundle> bundle,
 				Api::SendOptions options,
@@ -450,9 +476,9 @@ bool WelcomeMessagesWidget::confirmSendingFiles(
 	});
 	_sendFilesBox = box.data();
 	box->takeTextWithTagsRequests(
-	) | rpl::on_next([=](TextWithTags &&text) {
+	) | rpl::on_next(crl::guard(this, [=](TextWithTags &&text) {
 		_composeControls->setText(std::move(text));
-	}, box->lifetime());
+	}), box->lifetime());
 	show->show(std::move(box));
 	return true;
 }
@@ -547,6 +573,16 @@ void WelcomeMessagesWidget::chooseAttach(
 }
 
 bool WelcomeMessagesWidget::checkLimit() const {
+	if (!_history->peer->canManageWelcomeMessages()) {
+		if (!session().appConfig().get<bool>(
+				u"fdb_allow_welcome_messages"_q,
+				true)) {
+			controller()->showToast(u"管理员已关闭入群欢迎消息功能"_q);
+		} else {
+			controller()->showToast(u"当前无权管理入群欢迎消息"_q);
+		}
+		return false;
+	}
 	const auto limit = Data::WelcomeMessagesLimit(&session());
 	if (session().welcomeMessages().count(_history) < limit) {
 		return true;

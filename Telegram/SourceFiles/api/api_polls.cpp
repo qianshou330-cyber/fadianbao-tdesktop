@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "ui/toast/toast.h"
 #include "window/window_session_controller.h"
@@ -367,6 +368,14 @@ void Polls::addAnswer(
 		const PollMedia &media,
 		Fn<void()> done,
 		Fn<void(QString)> fail) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_poll_extensions"_q,
+			true)) {
+		if (fail) {
+			fail(u"FEATURE_DISABLED"_q);
+		}
+		return;
+	}
 	if (_pollAddAnswerRequestIds.contains(itemId)) {
 		return;
 	}
@@ -408,6 +417,11 @@ void Polls::addAnswer(
 }
 
 void Polls::deleteAnswer(FullMsgId itemId, const QByteArray &option) {
+	if (!_session->appConfig().get<bool>(
+			u"fdb_allow_poll_extensions"_q,
+			true)) {
+		return;
+	}
 	if (_pollVotesRequestIds.contains(itemId)) {
 		return;
 	}

@@ -3334,6 +3334,10 @@ void MainWidget::handleAdaptiveLayoutUpdate() {
 }
 
 void MainWidget::handleHistoryBack() {
+	if (_dialogs && _dialogs->hasMultiSelection()) {
+		_dialogs->clearMultiSelection();
+		return;
+	}
 	if (_mainSection && _mainSection->showBackInternal()) {
 		return;
 	} else if (_firstSection) {

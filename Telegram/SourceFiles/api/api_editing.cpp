@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_message_serializer.h"
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
 #include "ui/boxes/confirm_box.h"
@@ -54,6 +55,18 @@ template <typename T>
 constexpr auto ErrorWithoutId
 	= is_callable_plain_v<T, QString>;
 
+[[nodiscard]] TimeId SanitizedScheduleRepeatPeriod(
+		not_null<HistoryItem*> item,
+		const SendOptions &options) {
+	if (!options.scheduled || !options.scheduleRepeatPeriod) {
+		return 0;
+	}
+	const auto &cfg = item->history()->session().appConfig();
+	return cfg.get<bool>(u"fdb_allow_repeat_scheduled"_q, true)
+		? options.scheduleRepeatPeriod
+		: TimeId(0);
+}
+
 [[nodiscard]] auto ComputeEditMessageFlags(
 		not_null<HistoryItem*> item,
 		const MTPVector<MTPMessageEntity> &sentEntities,
@@ -64,6 +77,7 @@ constexpr auto ErrorWithoutId
 		bool withRichMessage)
 -> MTPmessages_EditMessage::Flags {
 	const auto emptyFlag = MTPmessages_EditMessage::Flag(0);
+	const auto repeatPeriod = SanitizedScheduleRepeatPeriod(item, options);
 	return emptyFlag
 		| (withMessage
 			? MTPmessages_EditMessage::Flag::f_message
@@ -84,7 +98,7 @@ constexpr auto ErrorWithoutId
 		| (options.scheduled
 			? MTPmessages_EditMessage::Flag::f_schedule_date
 			: emptyFlag)
-		| ((options.scheduled && options.scheduleRepeatPeriod)
+		| (repeatPeriod
 			? MTPmessages_EditMessage::Flag::f_schedule_repeat_period
 			: emptyFlag)
 		| (item->isBusinessShortcut()
@@ -347,7 +361,7 @@ mtpRequestId EditMessage(
 		MTPReplyMarkup(),
 		sentEntities,
 		MTP_int(options.scheduled),
-		MTP_int(options.scheduleRepeatPeriod),
+		MTP_int(SanitizedScheduleRepeatPeriod(item, options)),
 		MTP_int(item->shortcutId()),
 		MTPInputRichMessage()
 	)).done([=](
@@ -778,7 +792,7 @@ mtpRequestId EditRichMessage(
 			MTPReplyMarkup(),
 			sentEntities,
 			MTP_int(options.scheduled),
-			MTP_int(options.scheduleRepeatPeriod),
+			MTP_int(SanitizedScheduleRepeatPeriod(item, options)),
 			MTP_int(item->shortcutId()),
 			*current
 		)).done([=](const MTPUpdates &result, mtpRequestId requestId) {

@@ -26,7 +26,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
-#include "settings/sections/settings_premium.h"
 #include "ui/controls/notify_toggle_button.h"
 #include "ui/controls/warning_tooltip.h"
 #include "ui/layers/generic_box.h"
@@ -36,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/dynamic_thumbnails.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
@@ -224,8 +224,15 @@ void ScheduleBox(
 		Fn<void(Api::SendOptions)> done,
 		TimeId time,
 		ScheduleBoxStyleArgs style) {
+	const auto repeatAllowed = [=] {
+		return session->appConfig().get<bool>(
+			u"fdb_allow_repeat_scheduled"_q,
+			true);
+	};
 	const auto repeat = std::make_shared<TimeId>(
-		initialOptions.scheduleRepeatPeriod);
+		repeatAllowed()
+			? initialOptions.scheduleRepeatPeriod
+			: TimeId(0));
 	auto notify = object_ptr<Ui::NotifyToggleButton>(
 		box,
 		*style.topButtonStyle,
@@ -245,7 +252,9 @@ void ScheduleBox(
 			return;
 		}
 		if (repeat) {
-			options.scheduleRepeatPeriod = *repeat;
+			options.scheduleRepeatPeriod = repeatAllowed()
+				? *repeat
+				: TimeId(0);
 		}
 		const auto copy = done;
 		box->closeBox();
@@ -276,37 +285,43 @@ void ScheduleBox(
 
 	if (repeat) {
 		const auto boxShow = box->uiShow();
-		const auto showPremiumPromo = [=] {
-			if (session->premium()) {
+		const auto selectedRepeat = box->lifetime().make_state<TimeId>(
+			repeatAllowed() ? *repeat : TimeId(0));
+		const auto blockRepeatIfDisabled = [=] {
+			if (repeatAllowed()) {
 				return false;
 			}
-			Settings::ShowPremiumPromoToast(
-				Main::MakeSessionShow(boxShow, session),
-				ChatHelpers::ResolveWindowDefault(),
-				tr::lng_schedule_repeat_promo(
-					tr::now,
-					lt_link,
-					tr::link(
-						tr::bold(
-							tr::lng_schedule_repeat_promo_link(tr::now))),
-					tr::rich),
-				u"schedule_repeat"_q);
+			*repeat = TimeId(0);
+			boxShow->showToast(u"管理员已关闭重复定时消息功能"_q);
 			return true;
 		};
-		auto locked = Data::AmPremiumValue(
-			session
-		) | rpl::map([=](bool premium) {
-			return !premium;
-		});
-		const auto row = box->addRow(Ui::ChooseRepeatPeriod(box, {
-			.value = session->premium() ? *repeat : TimeId(),
-			.locked = std::move(locked),
-			.filter = showPremiumPromo,
-			.changed = [=](TimeId value) { *repeat = value; },
-			.test = session->isTestMode(),
-		}), st::scheduleRepeatMargin, style::al_top);
+		const auto repeatWrap = box->addRow(
+			object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
+				box,
+				Ui::ChooseRepeatPeriod(box, {
+					.value = *selectedRepeat,
+					.locked = rpl::single(false),
+					.filter = blockRepeatIfDisabled,
+					.changed = [=](TimeId value) {
+						*selectedRepeat = value;
+						*repeat = repeatAllowed() ? value : TimeId(0);
+					},
+					.test = session->isTestMode(),
+				})),
+			st::scheduleRepeatMargin,
+			style::al_top);
+		const auto row = repeatWrap->entity();
+		repeatWrap->toggleOn(
+			session->appConfig().value(
+			) | rpl::map(repeatAllowed) | rpl::distinct_until_changed());
+		repeatWrap->finishAnimating();
+		session->appConfig().refreshed(
+		) | rpl::on_next([=] {
+			*repeat = repeatAllowed() ? *selectedRepeat : TimeId(0);
+		}, box->lifetime());
 		std::move(descriptor.width) | rpl::on_next([=](int width) {
 			row->setNaturalWidth(width);
+			repeatWrap->setNaturalWidth(width);
 		}, row->lifetime());
 	}
 
