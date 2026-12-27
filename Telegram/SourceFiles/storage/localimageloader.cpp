@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_sending.h"
 #include "api/api_text_entities.h"
+#include "apiwrap.h"
 #include "base/random.h"
 #include "base/unixtime.h"
 #include "boxes/abstract_box.h"
@@ -1372,9 +1373,18 @@ void FileLoadTask::removeFromAlbum() {
 	}
 	const auto session = _session.get();
 	_album->removeTask(id());
-	if (session && _album->preparedMusicReady()) {
-		if (const auto sample = _album->preparedMusicSample()) {
-			Api::SendConfirmedFile(session, sample);
+	if (!session) {
+		return;
+	}
+	if (_album->preparedMusicBatching()) {
+		if (_album->preparedMusicReady()) {
+			if (const auto sample = _album->preparedMusicSample()) {
+				Api::SendConfirmedFile(session, sample);
+			}
+		} else if (_album->items.empty()) {
+			session->api().onAlbumTaskRemoved(_album);
 		}
+	} else {
+		session->api().onAlbumTaskRemoved(_album);
 	}
 }

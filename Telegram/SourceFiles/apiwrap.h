@@ -425,6 +425,16 @@ public:
 		Api::SendOptions options);
 
 	void cancelLocalItem(not_null<HistoryItem*> item);
+	void failSendingAlbum(
+		const MessageGroupId &groupId,
+		const MTP::Error *error = nullptr);
+	void onAlbumTaskRemoved(const std::shared_ptr<SendingAlbum> &album);
+	void registerRetryingAlbum(const std::shared_ptr<SendingAlbum> &album);
+	[[nodiscard]] uint64 nextUploadOrder();
+	[[nodiscard]] bool hasUnsentAlbumBefore(
+		PeerId peerId,
+		uint64 entryGroupId,
+		uint64 entryOrder) const;
 
 	void sendShortcutMessages(
 		not_null<PeerData*> peer,
@@ -690,6 +700,10 @@ private:
 		not_null<HistoryItem*> item,
 		not_null<SendingAlbum*> album,
 		Fn<void(bool)> done = nullptr);
+	void failSendingAlbumOnSendError(
+		const MTP::Error &error,
+		not_null<PeerData*> peer,
+		const SendingAlbum &album);
 
 	void sendNotifySettingsUpdates();
 
@@ -835,6 +849,10 @@ private:
 
 	std::unique_ptr<TaskQueue> _fileLoader;
 	base::flat_map<uint64, std::shared_ptr<SendingAlbum>> _sendingAlbums;
+	base::flat_map<
+		uint64,
+		base::flat_map<FullMsgId, mtpRequestId>> _sendingAlbumUploadRequests;
+	uint64 _nextUploadOrder = 0;
 
 	base::flat_set<not_null<const Data::ForumTopic*>> _updateNotifyTopics;
 	base::flat_set<not_null<const PeerData*>> _updateNotifyPeers;

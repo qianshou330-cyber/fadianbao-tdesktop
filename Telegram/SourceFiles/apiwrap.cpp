@@ -72,10 +72,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_folder.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
+#include "data/data_groups.h"
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
 #include "data/data_media_types.h"
 #include "data/data_message_reaction_id.h"
+#include "data/data_photo.h"
 #include "data/data_premium_limits.h"
 #include "data/data_saved_messages.h"
 #include "data/data_saved_music.h"
@@ -255,6 +257,21 @@ void ShowChannelsLimitBox(not_null<PeerData*> peer) {
 		options.effectId = 0;
 	}
 	return true;
+}
+
+void ClearItemUploadingState(not_null<HistoryItem*> item) {
+	if (const auto media = item->media()) {
+		if (const auto photo = media->photo()) {
+			photo->uploadingData = nullptr;
+		}
+		if (const auto document = media->document()) {
+			if (document->uploadingData) {
+				document->uploadingData->preparing = false;
+			}
+			document->uploadingData = nullptr;
+			document->status = FileUploadFailed;
+		}
+	}
 }
 
 [[nodiscard]] MessageIdsList SentMessageIds(
@@ -666,6 +683,7 @@ void ApiWrap::sendMessageFail(
 		auto &scheduled = _session->scheduledMessages();
 		Assert(peer->isUser());
 		if (const auto item = scheduled.lookupItem(peer->id, itemId.msg)) {
+			ClearItemUploadingState(item);
 			scheduled.removeSending(item);
 			if (show) {
 				show->showBox(
@@ -684,6 +702,7 @@ void ApiWrap::sendMessageFail(
 	} else if (error == u"SCHEDULE_TOO_MUCH"_q) {
 		auto &scheduled = _session->scheduledMessages();
 		if (const auto item = scheduled.lookupItem(peer->id, itemId.msg)) {
+			ClearItemUploadingState(item);
 			scheduled.removeSending(item);
 		}
 		if (show) {
@@ -715,6 +734,7 @@ void ApiWrap::sendMessageFail(
 			if (randomId) {
 				_session->data().unregisterMessageRandomId(randomId);
 			}
+			ClearItemUploadingState(item);
 			item->destroy();
 			if (show) {
 				show->show(Box(
@@ -767,7 +787,10 @@ void ApiWrap::sendMessageFail(
 	if (const auto item = _session->data().message(itemId)) {
 		Assert(randomId != 0);
 		_session->data().unregisterMessageRandomId(randomId);
-		item->sendFailed();
+		ClearItemUploadingState(item);
+		if (item->isSending() && !item->hasFailed()) {
+			item->sendFailed();
+		}
 
 		if (error == u"TOPIC_CLOSED"_q) {
 			if (const auto topic = item->topic()) {
@@ -4788,6 +4811,174 @@ void ApiWrap::cancelLocalItem(not_null<HistoryItem*> item) {
 	}
 }
 
+uint64 ApiWrap::nextUploadOrder() {
+	return ++_nextUploadOrder;
+}
+
+bool ApiWrap::hasUnsentAlbumBefore(
+		PeerId peerId,
+		uint64 entryGroupId,
+		uint64 entryOrder) const {
+	if (!peerId || !entryOrder) {
+		return false;
+	}
+	for (const auto &[groupId, album] : _sendingAlbums) {
+		if (!album
+			|| album->sent
+			|| groupId == entryGroupId
+			|| !album->uploadOrder
+			|| album->uploadOrder >= entryOrder) {
+			continue;
+		}
+		for (const auto &part : album->items) {
+			if (part.msgId) {
+				if (part.msgId.peer == peerId) {
+					return true;
+				}
+				break;
+			}
+		}
+	}
+	return false;
+}
+
+void ApiWrap::onAlbumTaskRemoved(
+		const std::shared_ptr<SendingAlbum> &album) {
+	if (!album || album->sent) {
+		return;
+	}
+	const auto it = _sendingAlbums.find(album->groupId);
+	if (it == end(_sendingAlbums) || it->second != album) {
+		return;
+	}
+	sendAlbumIfReady(album.get());
+}
+
+void ApiWrap::registerRetryingAlbum(
+		const std::shared_ptr<SendingAlbum> &album) {
+	Expects(album != nullptr);
+	Expects(album->groupId != 0);
+
+	if (!album->uploadOrder) {
+		album->uploadOrder = nextUploadOrder();
+	}
+	_sendingAlbumUploadRequests.remove(album->groupId);
+	_sendingAlbums.emplace_or_assign(album->groupId, album);
+}
+
+void ApiWrap::failSendingAlbum(
+		const MessageGroupId &groupId,
+		const MTP::Error *error) {
+	const auto groupKey = groupId.raw();
+	const auto album = _sendingAlbums.take(groupKey);
+	if (const auto requests = _sendingAlbumUploadRequests.take(groupKey)) {
+		for (const auto &entry : *requests) {
+			request(entry.second).cancel();
+		}
+	}
+	if (!album || !*album) {
+		return;
+	}
+
+	auto itemIds = std::vector<FullMsgId>();
+	itemIds.reserve((*album)->items.size());
+	for (const auto &part : (*album)->items) {
+		if (part.msgId) {
+			itemIds.push_back(part.msgId);
+		} else if (part.taskId != kEmptyTaskId && _fileLoader) {
+			_fileLoader->cancelTask(part.taskId);
+		}
+	}
+	_session->uploader().cancelAlbumSiblings(groupId, itemIds);
+
+	auto peer = (PeerData*)nullptr;
+	auto sampleItem = (HistoryItem*)nullptr;
+	auto refreshItems = base::flat_set<not_null<HistoryItem*>>();
+
+	for (const auto &part : (*album)->items) {
+		if (part.randomId) {
+			_session->data().unregisterMessageRandomId(part.randomId);
+		}
+		if (!part.msgId) {
+			continue;
+		}
+		const auto partItem = _session->data().message(part.msgId);
+		if (!partItem) {
+			_session->data().histories().checkReplyTargetSent(
+				part.msgId,
+				MsgId());
+			continue;
+		}
+		if (!peer) {
+			peer = partItem->history()->peer;
+		}
+		if (!sampleItem) {
+			sampleItem = partItem;
+		}
+		ClearItemUploadingState(partItem);
+		if (partItem->isSending() && !partItem->hasFailed()) {
+			partItem->sendFailed();
+		} else {
+			_session->data().notifyItemDataChange(partItem);
+		}
+		_session->data().histories().checkReplyTargetSent(
+			part.msgId,
+			MsgId());
+		refreshItems.emplace(partItem);
+	}
+
+	if (sampleItem) {
+		if (const auto group = _session->data().groups().find(sampleItem)) {
+			for (const auto &groupItem : group->items) {
+				ClearItemUploadingState(groupItem);
+				if (groupItem->isSending() && !groupItem->hasFailed()) {
+					groupItem->sendFailed();
+				} else {
+					_session->data().notifyItemDataChange(groupItem);
+				}
+				refreshItems.emplace(groupItem);
+			}
+		}
+	}
+
+	for (const auto &refreshItem : refreshItems) {
+		_session->data().requestItemViewRefresh(refreshItem);
+		_session->data().requestItemRepaint(refreshItem);
+	}
+
+	_session->uploader().onAlbumSettled();
+
+	if (sampleItem) {
+		const auto toastText = [&] {
+			if (!error) {
+				return u"相册发送失败，请点击重发"_q;
+			}
+			const auto type = error->type();
+			if (type == u"USER_BANNED_IN_CHANNEL"_q
+				|| type == u"CHAT_WRITE_FORBIDDEN"_q
+				|| type == u"USER_MUTED"_q) {
+				return u"您已被禁言"_q;
+			} else if (type == u"CHAT_SEND_MEDIA_FORBIDDEN"_q
+				|| type == u"CHAT_SEND_PHOTOS_FORBIDDEN"_q
+				|| type == u"CHAT_SEND_VIDEOS_FORBIDDEN"_q
+				|| type == u"CHAT_SEND_DOCS_FORBIDDEN"_q
+				|| type == u"CHAT_SEND_GIFS_FORBIDDEN"_q) {
+				return u"管理员已限制发送该类型消息"_q;
+			} else if (type.startsWith(u"FLOOD_WAIT_"_q)) {
+				return u"发送过于频繁，请稍后点击重发"_q;
+			} else if (type == u"PEER_STRANGER_DM_DISABLED"_q) {
+				return u"管理员已禁止向非联系人发起私聊"_q;
+			}
+			return u"相册发送失败，请点击重发"_q;
+		}();
+		if (const auto show = peer ? ShowForPeer(peer) : nullptr) {
+			show->showToast(toastText);
+		} else {
+			Ui::Toast::Show(toastText);
+		}
+	}
+}
+
 void ApiWrap::sendShortcutMessages(
 		not_null<PeerData*> peer,
 		BusinessShortcutId id) {
@@ -5576,15 +5767,33 @@ void ApiWrap::uploadAlbumMedia(
 		const MessageGroupId &groupId,
 		const MTPInputMedia &media) {
 	const auto localId = item->fullId();
-	const auto failed = [=] {
-
+	const auto groupKey = groupId.raw();
+	if (!_sendingAlbums.contains(groupKey)) {
+		return;
+	}
+	const auto eraseTrackedRequest = [=] {
+		const auto i = _sendingAlbumUploadRequests.find(groupKey);
+		if (i != end(_sendingAlbumUploadRequests)) {
+			i->second.remove(localId);
+			if (i->second.empty()) {
+				_sendingAlbumUploadRequests.erase(i);
+			}
+		}
 	};
-	request(MTPmessages_UploadMedia(
+	const auto failed = [=](const MTP::Error *error = nullptr) {
+		eraseTrackedRequest();
+		failSendingAlbum(groupId, error);
+	};
+	const auto requestId = request(MTPmessages_UploadMedia(
 		MTP_flags(0),
 		MTPstring(), // business_connection_id
 		item->history()->peer->input(),
 		media
 	)).done([=](const MTPMessageMedia &result) {
+		eraseTrackedRequest();
+		if (!_sendingAlbums.contains(groupKey)) {
+			return;
+		}
 		const auto item = _session->data().message(localId);
 		if (!item) {
 			failed();
@@ -5659,10 +5868,19 @@ void ApiWrap::uploadAlbumMedia(
 				MTPstring()); // query
 			sendAlbumWithUploaded(item, groupId, media);
 		} break;
+
+		default: {
+			failed();
+		} break;
 		}
-	}).fail([=] {
-		failed();
+	}).fail([=](const MTP::Error &error) {
+		failed(&error);
 	}).send();
+	if (_sendingAlbums.contains(groupKey)) {
+		_sendingAlbumUploadRequests[groupKey].emplace_or_assign(
+			localId,
+			requestId);
+	}
 }
 
 void ApiWrap::sendMedia(
@@ -5709,6 +5927,17 @@ void ApiWrap::sendMediaWithRandomId(
 	const auto peer = history->peer;
 
 	if (!SanitizeFdbSendOptions(_session, peer, options)) {
+		const auto itemId = item->fullId();
+		if (randomId) {
+			_session->data().unregisterMessageRandomId(randomId);
+		}
+		ClearItemUploadingState(item);
+		if (item->isSending() && !item->hasFailed()) {
+			item->sendFailed();
+		}
+		_session->data().requestItemViewRefresh(item);
+		_session->data().requestItemRepaint(item);
+		_session->data().histories().checkReplyTargetSent(itemId, MsgId());
 		if (done) {
 			done(false);
 		}
@@ -5812,7 +6041,13 @@ void ApiWrap::sendMultiPaidMedia(
 	const auto replyTo = item->replyTo();
 	const auto peer = history->peer;
 	if (!SanitizeFdbSendOptions(_session, peer, options)) {
-		_sendingAlbums.remove(groupId);
+		const auto failGroupId = item->groupId()
+			? item->groupId()
+			: MessageGroupId::FromRaw(
+				peer->id,
+				groupId,
+				options.scheduled != 0);
+		failSendingAlbum(failGroupId);
 		if (done) {
 			done(false);
 		}
@@ -5878,36 +6113,149 @@ void ApiWrap::sendMultiPaidMedia(
 			MTP_long(starsPaid),
 			Api::SuggestToMTP(options.suggest)
 		), [=](const MTPUpdates &result, const MTP::Response &response) {
-		if (const auto album = _sendingAlbums.take(groupId)) {
-			const auto copy = (*album)->items;
+		_sendingAlbumUploadRequests.remove(groupId);
+		if (const auto takenAlbum = _sendingAlbums.take(groupId)) {
+			const auto copy = (*takenAlbum)->items;
 			auto items = std::vector<not_null<HistoryItem*>>();
 			items.reserve(copy.size());
 			for (const auto &part : copy) {
-				if (const auto item = history->owner().message(part.msgId)) {
-					items.push_back(item);
+				if (const auto partItem = history->owner().message(part.msgId)) {
+					items.push_back(partItem);
 				}
 			}
 			history->owner().destroyMessagesWithCacheCleanup(items);
 		}
+		_session->uploader().onAlbumSettled();
 		if (done) done(true);
 	}, [=](const MTP::Error &error, const MTP::Response &response) {
-		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
+		if (const auto takenAlbum = _sendingAlbums.take(groupId)) {
+			failSendingAlbumOnSendError(error, peer, **takenAlbum);
+		} else {
+			sendMessageFail(error, peer, randomId, itemId);
+		}
+		_session->uploader().onAlbumSettled();
 		if (done) done(false);
-		sendMessageFail(error, peer, randomId, itemId);
 	});
+	_session->uploader().onAlbumSettled();
+}
+
+void ApiWrap::failSendingAlbumOnSendError(
+		const MTP::Error &error,
+		not_null<PeerData*> peer,
+		const SendingAlbum &album) {
+	const auto &errorType = error.type();
+	auto candidateIds = std::vector<FullMsgId>();
+	candidateIds.reserve(album.items.size());
+	auto notified = false;
+	for (const auto &part : album.items) {
+		if (part.msgId) {
+			candidateIds.push_back(part.msgId);
+		}
+		const auto partItem = part.msgId
+			? _session->data().message(part.msgId)
+			: nullptr;
+		if (!partItem) {
+			if (part.randomId) {
+				_session->data().unregisterMessageRandomId(part.randomId);
+			}
+			if (part.msgId) {
+				_session->data().histories().checkReplyTargetSent(
+					part.msgId,
+					MsgId());
+			}
+			continue;
+		}
+		ClearItemUploadingState(partItem);
+		if (!notified
+			&& part.randomId
+			&& partItem->isSending()
+			&& !partItem->hasFailed()) {
+			notified = true;
+			sendMessageFail(error, peer, part.randomId, part.msgId);
+			if (part.randomId) {
+				_session->data().unregisterMessageRandomId(part.randomId);
+			}
+			continue;
+		}
+		if (part.randomId) {
+			_session->data().unregisterMessageRandomId(part.randomId);
+		}
+		auto destroyed = false;
+		if (errorType == u"SCHEDULE_TOO_MUCH"_q
+			|| errorType == u"SCHEDULE_STATUS_PRIVATE"_q) {
+			auto &scheduled = _session->scheduledMessages();
+			if (const auto scheduledItem = scheduled.lookupItem(
+					peer->id,
+					part.msgId.msg)) {
+				if (scheduledItem->isSending()
+					|| scheduledItem->hasFailed()) {
+					scheduled.removeSending(scheduledItem);
+					destroyed = true;
+				}
+			}
+		} else if (errorType == u"BALANCE_TOO_LOW"_q) {
+			const auto stake = partItem->media()
+				? partItem->media()->diceGameOutcome().stakeNanoTon
+				: int64(0);
+			if (stake > 0) {
+				partItem->destroy();
+				destroyed = true;
+			}
+		}
+		if (!destroyed && partItem->isSending() && !partItem->hasFailed()) {
+			partItem->sendFailed();
+		}
+		_session->data().histories().checkReplyTargetSent(
+			part.msgId,
+			MsgId());
+	}
+	if (!notified) {
+		sendMessageFail(error, peer);
+	}
+	auto liveSample = (HistoryItem*)nullptr;
+	auto liveRefreshItems = base::flat_set<not_null<HistoryItem*>>();
+	for (const auto &candidateId : candidateIds) {
+		if (const auto liveItem = _session->data().message(candidateId)) {
+			if (!liveSample) {
+				liveSample = liveItem;
+			}
+			liveRefreshItems.emplace(liveItem);
+		}
+	}
+	if (liveSample) {
+		if (const auto group = _session->data().groups().find(liveSample)) {
+			for (const auto &groupItem : group->items) {
+				liveRefreshItems.emplace(groupItem);
+			}
+		}
+	}
+	for (const auto &refreshItem : liveRefreshItems) {
+		_session->data().requestItemViewRefresh(refreshItem);
+		_session->data().requestItemRepaint(refreshItem);
+	}
 }
 
 void ApiWrap::sendAlbumWithUploaded(
 		not_null<HistoryItem*> item,
 		const MessageGroupId &groupId,
 		const MTPInputMedia &media) {
+	const auto albumIt = _sendingAlbums.find(groupId.raw());
+	if (albumIt == _sendingAlbums.end()) {
+		return;
+	}
 	const auto localId = item->fullId();
+	const auto &album = albumIt->second;
+	const auto partIt = ranges::find(
+		album->items,
+		localId,
+		&SendingAlbum::Item::msgId);
+	if (partIt == end(album->items) || partIt->media.has_value()) {
+		return;
+	}
 	const auto randomId = base::RandomValue<uint64>();
 	_session->data().registerMessageRandomId(randomId, localId);
 
-	const auto albumIt = _sendingAlbums.find(groupId.raw());
-	Assert(albumIt != _sendingAlbums.end());
-	const auto &album = albumIt->second;
 	album->fillMedia(item, media, randomId);
 	sendAlbumIfReady(album.get());
 }
@@ -5915,6 +6263,15 @@ void ApiWrap::sendAlbumWithUploaded(
 void ApiWrap::sendAlbumWithCancelled(
 		not_null<HistoryItem*> item,
 		const MessageGroupId &groupId) {
+	if (const auto i = _sendingAlbumUploadRequests.find(groupId.raw())
+		; i != end(_sendingAlbumUploadRequests)) {
+		if (const auto reqId = i->second.take(item->fullId())) {
+			request(*reqId).cancel();
+		}
+		if (i->second.empty()) {
+			_sendingAlbumUploadRequests.erase(i);
+		}
+	}
 	const auto albumIt = _sendingAlbums.find(groupId.raw());
 	if (albumIt == _sendingAlbums.end()) {
 		// Sometimes we destroy item being sent already after the album
@@ -5926,6 +6283,10 @@ void ApiWrap::sendAlbumWithCancelled(
 		return;
 	}
 	const auto &album = albumIt->second;
+	if (ranges::find(album->items, item->fullId(), &SendingAlbum::Item::msgId)
+			== end(album->items)) {
+		return;
+	}
 	album->removeItem(item);
 	sendAlbumIfReady(album.get());
 }
@@ -5937,6 +6298,8 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 	const auto groupId = album->groupId;
 	if (album->items.empty()) {
 		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
+		_session->uploader().onAlbumSettled();
 		return;
 	}
 	auto sample = (HistoryItem*)nullptr;
@@ -5952,6 +6315,8 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 	}
 	if (!sample) {
 		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
+		_session->uploader().onAlbumSettled();
 		return;
 	}
 	const auto replyTo = sample->replyTo();
@@ -5970,9 +6335,11 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 			}
 		}
 		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
 		for (const auto &[partItem, media] : parts) {
 			_session->ephemeralMessages().sendMedia(partItem, media);
 		}
+		_session->uploader().onAlbumSettled();
 		return;
 	}
 	if (album->options.price > 0) {
@@ -5987,11 +6354,19 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 			album->options,
 			single.vrandom_id().v);
 		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
+		_session->uploader().onAlbumSettled();
 		return;
 	}
 	const auto history = sample->history();
 	if (!SanitizeFdbSendOptions(_session, history->peer, album->options)) {
-		_sendingAlbums.remove(groupId);
+		const auto failGroupId = sample->groupId()
+			? sample->groupId()
+			: MessageGroupId::FromRaw(
+				history->peer->id,
+				groupId,
+				album->options.scheduled != 0);
+		failSendingAlbum(failGroupId);
 		return;
 	}
 	const auto sendAs = album->options.sendAs;
@@ -6038,15 +6413,18 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 			MTP_long(starsPaid)
 		), [=](const MTPUpdates &result, const MTP::Response &response) {
 		_sendingAlbums.remove(groupId);
+		_sendingAlbumUploadRequests.remove(groupId);
+		_session->uploader().onAlbumSettled();
 	}, [=](const MTP::Error &error, const MTP::Response &response) {
-		if (const auto album = _sendingAlbums.take(groupId)) {
-			for (const auto &item : (*album)->items) {
-				sendMessageFail(error, peer, item.randomId, item.msgId);
-			}
+		_sendingAlbumUploadRequests.remove(groupId);
+		if (const auto takenAlbum = _sendingAlbums.take(groupId)) {
+			failSendingAlbumOnSendError(error, peer, **takenAlbum);
 		} else {
 			sendMessageFail(error, peer);
 		}
+		_session->uploader().onAlbumSettled();
 	});
+	_session->uploader().onAlbumSettled();
 }
 
 void ApiWrap::reloadContactSignupSilent() {

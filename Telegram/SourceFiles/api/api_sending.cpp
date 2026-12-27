@@ -1375,6 +1375,10 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 	if (files.empty()) {
 		return false;
 	} else if (TargetsDiscardedTopic(session, files.front())) {
+		session->api().failSendingAlbum(MessageGroupId::FromRaw(
+			files.front()->to.peer,
+			album->groupId,
+			album->options.scheduled != 0));
 		return true;
 	}
 
@@ -1392,6 +1396,7 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 
 	auto notifyHistory = false;
 	for (const auto &local : locals) {
+		session->uploader().prepareLocalMedia(local.file);
 		session->api().sendAction(local.action);
 		AddConfirmedLocalPlaceholder(local);
 		notifyHistory = notifyHistory
@@ -1399,6 +1404,12 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 				&& !local.file->to.options.welcomeTemplate);
 	}
 	for (const auto &local : locals) {
+		if (!local.itemToEdit && !local.file->to.options.welcomeTemplate) {
+			const auto item = session->data().message(local.newId);
+			if (!item || !item->isSending() || item->hasFailed()) {
+				break;
+			}
+		}
 		session->uploader().upload(local.newId, local.file);
 	}
 
@@ -1418,28 +1429,62 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 void SendConfirmedFile(
 		not_null<Main::Session*> session,
 		const std::shared_ptr<FilePrepareResult> &file) {
+	const auto removeAlbumTask = [&](
+			const std::shared_ptr<SendingAlbum> &targetAlbum) {
+		if (!targetAlbum) {
+			return;
+		}
+		const auto it = ranges::find(
+			targetAlbum->items,
+			file->taskId,
+			&SendingAlbum::Item::taskId);
+		if (it != end(targetAlbum->items)) {
+			targetAlbum->removeTask(file->taskId);
+		}
+		session->api().onAlbumTaskRemoved(targetAlbum);
+	};
 	const auto welcomeTemplate = file->to.options.welcomeTemplate;
 	if (welcomeTemplate && file->to.replaceMediaOf) {
+		removeAlbumTask(file->album.lock());
 		return;
-	}
-	if (welcomeTemplate) {
-		const auto history = session->data().history(file->to.peer);
-		if (session->welcomeMessages().count(history)
-			>= Data::WelcomeMessagesLimit(session)) {
-			return;
-		}
 	}
 	const auto history = session->data().history(file->to.peer);
-	if (!SanitizeFdbSendOptions(session, history->peer, file->to.options)) {
-		return;
-	}
-	if (const auto album = file->album.lock()) {
-		if (!SanitizeFdbSendOptions(session, history->peer, album->options)) {
+	if (welcomeTemplate) {
+		if (session->welcomeMessages().count(history)
+			>= Data::WelcomeMessagesLimit(session)) {
+			removeAlbumTask(file->album.lock());
 			return;
 		}
 	}
-	if (FlushPreparedMusicBatch(session, file)
-		|| TargetsDiscardedTopic(session, file)) {
+	const auto album = file->album.lock();
+	if (!SanitizeFdbSendOptions(session, history->peer, file->to.options)) {
+		if (album) {
+			session->api().failSendingAlbum(MessageGroupId::FromRaw(
+				history->peer->id,
+				album->groupId,
+				album->options.scheduled != 0));
+		}
+		return;
+	}
+	if (album) {
+		if (!SanitizeFdbSendOptions(session, history->peer, album->options)) {
+			session->api().failSendingAlbum(MessageGroupId::FromRaw(
+				history->peer->id,
+				album->groupId,
+				album->options.scheduled != 0));
+			return;
+		}
+	}
+	if (FlushPreparedMusicBatch(session, file)) {
+		return;
+	}
+	if (TargetsDiscardedTopic(session, file)) {
+		if (album) {
+			session->api().failSendingAlbum(MessageGroupId::FromRaw(
+				history->peer->id,
+				album->groupId,
+				album->options.scheduled != 0));
+		}
 		return;
 	}
 
@@ -1449,9 +1494,10 @@ void SendConfirmedFile(
 		std::min(
 			history->peer->starsPerMessageChecked(),
 			file->to.options.starsApproved));
-	session->uploader().upload(local.newId, file);
+	session->uploader().prepareLocalMedia(file);
 	session->api().sendAction(local.action);
 	AddConfirmedLocalPlaceholder(local);
+	session->uploader().upload(local.newId, file);
 
 	if (local.itemToEdit) {
 		return;

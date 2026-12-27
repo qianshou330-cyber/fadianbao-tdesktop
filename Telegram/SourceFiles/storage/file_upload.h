@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 class ApiWrap;
 class QNetworkAccessManager;
 struct FilePrepareResult;
+struct MessageGroupId;
 
 namespace Api {
 enum class SendProgressType;
@@ -65,6 +66,8 @@ public:
 	[[nodiscard]] Main::Session &session() const;
 	[[nodiscard]] FullMsgId currentUploadId() const;
 
+	void prepareLocalMedia(
+		const std::shared_ptr<FilePrepareResult> &file);
 	void upload(
 		FullMsgId itemId,
 		const std::shared_ptr<FilePrepareResult> &file);
@@ -72,6 +75,10 @@ public:
 	void pause(FullMsgId itemId);
 	void cancel(FullMsgId itemId);
 	void cancelAll();
+	void cancelAlbumSiblings(
+		const MessageGroupId &groupId,
+		const std::vector<FullMsgId> &itemIds);
+	void onAlbumSettled();
 
 	[[nodiscard]] bool canRetry(FullMsgId itemId) const;
 	bool retry(FullMsgId itemId);
@@ -171,9 +178,14 @@ private:
 	void partFailed(const MTP::Error &error, mtpRequestId requestId);
 	Request finishRequest(mtpRequestId requestId);
 
+	void enqueueUpload(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file,
+		uint64 uploadOrderOverride = 0);
 	void uploadVideoCover(
 		UploadedMedia &&video,
-		std::shared_ptr<FilePrepareResult> videoCover);
+		std::shared_ptr<FilePrepareResult> videoCover,
+		uint64 uploadOrder);
 	void uploadCoverAsPhoto(FullMsgId videoId, UploadedMedia &&cover);
 
 	void processPhotoProgress(FullMsgId itemId);
@@ -227,6 +239,7 @@ private:
 
 	base::flat_map<FullMsgId, FullMsgId> _videoIdToCoverId;
 	base::flat_map<FullMsgId, UploadedMedia> _videoWaitingCover;
+	base::flat_map<FullMsgId, mtpRequestId> _videoCoverUploadRequests;
 
 	FullMsgId _pausedId;
 	bool _cancelling = false;

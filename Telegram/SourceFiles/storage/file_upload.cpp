@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_editing.h"
 #include "api/api_send_progress.h"
 #include "apiwrap.h"
+#include "base/random.h"
 #include "boxes/abstract_box.h"
 #include "boxes/premium_limits_box.h"
 #include "core/application.h"
@@ -18,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/mime_type.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
+#include "data/data_groups.h"
 #include "data/data_photo.h"
 #include "data/data_premium_limits.h"
 #include "data/data_session.h"
@@ -105,10 +107,51 @@ constexpr auto kAcceptAsFastIfTotalAtLeast = 512 * 1024;
 	return u"file"_q;
 }
 
+[[nodiscard]] uint64 EffectiveUploadFileId(const FilePrepareResult &file) {
+	return file.uploadFileId ? file.uploadFileId : file.id;
+}
+
+[[nodiscard]] uint64 EffectiveUploadThumbId(const FilePrepareResult &file) {
+	return file.uploadThumbId ? file.uploadThumbId : file.thumbId;
+}
+
+[[nodiscard]] uint64 NextFreshUploadId(uint64 previous) {
+	auto next = uint64(0);
+	do {
+		next = base::RandomValue<uint64>();
+	} while (!next || next == previous);
+	return next;
+}
+
+[[nodiscard]] bool HasRetryableData(const FilePrepareResult &file) {
+	if (!file.content.isEmpty()
+		|| !file.fileparts.empty()
+		|| (!file.filepath.isEmpty() && QFileInfo::exists(file.filepath))) {
+		return true;
+	}
+	if (file.videoSource
+		&& (file.transcodedTempPath.isEmpty()
+			|| !QFileInfo::exists(file.transcodedTempPath))) {
+		return true;
+	}
+	if (file.animationJob && file.content.isEmpty()) {
+		return true;
+	}
+	if (file.archive
+		&& file.archiveEntries
+		&& !file.archiveEntries->list.empty()) {
+		return true;
+	}
+	return false;
+}
+
 } // namespace
 
 struct Uploader::Entry {
-	Entry(FullMsgId itemId, const std::shared_ptr<FilePrepareResult> &file);
+	Entry(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file,
+		uint64 uploadOrder);
 
 	void setDocSize(int64 size);
 	bool setPartSize(int partSize);
@@ -116,6 +159,7 @@ struct Uploader::Entry {
 	// const, but non-const for the move-assignment in the
 	FullMsgId itemId;
 	std::shared_ptr<FilePrepareResult> file;
+	uint64 uploadOrder = 0;
 	not_null<std::vector<QByteArray>*> parts;
 	uint64 partsOfId = 0;
 
@@ -158,9 +202,11 @@ struct Uploader::Request {
 
 Uploader::Entry::Entry(
 	FullMsgId itemId,
-	const std::shared_ptr<FilePrepareResult> &file)
+	const std::shared_ptr<FilePrepareResult> &file,
+	uint64 uploadOrder)
 : itemId(itemId)
 , file(file)
+, uploadOrder(uploadOrder)
 , parts((file->type == SendMediaType::Photo
 	|| file->type == SendMediaType::Secure
 	|| file->type == SendMediaType::SecondaryFile)
@@ -169,8 +215,8 @@ Uploader::Entry::Entry(
 , partsOfId((file->type == SendMediaType::Photo
 	|| file->type == SendMediaType::Secure
 	|| file->type == SendMediaType::SecondaryFile)
-		? file->id
-		: file->thumbId) {
+		? EffectiveUploadFileId(*file)
+		: EffectiveUploadThumbId(*file)) {
 	if (file->type == SendMediaType::File
 		|| file->type == SendMediaType::ThemeFile
 		|| file->type == SendMediaType::Audio
@@ -295,6 +341,11 @@ void Uploader::processPhotoFailed(FullMsgId itemId) {
 		if (item->isSending() && !item->hasFailed()) {
 			item->sendFailed();
 		}
+		if (!_cancelling) {
+			if (const auto groupId = item->groupId()) {
+				_api->failSendingAlbum(groupId);
+			}
+		}
 	}
 }
 
@@ -313,6 +364,11 @@ void Uploader::processDocumentFailed(FullMsgId itemId) {
 			item->sendFailed();
 			if (isVoice && !_cancelling) {
 				Ui::Toast::Show(u"语音发送失败，请点击重发"_q);
+			}
+		}
+		if (!_cancelling) {
+			if (const auto groupId = item->groupId()) {
+				_api->failSendingAlbum(groupId);
 			}
 		}
 	}
@@ -349,16 +405,21 @@ FullMsgId Uploader::currentUploadId() const {
 	return _queue.empty() ? FullMsgId() : _queue.front().itemId;
 }
 
-void Uploader::upload(
-		FullMsgId itemId,
+void Uploader::prepareLocalMedia(
 		const std::shared_ptr<FilePrepareResult> &file) {
-	auto preparing = false;
+	if (!file) {
+		return;
+	}
 	if (file->type == SendMediaType::Photo) {
-		const auto photo = session().data().processPhoto(
-			file->photo,
-			file->photoThumbs);
-		photo->uploadingData = std::make_unique<Data::UploadState>(
-			file->partssize);
+		const auto photo = file->photoThumbs.empty()
+			? session().data().processPhoto(file->photo)
+			: session().data().processPhoto(
+				file->photo,
+				file->photoThumbs);
+		if (!photo->uploadingData) {
+			photo->uploadingData = std::make_unique<Data::UploadState>(
+				file->partssize);
+		}
 	} else if (file->type == SendMediaType::File
 		|| file->type == SendMediaType::ThemeFile
 		|| file->type == SendMediaType::Audio
@@ -371,11 +432,20 @@ void Uploader::upload(
 					file->thumb,
 					ThumbnailFormat(file->filemime),
 					file->thumbbytes));
-		document->uploadingData = std::make_unique<Data::UploadState>(
-			document->size);
-		preparing = (file->animationJob != nullptr)
+		const auto preparing = (file->animationJob != nullptr)
 			|| (file->videoSource != nullptr)
 			|| (file->archive != nullptr);
+		if (!preparing
+			&& file->filesize > 0
+			&& document->size != file->filesize) {
+			document->size = file->filesize;
+		}
+		if (!document->uploadingData) {
+			document->uploadingData = std::make_unique<Data::UploadState>(
+				document->size);
+		} else {
+			document->uploadingData->size = document->size;
+		}
 		if (preparing) {
 			document->uploadingData->preparing = true;
 		}
@@ -403,6 +473,7 @@ void Uploader::upload(
 			document->setLocation(Core::FileLocation(file->filepath));
 		} else if (!preparing
 			&& !file->content.isEmpty()
+			&& document->location(true).isEmpty()
 			&& !document->saveToCache()
 			&& !document->forbidsFileSave()
 			&& !document->useStreamingLoader()
@@ -424,15 +495,55 @@ void Uploader::upload(
 			document->checkWallPaperProperties();
 		}
 		if (file->videoCover) {
-			session().data().processPhoto(
-				file->videoCover->photo,
-				file->videoCover->photoThumbs);
+			if (file->videoCover->photoThumbs.empty()) {
+				session().data().processPhoto(file->videoCover->photo);
+			} else {
+				session().data().processPhoto(
+					file->videoCover->photo,
+					file->videoCover->photoThumbs);
+			}
+		}
+	}
+}
+
+void Uploader::upload(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file) {
+	enqueueUpload(itemId, file, 0);
+}
+
+void Uploader::enqueueUpload(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file,
+		uint64 uploadOrderOverride) {
+	prepareLocalMedia(file);
+	const auto preparing = (file->type == SendMediaType::File
+		|| file->type == SendMediaType::ThemeFile
+		|| file->type == SendMediaType::Audio
+		|| file->type == SendMediaType::Round)
+		&& ((file->animationJob != nullptr)
+			|| (file->videoSource != nullptr)
+			|| (file->archive != nullptr));
+	auto uploadOrder = uploadOrderOverride;
+	if (!uploadOrder) {
+		if (const auto album = file->album.lock()) {
+			if (!album->uploadOrder) {
+				album->uploadOrder = _api->nextUploadOrder();
+			}
+			uploadOrder = album->uploadOrder;
+		} else {
+			uploadOrder = _api->nextUploadOrder();
 		}
 	}
 	rememberForRetry(itemId, file);
-	_queue.push_back({ itemId, file });
+	const auto insertPos = ranges::find_if(_queue, [&](const Entry &entry) {
+		return entry.uploadOrder > uploadOrder;
+	});
+	const auto inserted = _queue.insert(
+		insertPos,
+		Entry(itemId, file, uploadOrder));
 	if (preparing) {
-		_queue.back().preparing = true;
+		inserted->preparing = true;
 		startTranscode(itemId);
 	} else if (!_nextTimer.isActive()) {
 		maybeSend();
@@ -462,7 +573,6 @@ void Uploader::rememberForRetry(
 		|| !itemId
 		|| !file->to.peer
 		|| file->to.replaceMediaOf
-		|| !file->album.expired()
 		|| (file->type != SendMediaType::Photo
 			&& file->type != SendMediaType::File
 			&& file->type != SendMediaType::ThemeFile
@@ -479,7 +589,7 @@ void Uploader::rememberForRetry(
 		_retryFiles.emplace_or_assign(itemId, file);
 		if (!already) {
 			_retryOrder.push_back(itemId);
-			constexpr auto kMaxRetryFiles = size_t(64);
+			constexpr auto kMaxRetryFiles = size_t(128);
 			while (_retryOrder.size() > kMaxRetryFiles) {
 				const auto oldest = _retryOrder.front();
 				_retryOrder.pop_front();
@@ -490,10 +600,9 @@ void Uploader::rememberForRetry(
 	if (session().data().message(itemId)) {
 		store();
 	} else {
-		// SendConfirmedFile inserts the local HistoryItem placeholder right
-		// after Uploader::upload(); verify on the next main-loop turn so chat
-		// messages remain retryable while Stories/non-message uploads never
-		// leak buffers in _retryFiles.
+		// Verify on the next main-loop turn if placeholder insertion is
+		// deferred so chat messages remain retryable while Stories/non-message
+		// uploads never leak buffers in _retryFiles.
 		crl::on_main(this, store);
 	}
 }
@@ -508,21 +617,168 @@ void Uploader::forgetRetry(FullMsgId itemId) {
 }
 
 bool Uploader::canRetry(FullMsgId itemId) const {
-	if (!itemId || !_retryFiles.contains(itemId)) {
-		return false;
-	}
-	const auto item = session().data().message(itemId);
-	return item && item->hasFailed();
-}
-
-bool Uploader::retry(FullMsgId itemId) {
-	const auto i = _retryFiles.find(itemId);
-	if (i == end(_retryFiles)) {
+	if (!itemId) {
 		return false;
 	}
 	const auto item = session().data().message(itemId);
 	if (!item || !item->hasFailed()) {
+		return false;
+	}
+	if (item->groupId()) {
+		if (const auto group = session().data().groups().find(item)) {
+			if (group->items.empty()) {
+				return false;
+			}
+			for (const auto &partItem : group->items) {
+				if (!partItem->hasFailed()) {
+					return false;
+				}
+				const auto i = _retryFiles.find(partItem->fullId());
+				if (i == end(_retryFiles)
+					|| !i->second
+					|| !HasRetryableData(*i->second)) {
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+	const auto i = _retryFiles.find(itemId);
+	return (i != end(_retryFiles))
+		&& i->second
+		&& HasRetryableData(*i->second);
+}
+
+bool Uploader::retry(FullMsgId itemId) {
+	const auto item = session().data().message(itemId);
+	if (!item) {
 		forgetRetry(itemId);
+		return false;
+	}
+	if (item->isSending()) {
+		return false;
+	}
+	if (!item->hasFailed()) {
+		forgetRetry(itemId);
+		return false;
+	}
+
+	const auto prepareForRetry = [](
+			const std::shared_ptr<FilePrepareResult> &file) {
+		if (!file->transcodedTempPath.isEmpty()) {
+			if (QFileInfo::exists(file->transcodedTempPath)) {
+				file->videoSource = nullptr;
+			} else {
+				if (file->filepath == file->transcodedTempPath) {
+					file->filepath = QString();
+				}
+				file->transcodedTempPath = QString();
+			}
+		}
+		if (file->animationJob && !file->content.isEmpty()) {
+			file->animationJob = nullptr;
+		}
+		if (file->archive
+			&& (!file->archiveEntries || file->archiveEntries->list.empty())) {
+			file->archive = nullptr;
+		}
+		return HasRetryableData(*file);
+	};
+
+	const auto resetItemMediaAndIds = [](
+			not_null<HistoryItem*> targetItem,
+			const std::shared_ptr<FilePrepareResult> &file) {
+		file->uploadFileId = NextFreshUploadId(EffectiveUploadFileId(*file));
+		if (!file->thumbparts.empty()) {
+			file->uploadThumbId = NextFreshUploadId(
+				EffectiveUploadThumbId(*file));
+		}
+		if (file->videoCover) {
+			file->videoCover->uploadFileId = NextFreshUploadId(
+				EffectiveUploadFileId(*file->videoCover));
+		}
+		if (const auto media = targetItem->media()) {
+			if (const auto photo = media->photo()) {
+				photo->uploadingData = nullptr;
+			}
+			if (const auto document = media->document()) {
+				if (document->status == FileUploadFailed) {
+					document->status = FileReady;
+				}
+				document->uploadingData = nullptr;
+			}
+		}
+	};
+
+	if (const auto groupId = item->groupId()) {
+		auto groupItems = std::vector<not_null<HistoryItem*>>();
+		if (const auto group = session().data().groups().find(item)) {
+			groupItems = group->items;
+		} else {
+			groupItems.push_back(item);
+		}
+		if (groupItems.empty()) {
+			forgetRetry(itemId);
+			return false;
+		}
+
+		auto pairs = std::vector<
+			std::pair<
+				not_null<HistoryItem*>,
+				std::shared_ptr<FilePrepareResult>>>();
+		pairs.reserve(groupItems.size());
+		auto missingData = false;
+		for (const auto &partItem : groupItems) {
+			const auto partId = partItem->fullId();
+			const auto it = _retryFiles.find(partId);
+			if (!partItem->hasFailed()
+				|| it == end(_retryFiles)
+				|| !it->second) {
+				return false;
+			}
+			if (!prepareForRetry(it->second)) {
+				missingData = true;
+				break;
+			}
+			pairs.emplace_back(partItem, it->second);
+		}
+		if (missingData) {
+			Ui::Toast::Show(u"本地文件已丢失，无法重发"_q);
+			for (const auto &partItem : groupItems) {
+				forgetRetry(partItem->fullId());
+			}
+			return false;
+		}
+
+		auto newAlbum = std::make_shared<SendingAlbum>();
+		newAlbum->groupId = groupId.raw();
+		newAlbum->options = pairs.front().second->to.options;
+		newAlbum->sent = false;
+		newAlbum->items.reserve(pairs.size());
+		for (const auto &[partItem, partFile] : pairs) {
+			auto &albumItem = newAlbum->items.emplace_back(partFile->taskId);
+			albumItem.msgId = partItem->fullId();
+		}
+		_api->registerRetryingAlbum(newAlbum);
+
+		for (const auto &[partItem, partFile] : pairs) {
+			partFile->album = newAlbum;
+			resetItemMediaAndIds(partItem, partFile);
+			partItem->retrySending();
+			session().data().requestItemViewRefresh(partItem);
+			session().data().requestItemRepaint(partItem);
+		}
+		for (const auto &[partItem, partFile] : pairs) {
+			if (!partItem->isSending() || partItem->hasFailed()) {
+				break;
+			}
+			upload(partItem->fullId(), partFile);
+		}
+		return true;
+	}
+
+	const auto i = _retryFiles.find(itemId);
+	if (i == end(_retryFiles)) {
 		return false;
 	}
 	const auto file = i->second;
@@ -530,28 +786,15 @@ bool Uploader::retry(FullMsgId itemId) {
 		forgetRetry(itemId);
 		return false;
 	}
-	if (file->videoSource && !file->transcodedTempPath.isEmpty()) {
-		file->videoSource = nullptr;
-	}
-	if (file->animationJob && !file->content.isEmpty()) {
-		file->animationJob = nullptr;
-	}
-	const auto hasData = !file->content.isEmpty()
-		|| !file->fileparts.empty()
-		|| (!file->filepath.isEmpty() && QFileInfo::exists(file->filepath));
-	if (!hasData) {
+	if (!prepareForRetry(file)) {
 		Ui::Toast::Show(u"本地文件已丢失，无法重发"_q);
 		forgetRetry(itemId);
 		return false;
 	}
-	if (const auto media = item->media()) {
-		if (const auto document = media->document()) {
-			if (document->status == FileUploadFailed) {
-				document->status = FileReady;
-			}
-		}
-	}
+	resetItemMediaAndIds(item, file);
 	item->retrySending();
+	session().data().requestItemViewRefresh(item);
+	session().data().requestItemRepaint(item);
 	upload(itemId, file);
 	return true;
 }
@@ -774,6 +1017,21 @@ void Uploader::finishTranscode(
 }
 
 void Uploader::failed(FullMsgId itemId) {
+	const auto failWaitingVideo = [&](const UploadedMedia &waitingVideo) {
+		const auto it = _videoIdToCoverId.find(waitingVideo.fullId);
+		if (it != end(_videoIdToCoverId) && it->second == itemId) {
+			_videoIdToCoverId.erase(it);
+		}
+		const auto document = session().data().document(waitingVideo.id);
+		if (document->uploading()) {
+			document->uploadingData->preparing = false;
+			document->uploadingData = nullptr;
+		}
+		document->status = FileUploadFailed;
+		_documentFailed.fire_copy(waitingVideo.fullId);
+	};
+
+	const auto video = _videoWaitingCover.take(itemId);
 	const auto i = ranges::find(_queue, itemId, &Entry::itemId);
 	if (i != end(_queue)) {
 		if (i->cancelPreparing) {
@@ -782,25 +1040,21 @@ void Uploader::failed(FullMsgId itemId) {
 		cancelDirectUpload(*i);
 		const auto entry = std::move(*i);
 		_queue.erase(i);
-		notifyFailed(entry);
-	} else if (const auto coverId = _videoIdToCoverId.take(itemId)) {
-		if (const auto video = _videoWaitingCover.take(*coverId)) {
-			const auto document = session().data().document(video->id);
-			if (document->uploading()) {
-				document->uploadingData->preparing = false;
-				document->status = FileUploadFailed;
+		cancelRequests(itemId);
+		if (video) {
+			if (entry.file && entry.file->type == SendMediaType::Photo) {
+				session().data().photo(entry.file->id)->uploadingData = nullptr;
 			}
-			_documentFailed.fire_copy(video->fullId);
+			failWaitingVideo(*video);
+		} else {
+			notifyFailed(entry);
 		}
+	} else if (video) {
+		cancelRequests(itemId);
+		failWaitingVideo(*video);
+	} else if (const auto coverId = _videoIdToCoverId.take(itemId)) {
+		cancelRequests(itemId);
 		failed(*coverId);
-	} else if (const auto video = _videoWaitingCover.take(itemId)) {
-		_videoIdToCoverId.remove(video->fullId);
-		const auto document = session().data().document(video->id);
-		if (document->uploading()) {
-			document->uploadingData->preparing = false;
-			document->status = FileUploadFailed;
-		}
-		_documentFailed.fire_copy(video->fullId);
 	}
 	cancelRequests(itemId);
 	maybeFinishFront();
@@ -813,6 +1067,8 @@ void Uploader::failed(FullMsgId itemId) {
 void Uploader::notifyFailed(const Entry &entry) {
 	const auto type = entry.file->type;
 	if (type == SendMediaType::Photo) {
+		const auto photo = session().data().photo(entry.file->id);
+		photo->uploadingData = nullptr;
 		_photoFailed.fire_copy(entry.itemId);
 	} else if (type == SendMediaType::File
 		|| type == SendMediaType::ThemeFile
@@ -821,6 +1077,7 @@ void Uploader::notifyFailed(const Entry &entry) {
 		const auto document = session().data().document(entry.file->id);
 		if (document->uploading()) {
 			document->uploadingData->preparing = false;
+			document->uploadingData = nullptr;
 			document->status = FileUploadFailed;
 		}
 		_documentFailed.fire_copy(entry.itemId);
@@ -861,7 +1118,7 @@ bool Uploader::canUseDirectUpload(const Entry &entry) const {
 		|| entry.directUploadDone
 		|| entry.directUploadFallback
 		|| !entry.file
-		|| !entry.file->id) {
+		|| !EffectiveUploadFileId(*entry.file)) {
 		return false;
 	}
 	if (Core::IsAppLaunched()) {
@@ -916,7 +1173,7 @@ bool Uploader::tryStartDirectUpload(not_null<Entry*> entry) {
 	params.kind = ResolveDirectUploadKind(file);
 	params.chunkBytes = cfg.chunkBytes;
 	params.concurrency = cfg.concurrency;
-	params.mtprotoFileId = file.id;
+	params.mtprotoFileId = EffectiveUploadFileId(file);
 
 	if (isPhoto) {
 		auto photoName = file.filename;
@@ -1242,13 +1499,15 @@ auto Uploader::sendPendingPart(not_null<Entry*> entry, uchar dcIndex)
 	request.dcIndex = dcIndex;
 	if (request.bigPart) {
 		sendPreparedRequest(MTPupload_SaveBigFilePart(
-			MTP_long(entry->file->id),
+			MTP_long(EffectiveUploadFileId(*entry->file)),
 			MTP_int(part),
 			MTP_int(entry->docPartsCount),
 			MTP_bytes(bytes)
 		), std::move(request));
 	} else {
-		const auto id = request.docPart ? entry->file->id : entry->partsOfId;
+		const auto id = request.docPart
+			? EffectiveUploadFileId(*entry->file)
+			: entry->partsOfId;
 		sendPreparedRequest(MTPupload_SaveFilePart(
 			MTP_long(id),
 			MTP_int(part),
@@ -1289,14 +1548,14 @@ auto Uploader::sendDocPart(not_null<Entry*> entry, uchar dcIndex)
 	};
 	if (entry->docSize > kUseBigFilesFrom) {
 		send(MTPupload_SaveBigFilePart(
-			MTP_long(entry->file->id),
+			MTP_long(EffectiveUploadFileId(*entry->file)),
 			MTP_int(part),
 			MTP_int(entry->docPartsCount),
 			MTP_bytes(partBytes)
 		), true);
 	} else {
 		send(MTPupload_SaveFilePart(
-			MTP_long(entry->file->id),
+			MTP_long(EffectiveUploadFileId(*entry->file)),
 			MTP_int(part),
 			MTP_bytes(partBytes)
 		), false);
@@ -1405,6 +1664,97 @@ void Uploader::cancelAll() {
 	unpause();
 }
 
+void Uploader::cancelAlbumSiblings(
+		const MessageGroupId &groupId,
+		const std::vector<FullMsgId> &itemIds) {
+	const auto groupKey = groupId.raw();
+	auto targetIds = base::flat_set<FullMsgId>();
+	for (const auto &itemId : itemIds) {
+		if (!itemId) {
+			continue;
+		}
+		targetIds.emplace(itemId);
+		if (const auto coverId = _videoIdToCoverId.take(itemId)) {
+			_videoWaitingCover.remove(*coverId);
+			targetIds.emplace(*coverId);
+		}
+	}
+	for (const auto &entry : _queue) {
+		if (targetIds.contains(entry.itemId)) {
+			continue;
+		}
+		const auto album = entry.file ? entry.file->album.lock() : nullptr;
+		const auto matchAlbum = (album && album->groupId == groupKey);
+		const auto matchItem = [&] {
+			if (matchAlbum || !groupId) {
+				return false;
+			}
+			const auto item = session().data().message(entry.itemId);
+			return item && (item->groupId() == groupId);
+		}();
+		if (matchAlbum || matchItem) {
+			targetIds.emplace(entry.itemId);
+			if (const auto coverId = _videoIdToCoverId.take(entry.itemId)) {
+				_videoWaitingCover.remove(*coverId);
+				targetIds.emplace(*coverId);
+			}
+		}
+	}
+	if (targetIds.empty()) {
+		return;
+	}
+	for (auto i = begin(_queue); i != end(_queue);) {
+		if (targetIds.contains(i->itemId)) {
+			if (i->cancelPreparing) {
+				i->cancelPreparing->store(true);
+			}
+			cancelDirectUpload(*i);
+			if (i->file) {
+				if (i->file->type == SendMediaType::Photo) {
+					const auto photo = session().data().photo(i->file->id);
+					photo->uploadingData = nullptr;
+				} else if (i->file->type == SendMediaType::File
+					|| i->file->type == SendMediaType::ThemeFile
+					|| i->file->type == SendMediaType::Audio
+					|| i->file->type == SendMediaType::Round) {
+					const auto document = session().data().document(
+						i->file->id);
+					if (document->uploadingData) {
+						document->uploadingData->preparing = false;
+					}
+					document->uploadingData = nullptr;
+					document->status = FileUploadFailed;
+				}
+			}
+			i = _queue.erase(i);
+		} else {
+			++i;
+		}
+	}
+	const auto eraseFromPrepareQueue = [&](PrepareQueue &queue) {
+		queue.list.erase(
+			ranges::remove_if(queue.list, [&](FullMsgId id) {
+				return targetIds.contains(id);
+			}),
+			end(queue.list));
+	};
+	eraseFromPrepareQueue(_transcodeQueue);
+	eraseFromPrepareQueue(_archiveQueue);
+	if (_pausedId && targetIds.contains(_pausedId)) {
+		_pausedId = FullMsgId();
+	}
+	for (const auto &targetId : targetIds) {
+		cancelRequests(targetId);
+	}
+}
+
+void Uploader::onAlbumSettled() {
+	maybeFinishFront();
+	crl::on_main(this, [=] {
+		maybeSend();
+	});
+}
+
 void Uploader::pause(FullMsgId itemId) {
 	_pausedId = itemId;
 }
@@ -1415,6 +1765,9 @@ void Uploader::unpause() {
 }
 
 void Uploader::cancelRequests(FullMsgId itemId) {
+	if (const auto coverRequestId = _videoCoverUploadRequests.take(itemId)) {
+		_api->request(*coverRequestId).cancel();
+	}
 	for (auto i = begin(_requests); i != end(_requests);) {
 		if (i->second.itemId == itemId) {
 			const auto bytes = int(i->second.bytes.size());
@@ -1436,6 +1789,9 @@ void Uploader::cancelAllRequests() {
 	for (const auto &[requestId, request] : base::take(_requests)) {
 		_api->request(requestId).cancel();
 	}
+	for (const auto &[coverId, requestId] : base::take(_videoCoverUploadRequests)) {
+		_api->request(requestId).cancel();
+	}
 	ranges::fill(_sentPerDcIndex, 0);
 }
 
@@ -1450,6 +1806,8 @@ void Uploader::clear() {
 	_archiveQueue.list.clear();
 	_retryFiles.clear();
 	_retryOrder.clear();
+	_videoIdToCoverId.clear();
+	_videoWaitingCover.clear();
 	_queue.clear();
 	cancelAllRequests();
 	stopSessions();
@@ -1590,6 +1948,14 @@ void Uploader::maybeFinishFront() {
 		if (entry.preparing || entry.directUploadActive) {
 			break;
 		}
+		const auto album = entry.file ? entry.file->album.lock() : nullptr;
+		const auto entryGroupId = album ? album->groupId : uint64(0);
+		if (_api->hasUnsentAlbumBefore(
+				entry.itemId.peer,
+				entryGroupId,
+				entry.uploadOrder)) {
+			break;
+		}
 		const auto isPhoto = (entry.file->type == SendMediaType::Photo);
 		const auto partsComplete = (isPhoto && entry.directUploadDone)
 			|| (entry.partsSent >= entry.parts->size() && !entry.partsWaiting);
@@ -1627,13 +1993,14 @@ void Uploader::finishFront() {
 			photoFilename += u".jpg"_q;
 		}
 		const auto md5 = entry.file->filemd5;
+		const auto uploadFileId = EffectiveUploadFileId(*entry.file);
 		const auto file = entry.directUploadDone
 			? MTP_inputFileBig(
-				MTP_long(entry.file->id),
+				MTP_long(uploadFileId),
 				MTP_int(std::max(1, entry.directUploadParts)),
 				MTP_string(photoFilename))
 			: MTP_inputFile(
-				MTP_long(entry.file->id),
+				MTP_long(uploadFileId),
 				MTP_int(entry.parts->size()),
 				MTP_string(photoFilename),
 				MTP_bytes(md5));
@@ -1659,7 +2026,7 @@ void Uploader::finishFront() {
 			.fullId = entry.itemId,
 			.info = {
 				.file = MTP_inputFile(
-					MTP_long(entry.file->id),
+					MTP_long(EffectiveUploadFileId(*entry.file)),
 					MTP_int(entry.parts->size()),
 					MTP_string(entry.file->filename),
 					MTP_bytes(entry.file->filemd5)),
@@ -1670,21 +2037,22 @@ void Uploader::finishFront() {
 		|| entry.file->type == SendMediaType::ThemeFile
 		|| entry.file->type == SendMediaType::Audio
 		|| entry.file->type == SendMediaType::Round) {
+		const auto uploadFileId = EffectiveUploadFileId(*entry.file);
 		const auto file = entry.directUploadDone
 			? MTP_inputFileBig(
-				MTP_long(entry.file->id),
+				MTP_long(uploadFileId),
 				MTP_int(std::max(1, entry.directUploadParts)),
 				MTP_string(entry.file->filename))
 			: (entry.docSize > kUseBigFilesFrom)
 			? MTP_inputFileBig(
-				MTP_long(entry.file->id),
+				MTP_long(uploadFileId),
 				MTP_int(entry.docPartsCount),
 				MTP_string(entry.file->filename))
 			: [&] {
 				QByteArray docMd5(32, Qt::Uninitialized);
 				hashMd5Hex(entry.md5Hash.result(), docMd5.data());
 				return MTP_inputFile(
-					MTP_long(entry.file->id),
+					MTP_long(uploadFileId),
 					MTP_int(entry.docPartsCount),
 					MTP_string(entry.file->filename),
 					MTP_bytes(docMd5));
@@ -1696,7 +2064,7 @@ void Uploader::finishFront() {
 			const auto thumbFilename = entry.file->thumbname;
 			const auto thumbMd5 = entry.file->thumbmd5;
 			return MTP_inputFile(
-				MTP_long(entry.file->thumbId),
+				MTP_long(EffectiveUploadThumbId(*entry.file)),
 				MTP_int(entry.parts->size()),
 				MTP_string(thumbFilename),
 				MTP_bytes(thumbMd5));
@@ -1714,14 +2082,17 @@ void Uploader::finishFront() {
 			.edit = edit,
 		};
 		if (entry.file->videoCover) {
-			uploadVideoCover(std::move(ready), entry.file->videoCover);
+			uploadVideoCover(
+				std::move(ready),
+				entry.file->videoCover,
+				entry.uploadOrder);
 		} else {
 			_documentReady.fire(std::move(ready));
 		}
 	} else if (entry.file->type == SendMediaType::Secure) {
 		_secureReady.fire({
 			entry.itemId,
-			entry.file->id,
+			EffectiveUploadFileId(*entry.file),
 			int(entry.parts->size()),
 		});
 	}
@@ -1734,21 +2105,22 @@ void Uploader::partFailed(const MTP::Error &error, mtpRequestId requestId) {
 
 void Uploader::uploadVideoCover(
 		UploadedMedia &&video,
-		std::shared_ptr<FilePrepareResult> videoCover) {
+		std::shared_ptr<FilePrepareResult> videoCover,
+		uint64 uploadOrder) {
 	const auto coverId = FullMsgId(
 		videoCover->to.peer,
 		session().data().nextLocalMessageId());
-	_videoIdToCoverId.emplace(video.fullId, coverId);
-	_videoWaitingCover.emplace(coverId, std::move(video));
+	_videoIdToCoverId.emplace_or_assign(video.fullId, coverId);
+	_videoWaitingCover.emplace_or_assign(coverId, std::move(video));
 
-	upload(coverId, videoCover);
+	enqueueUpload(coverId, videoCover, uploadOrder);
 }
 
 void Uploader::uploadCoverAsPhoto(
 		FullMsgId videoId,
 		UploadedMedia &&cover) {
 	const auto coverId = cover.fullId;
-	_api->request(MTPmessages_UploadMedia(
+	const auto requestId = _api->request(MTPmessages_UploadMedia(
 		MTP_flags(0),
 		MTPstring(), // business_connection_id
 		session().data().peer(videoId.peer)->input(),
@@ -1759,28 +2131,36 @@ void Uploader::uploadCoverAsPhoto(
 			MTP_int(0),
 			MTPInputDocument()) // video
 	)).done([=](const MTPMessageMedia &result) {
+		_videoCoverUploadRequests.remove(coverId);
 		result.match([&](const MTPDmessageMediaPhoto &data) {
 			const auto photo = data.vphoto();
 			if (!photo || photo->type() != mtpc_photo) {
 				failed(coverId);
 				return;
 			}
+			const auto it = _videoIdToCoverId.find(videoId);
+			if (it == end(_videoIdToCoverId) || it->second != coverId) {
+				return;
+			}
+			_videoIdToCoverId.erase(it);
 			const auto &fields = photo->c_photo();
-			if (const auto coverId = _videoIdToCoverId.take(videoId)) {
-				if (auto video = _videoWaitingCover.take(*coverId)) {
-					video->info.videoCover = MTP_inputPhoto(
-						fields.vid(),
-						fields.vaccess_hash(),
-						fields.vfile_reference());
-					_documentReady.fire(std::move(*video));
-				}
+			if (auto video = _videoWaitingCover.take(coverId)) {
+				video->info.videoCover = MTP_inputPhoto(
+					fields.vid(),
+					fields.vaccess_hash(),
+					fields.vfile_reference());
+				_documentReady.fire(std::move(*video));
 			}
 		}, [&](const auto &) {
 			failed(coverId);
 		});
 	}).fail([=] {
+		_videoCoverUploadRequests.remove(coverId);
 		failed(coverId);
 	}).send();
+	if (_videoWaitingCover.contains(coverId)) {
+		_videoCoverUploadRequests.emplace_or_assign(coverId, requestId);
+	}
 }
 
 } // namespace Storage

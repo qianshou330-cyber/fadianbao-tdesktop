@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.29)'
+        description: 'Release semver (e.g. 4.0.30)'
         required: false
-        default: '4.0.29'
+        default: '4.0.30'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.29"
+              VER="4.0.30"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -643,10 +643,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.29：
-          - 内存安全与防泄密全闭环：修复画中画消息移除后的悬空指针风险与实时防截屏联动；全面封堵大图 OCR 选字/复制/Ctrl+C/翻译、聊天文件“在文件夹中显示”及聊天壁纸气泡对内容保护与翻译/主题开关的绕过路径
-          - 策略热撤与网络/通话稳定加固：支持 `fdb_allow_custom_proxy`、音视频/群通话、屏幕共享与小程序开关实时生效与自动断开，补齐 1v1 摄像头空指针保护、退登锁目录待清理清单、首信标命中即中止并发探测与应用内更新双 CDN 自动回退及 `-many` 手动检查/多开更新提示
-          - 体验打磨与品牌纯净：修复已保存 GIF 面板缩略图与预加载体验，优化 800px 窄宽全局搜索标签栏间距与右边缘柔和渐隐，清理 `round_video_recorder_data.h`、修正 YUV V 平面步幅并净化英文回退词库残留词条
+          基于官方 Telegram Desktop v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.30：
+          - 相册发送失败闭环与整组重发：补齐 `uploadAlbumMedia` 失败与异常响应处理，任一项上传或预处理失败时自动取消同组在途请求与队列上传、清理图片/文档上传态并整组标红刷新；开放相册整组点击重发能力并拆离 MTProto 传输 `uploadFileId`/`uploadThumbId` 与本地媒体 ID，重发强制生成全新传输 ID 杜绝已消费冲突
+          - 超 10 项图文视频混发顺序保障：在 `SendConfirmedFile` 中先插入本地占位再启动上传，并在 `Uploader::maybeFinishFront()` 与 `ApiWrap` 之间引入单调递增 `uploadOrder` 顺序门控与 `onAlbumSettled()` 唤醒机制，杜绝第 11 项或第 2 组抢跑超前与队列死锁
+          - 崩溃防护与版本对齐：消除相册取消/失败后晚到 `sendAlbumWithUploaded` 回调触发 `Assert` 崩溃的风险，同步对齐 `Telegram.rc` / `Updater.rc` 至 `4.0.30.0`
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

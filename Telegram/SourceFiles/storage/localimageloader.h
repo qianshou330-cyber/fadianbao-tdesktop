@@ -154,6 +154,7 @@ struct SendingAlbum {
 	void removeTask(TaskId taskId);
 
 	uint64 groupId = 0;
+	uint64 uploadOrder = 0;
 	std::vector<Item> items;
 	Api::SendOptions options;
 	bool musicPreparedBatching = false;
@@ -194,6 +195,7 @@ struct FilePrepareResult {
 
 	TaskId taskId = kEmptyTaskId;
 	uint64 id = 0;
+	uint64 uploadFileId = 0;
 	FileLoadTo to;
 	std::weak_ptr<SendingAlbum> album;
 	SendMediaType type = SendMediaType::File;
@@ -208,6 +210,7 @@ struct FilePrepareResult {
 	int64 partssize = 0;
 
 	uint64 thumbId = 0; // id is always file-id of media, thumbId is file-id of thumb ( == id for photos)
+	uint64 uploadThumbId = 0;
 	QString thumbname;
 	UploadFileParts thumbparts;
 	QByteArray thumbbytes;
