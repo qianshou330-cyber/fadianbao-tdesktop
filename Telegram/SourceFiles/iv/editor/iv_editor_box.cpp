@@ -2021,7 +2021,7 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 
 void WindowHost::Impl::setupBottomAiStar(
 		not_null<HistoryView::Controls::ComposeAiButton*> button,
-		not_null<Main::Session*> session) {
+		not_null<Main::Session*>) {
 	button->setPremiumStar(QImage(), QPoint(), 0);
 }
 

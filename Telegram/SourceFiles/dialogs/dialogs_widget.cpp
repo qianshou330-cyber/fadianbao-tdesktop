@@ -2375,8 +2375,10 @@ void Widget::updateControlsVisibility(bool fast) {
 	}
 	updateTopBarActionsPosition();
 	if (_batchBar && _batchBar->toggled()) {
-		_batchBar->show();
-		_batchBar->raise();
+		_batchBar->setVisible(!_showAnimation);
+		if (!_showAnimation) {
+			_batchBar->raise();
+		}
 	}
 }
 
@@ -3421,7 +3423,7 @@ void Widget::startSlideAnimation(
 	}
 	if (_batchBar) {
 		_batchBar->finishAnimating();
-		_batchBar->hide();
+		_batchBar->setVisible(false);
 	}
 
 	_showAnimation = std::make_unique<Window::SlideAnimation>();
