@@ -4590,12 +4590,13 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 								: &st::menuIconUnmute);
 					}
 					if (batch.deleteAvailable) {
+						Fn<void()> onBatchDelete = crl::guard(this, [this] {
+							_batchDeleteRequests.fire({});
+						});
 						addAction({
 							.text = tr::lng_dialogs_batch_delete(tr::now)
 								+ suffix,
-							.handler = crl::guard(this, [=] {
-								_batchDeleteRequests.fire({});
-							}),
+							.handler = std::move(onBatchDelete),
 							.icon = &st::menuIconDeleteAttention,
 							.isAttention = true,
 						});

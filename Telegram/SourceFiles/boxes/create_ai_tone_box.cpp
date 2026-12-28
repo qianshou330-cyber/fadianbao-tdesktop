@@ -58,6 +58,20 @@ constexpr auto kAiComposeToneToastDuration = crl::time(4000);
 		&& cfg.get<bool>(u"ai_compose_enabled"_q, false);
 }
 
+void BindConfirmDeleteAiLiveClose(
+		not_null<Main::Session*> session,
+		base::weak_qptr<Ui::GenericBox> confirmBox) {
+	if (const auto raw = confirmBox.get()) {
+		session->appConfig().refreshed(
+		) | rpl::on_next(crl::guard(raw, [session, raw] {
+			if (!AiComposeAllowed(session)) {
+				raw->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
+				raw->closeBox();
+			}
+		}), raw->lifetime());
+	}
+}
+
 void ShowToneToast(
 		std::shared_ptr<Ui::Show> show,
 		not_null<Main::Session*> session,
@@ -750,49 +764,49 @@ void ConfirmDeleteAiTone(
 		}
 		return;
 	}
-	const auto bindLiveClose = [=](base::weak_qptr<Ui::GenericBox> confirmBox) {
-		if (const auto raw = confirmBox.get()) {
-			session->appConfig().refreshed(
-			) | rpl::on_next(crl::guard(raw, [=] {
-				if (!AiComposeAllowed(session)) {
-					raw->uiShow()->showToast(u"管理员已关闭 AI 写作功能"_q);
-					raw->closeBox();
-				}
-			}), raw->lifetime());
-		}
-	};
-	if (!tone.creator) {
-		bindLiveClose(show->show(Ui::MakeConfirmBox({
-			.text = tr::lng_ai_compose_tone_remove_sure(),
-			.confirmed = [=](Fn<void()> &&close) {
-				close();
-				if (!AiComposeAllowed(session)) {
-					show->showToast(u"管理员已关闭 AI 写作功能"_q);
-					return;
-				}
-				session->data().aiComposeTones().save(
-					tone,
-					true,
-					done);
-			},
-			.confirmText = tr::lng_box_remove(),
-		})));
+	if (!show) {
 		return;
 	}
-	bindLiveClose(show->show(Ui::MakeConfirmBox({
-		.text = tr::lng_ai_compose_tone_delete_sure(),
-		.confirmed = [=](Fn<void()> &&close) {
+	if (!tone.creator) {
+		Fn<void(Fn<void()>)> onConfirmed = [show, session, tone, done](
+				Fn<void()> close) {
 			close();
 			if (!AiComposeAllowed(session)) {
 				show->showToast(u"管理员已关闭 AI 写作功能"_q);
 				return;
 			}
-			session->data().aiComposeTones().remove(tone, done);
-		},
-		.confirmText = tr::lng_box_delete(),
-		.confirmStyle = &st::attentionBoxButton,
-		.title = tr::lng_ai_compose_tone_delete(),
-	})));
+			session->data().aiComposeTones().save(
+				tone,
+				true,
+				done);
+		};
+		Ui::ConfirmBoxArgs args;
+		args.text = tr::lng_ai_compose_tone_remove_sure();
+		args.confirmed = std::move(onConfirmed);
+		args.confirmText = tr::lng_box_remove();
+		const auto confirmBox = show->show(
+			Ui::MakeConfirmBox(std::move(args)));
+		BindConfirmDeleteAiLiveClose(session, confirmBox);
+		return;
+	}
+	Fn<void(Fn<void()>)> onConfirmed = [show, session, tone, done](
+			Fn<void()> close) {
+		close();
+		if (!AiComposeAllowed(session)) {
+			show->showToast(u"管理员已关闭 AI 写作功能"_q);
+			return;
+		}
+		session->data().aiComposeTones().remove(tone, done);
+	};
+	Ui::ConfirmBoxArgs args;
+	args.text = tr::lng_ai_compose_tone_delete_sure();
+	args.confirmed = std::move(onConfirmed);
+	args.confirmText = tr::lng_box_delete();
+	args.confirmStyle = &st::attentionBoxButton;
+	args.title = tr::lng_ai_compose_tone_delete();
+	const auto confirmBox = show->show(
+		Ui::MakeConfirmBox(std::move(args)));
+	BindConfirmDeleteAiLiveClose(session, confirmBox);
 }
 
 void ShowAiComposeToneLimitError(

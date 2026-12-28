@@ -287,7 +287,7 @@ void ScheduleBox(
 		const auto boxShow = box->uiShow();
 		const auto selectedRepeat = box->lifetime().make_state<TimeId>(
 			repeatAllowed() ? *repeat : TimeId(0));
-		const auto blockRepeatIfDisabled = [=] {
+		Fn<bool()> blockRepeatIfDisabled = [repeatAllowed, repeat, boxShow] {
 			if (repeatAllowed()) {
 				return false;
 			}
@@ -295,19 +295,24 @@ void ScheduleBox(
 			boxShow->showToast(u"管理员已关闭重复定时消息功能"_q);
 			return true;
 		};
+		Fn<void(TimeId)> onRepeatChanged = [selectedRepeat, repeat, repeatAllowed](
+				TimeId value) {
+			*selectedRepeat = value;
+			*repeat = repeatAllowed() ? value : TimeId(0);
+		};
+		Ui::ChooseRepeatPeriodArgs repeatArgs;
+		repeatArgs.value = *selectedRepeat;
+		repeatArgs.locked = false;
+		repeatArgs.filter = std::move(blockRepeatIfDisabled);
+		repeatArgs.changed = std::move(onRepeatChanged);
+		repeatArgs.test = session->isTestMode();
+		auto repeatControl = Ui::ChooseRepeatPeriod(
+			box,
+			std::move(repeatArgs));
 		const auto repeatWrap = box->addRow(
 			object_ptr<Ui::SlideWrap<Ui::RpWidget>>(
 				box,
-				Ui::ChooseRepeatPeriod(box, {
-					.value = *selectedRepeat,
-					.locked = rpl::single(false),
-					.filter = blockRepeatIfDisabled,
-					.changed = [=](TimeId value) {
-						*selectedRepeat = value;
-						*repeat = repeatAllowed() ? value : TimeId(0);
-					},
-					.test = session->isTestMode(),
-				})),
+				std::move(repeatControl)),
 			st::scheduleRepeatMargin,
 			style::al_top);
 		const auto row = repeatWrap->entity();

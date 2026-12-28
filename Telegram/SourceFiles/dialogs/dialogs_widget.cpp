@@ -1918,7 +1918,7 @@ void Widget::batchDeleteSelected() {
 		text += u"\n（群主或频道主创建的群组/频道已自动跳过，请单独进入会话转让或解散）"_q;
 	}
 	const auto weak = base::make_weak(this);
-	auto confirmed = [weak, peers = std::move(targets), skippedCreatorOwned](
+	Fn<void(Fn<void()>)> confirmed = [weak, peers = std::move(targets), skippedCreatorOwned](
 			Fn<void()> close) {
 		close();
 		const auto strong = weak.get();
@@ -1963,12 +1963,12 @@ void Widget::batchDeleteSelected() {
 				u"群主或频道主创建的群组/频道请单独进入会话转让或解散"_q);
 		}
 	};
-	controller()->show(Ui::MakeConfirmBox({
-		.text = text,
-		.confirmed = std::move(confirmed),
-		.confirmText = tr::lng_dialogs_batch_delete(),
-		.confirmStyle = &st::attentionBoxButton,
-	}));
+	Ui::ConfirmBoxArgs args;
+	args.text = std::move(text);
+	args.confirmed = std::move(confirmed);
+	args.confirmText = tr::lng_dialogs_batch_delete();
+	args.confirmStyle = &st::attentionBoxButton;
+	controller()->show(Ui::MakeConfirmBox(std::move(args)));
 }
 
 bool Widget::hasMultiSelection() const {
