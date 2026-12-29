@@ -343,9 +343,7 @@ VoiceLiveText::VoiceLiveText(
 				cancelStyle();
 			}
 			_menu = nullptr;
-			if (const auto box = _box.data()) {
-				box->closeBox();
-			}
+			_box = Ui::BoxPointer();
 			refresh();
 		} else {
 			refresh();
