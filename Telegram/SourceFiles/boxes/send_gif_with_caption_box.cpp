@@ -95,23 +95,18 @@ void SetupCaptionFieldInBox(
 		st::emojiPanMinHeight / 2,
 		st::emojiPanMinHeight);
 	emojiPanel->hide();
+	Q_UNUSED(allowWithoutPremium);
+	Q_UNUSED(premiumFeature);
 	emojiPanel->selector()->setCurrentPeer(
 		panelPeer ? panelPeer : controller->session().user());
+	emojiPanel->selector()->setAllowEmojiWithoutPremium(true);
 	emojiPanel->selector()->emojiChosen(
 	) | rpl::on_next([=](ChatHelpers::EmojiChosen data) {
 		Ui::InsertEmojiAtCursor(field->textCursor(), data.emoji);
 	}, field->lifetime());
 	emojiPanel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		if (info
-			&& info->setType == Data::StickersType::Emoji
-			&& !allowWithoutPremium(data.document)
-			&& !controller->session().premium()) {
-			ShowPremiumPreviewBox(controller, premiumFeature);
-		} else {
-			Data::InsertCustomEmoji(field, data.document);
-		}
+		Data::InsertCustomEmoji(field, data.document);
 	}, field->lifetime());
 
 	const auto emojiButton = Ui::AddEmojiToggleToField(

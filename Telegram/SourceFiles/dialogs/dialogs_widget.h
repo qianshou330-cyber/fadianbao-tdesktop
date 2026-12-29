@@ -381,6 +381,7 @@ private:
 	bool _batchArchiveAvailable = false;
 	bool _batchMuteAvailable = false;
 	bool _batchDeleteAvailable = false;
+	bool _layingOutBatchBar = false;
 	std::optional<bool> _batchShouldArchive;
 	std::optional<bool> _batchShouldMute;
 

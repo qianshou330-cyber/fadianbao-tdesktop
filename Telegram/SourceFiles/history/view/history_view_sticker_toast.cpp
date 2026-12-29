@@ -233,21 +233,12 @@ void StickerToast::showWithTitle(const QString &title) {
 			}
 			hideToast();
 			return;
-		} else if (_section == Section::TopicIcon) {
-			if (const auto window = _show->resolveWindow()) {
-				Settings::ShowPremium(window, u"forum_topic_icon"_q);
-			}
-			return;
 		}
 		const auto id = _for->sticker()->set;
-		const auto &sets = _for->owner().stickers().sets();
-		const auto i = sets.find(id.id);
-		if (isEmoji
-			&& (i != end(sets))
-			&& (i->second->flags & Data::StickersSetFlag::Installed)) {
-			ShowPremiumPreviewBox(_show, PremiumFeature::AnimatedEmoji);
-		} else {
+		if (id) {
 			_show->show(Box<StickerSetBox>(_show, id, setType));
+		} else {
+			_show->showToast(u"暂无法查看该表情包"_q);
 		}
 		hideToast();
 	});

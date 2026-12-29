@@ -628,11 +628,8 @@ bool ShowPremiumPreview(
 	if (!peer->isSelf() || show->session().premium()) {
 		return false;
 	}
-	if (const auto controller = show->resolveWindow()) {
-		ShowPremiumPreviewBox(controller, PremiumFeature::PeerColors);
-		return true;
-	}
-	return false;
+	show->showToast(u"当前服务器暂不支持自定义名片颜色"_q);
+	return true;
 }
 
 void Apply(

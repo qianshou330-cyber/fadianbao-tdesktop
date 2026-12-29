@@ -2714,6 +2714,9 @@ void VoiceRecordBar::init() {
 	};
 
 	_lock->setClickedCallback([=] {
+		if (_fullRecord) {
+			return;
+		}
 		if (isListenState()) {
 			if (_showAnimation.animating() || !applyListenTrimForResume()) {
 				return;
@@ -3058,6 +3061,7 @@ void VoiceRecordBar::startRecording() {
 	if (isRecording()) {
 		return;
 	}
+	_roundPauseRequested = false;
 	if (!_paused.current()) {
 		_deleted = std::make_shared<bool>(false);
 	}
@@ -3142,9 +3146,7 @@ void VoiceRecordBar::startRecording() {
 			) | rpl::on_next_error([=](const Update &update) {
 				recordUpdated(update.level, update.samples);
 				if (update.finished) {
-					_fullRecord = true;
-					stopRecording(StopType::Listen);
-					_lockShowing = false;
+					pauseFullRecord();
 				}
 			}, [=](Error error) {
 				stop(false);
@@ -3211,7 +3213,8 @@ void VoiceRecordBar::startRecording() {
 		return (e->type() == QEvent::MouseMove
 			|| e->type() == QEvent::MouseButtonRelease)
 			&& isTypeRecord()
-			&& !_lock->isLocked();
+			&& !_lock->isLocked()
+			&& !_fullRecord;
 	}) | rpl::on_next([=](not_null<QEvent*> e) {
 		const auto type = e->type();
 		if (type == QEvent::MouseMove) {
@@ -3325,8 +3328,16 @@ void VoiceRecordBar::recordUpdated(quint16 level, int samples) {
 	const auto resumedSamples = std::max(0, samples - _resumeRawSamples);
 	const auto totalSamples = _resumePrefixSamples + resumedSamples;
 	_recordingSamples = totalSamples;
-	if (totalSamples < 0 || totalSamples >= kMaxSamples) {
-		stop(totalSamples > 0 && _inField.current());
+	if (totalSamples < 0) {
+		stop(false);
+	} else if (totalSamples >= kMaxSamples
+		&& !_fullRecord
+		&& !_showAnimation.animating()) {
+		if (_lock->isLocked()) {
+			pauseFullRecord();
+		} else {
+			stop(_inField.current());
+		}
 	}
 	Core::App().updateNonIdle();
 	update(_durationRect);
@@ -3337,19 +3348,17 @@ void VoiceRecordBar::recordUpdated(quint16 level, int samples) {
 }
 
 void VoiceRecordBar::stop(bool send) {
-	if (isHidden() && !send) {
+	if ((isHidden() && !send)
+		|| (send && ((_deleted && *_deleted) || _roundPauseRequested))) {
 		return;
 	}
-	const auto refused = send && voiceSendRefused();
-	if (refused && !_lock->isLocked()) {
-		stop(false);
+	if (send && voiceSendRefused()) {
+		if (!_lock->isLocked() && !_fullRecord) {
+			stop(false);
+		}
 		return;
-	} else if (refused && _recordingSamples < kMaxSamples) {
-		return;
-	} else if (send && (refused || _pauseInsteadSend)) {
-		_fullRecord = true;
-		stopRecording(StopType::Listen);
-		_lockShowing = false;
+	} else if (send && _pauseInsteadSend) {
+		pauseFullRecord();
 		return;
 	}
 	const auto ttlBeforeHide = peekTTLState();
@@ -3360,6 +3369,12 @@ void VoiceRecordBar::stop(bool send) {
 		stopRecording(type, ttlBeforeHide);
 	};
 	visibilityAnimate(false, std::move(disappearanceCallback));
+}
+
+void VoiceRecordBar::pauseFullRecord() {
+	_fullRecord = true;
+	stopRecording(StopType::Listen);
+	_lockShowing = false;
 }
 
 void VoiceRecordBar::finish() {
@@ -3490,9 +3505,22 @@ void VoiceRecordBar::stopRecording(StopType type, bool ttlBeforeHide) {
 		}));
 	} else if (type == StopType::Listen) {
 		if (const auto recorder = _videoRecorder.get()) {
+			if (_showAnimation.animating()) {
+				return;
+			}
+			_roundPauseRequested = true;
 			const auto weak = base::make_weak(recorder);
+			const auto deleted = _deleted;
 			recorder->pause([=](Ui::RoundVideoResult data) {
 				crl::on_main(weak, [=, data = std::move(data)]() mutable {
+					if ((deleted && *deleted)
+						|| isHidden()
+						|| _videoRecorder.get() != recorder) {
+						return;
+					} else if (data.content.isEmpty()) {
+						stop(false);
+						return;
+					}
 					window()->raise();
 					window()->activateWindow();
 
@@ -3959,11 +3987,13 @@ void VoiceRecordBar::showDiscardBox(
 	auto sure = [=, deleted = _deleted, callback = std::move(callback)](
 			Fn<void()> &&close) {
 		*deleted = true;
-		if (animated == anim::type::instant) {
-			hideFast();
-			stopRecording(StopType::Cancel);
-		} else {
-			hideAnimated();
+		if (isActive() && (_deleted == deleted)) {
+			if (animated == anim::type::instant) {
+				hideFast();
+				stopRecording(StopType::Cancel);
+			} else {
+				hideAnimated();
+			}
 		}
 		close();
 		if (callback) {

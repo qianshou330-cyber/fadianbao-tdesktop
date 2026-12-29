@@ -4151,7 +4151,7 @@ auto HtmlWriter::Wrap::pushMessage(
 		return serviceFrom
 			+ " sent you a gift for "
 			+ SerializeString(data.cost)
-			+ ": FaDianBao Premium for "
+			+ ": membership for "
 			+ QString::number(data.days).toUtf8()
 			+ " days.";
 	}, [&](const ActionTopicCreate &data) {
@@ -4185,22 +4185,22 @@ auto HtmlWriter::Wrap::pushMessage(
 				: " set a new background for this chat");
 	}, [&](const ActionGiftCode &data) {
 		return data.unclaimed
-			? ("This is an unclaimed FaDianBao Premium for "
+			? ("This is an unclaimed membership for "
 				+ NumberToString(data.days)
 				+ (data.days > 1 ? " days" : " day")
 				+ " prize in a giveaway organized by a channel.")
 			: data.viaGiveaway
-			? ("You won a FaDianBao Premium for "
+			? ("You won a membership for "
 				+ NumberToString(data.days)
 				+ (data.days > 1 ? " days" : " day")
 				+ " prize in a giveaway organized by a channel.")
-			: ("You've received a FaDianBao Premium for "
+			: ("You've received a membership for "
 				+ NumberToString(data.days)
 				+ (data.days > 1 ? " days" : " day")
 				+ " gift from a channel.");
 	}, [&](const ActionGiveawayLaunch &data) {
 		return serviceFrom + " just started a giveaway "
-			"of FaDianBao Premium subscriptions to its followers.";
+			"of memberships to its followers.";
 	}, [&](const ActionGiveawayResults &data) {
 		return !data.winners
 			? "No winners of the giveaway could be selected."
@@ -4236,13 +4236,13 @@ auto HtmlWriter::Wrap::pushMessage(
 			+ SerializeString(data.cost)
 			+ ": "
 			+ QString::number(data.amount.value()).toUtf8()
-			+ (data.amount.ton() ? " TON." : " FaDianBao Stars.");
+			+ " credits.";
 	}, [&](const ActionPrizeStars &data) {
 		return "You won a prize in a giveaway organized by "
 			+ peers.wrapPeerName(data.peerId)
 			+ ".\n Your prize is "
 			+ QString::number(data.amount).toUtf8()
-			+ " FaDianBao Stars.";
+			+ " credits.";
 	}, [&](const ActionStarGift &data) {
 		if (data.offer) {
 			const auto other = message.out ? dialog.peerId : message.fromId;
@@ -4256,19 +4256,19 @@ auto HtmlWriter::Wrap::pushMessage(
 		return serviceFrom
 			+ " sent you a gift of "
 			+ QByteArray::number(data.stars)
-			+ " FaDianBao Stars.";
+			+ " credits.";
 	}, [&](const ActionPaidMessagesRefunded &data) {
 		auto result = message.out
 			? ("You refunded "
 				+ QString::number(data.stars).toUtf8()
-				+ " Stars for "
+				+ " credits for "
 				+ QString::number(data.messages).toUtf8()
 				+ " messages to "
 				+ peers.wrapPeerName(dialog.peerId))
 			: (peers.wrapPeerName(dialog.peerId)
 				+ " refunded "
 				+ QString::number(data.stars).toUtf8()
-				+ " Stars for "
+				+ " credits for "
 				+ QString::number(data.messages).toUtf8()
 				+ " messages to you");
 		return result;
@@ -4278,12 +4278,12 @@ auto HtmlWriter::Wrap::pushMessage(
 				? "Direct messages were disabled."
 				: ("Price per direct message changed to "
 					+ QString::number(data.stars).toUtf8()
-					+ " FaDianBao Stars.");
+					+ " credits.");
 			return result;
 		}
 		auto result = "Price per message changed to "
 			+ QString::number(data.stars).toUtf8()
-			+ " FaDianBao Stars.";
+			+ " credits.";
 		return result;
 	}, [&](const ActionTodoCompletions &data) {
 		auto completed = QByteArrayList();
@@ -4344,7 +4344,7 @@ auto HtmlWriter::Wrap::pushMessage(
 			+ (data.price
 				? (", for "
 					+ QString::number(data.price.value()).toUtf8()
-					+ (data.price.ton() ? " TON" : " stars"))
+					+ " credits")
 				: "")
 			+ (data.scheduleDate
 				? (", "
@@ -4360,7 +4360,7 @@ auto HtmlWriter::Wrap::pushMessage(
 	}, [&](const ActionSuggestedPostSuccess &data) {
 		return "The paid post was shown for 24 hours and "
 			+ QString::number(data.price.value()).toUtf8()
-			+ (data.price.ton() ? " TON" : " stars")
+			+ " credits"
 			+ " were transferred to the channel.";
 	}, [&](const ActionSuggestedPostRefund &data) {
 		return QByteArray() + (data.payerInitiated
@@ -4457,10 +4457,10 @@ auto HtmlWriter::Wrap::pushMessage(
 			? QByteArray()
 			: (" &laquo;" + SerializeString(data.topic) + "&raquo;");
 		return data.accepted
-			? ("You approved a TON Connect request" + topic + ".")
+			? ("You approved a wallet connection request" + topic + ".")
 			: data.declined
-			? ("You declined a TON Connect request" + topic + ".")
-			: ("You received a TON Connect request" + topic + ".");
+			? ("You declined a wallet connection request" + topic + ".")
+			: ("You received a wallet connection request" + topic + ".");
 	}, [&](const ActionNoPaidMessagesTokenUsed &data) {
 		return serviceFrom + " started a chat via a free messages link";
 	}, [&](const ActionBotInvite &data) {
@@ -5281,7 +5281,7 @@ QByteArray HtmlWriter::Wrap::pushGiveaway(
 	if (data.credits > 0) {
 		result.append("<b>"
 			+ Data::NumberToString(data.credits)
-			+ (SerializeString(data.credits == 1 ? (" Star") : (" Stars")))
+			+ (SerializeString(data.credits == 1 ? (" credit") : (" credits")))
 			+ "</b> " + SerializeString("will be distributed ")
 			+ ((data.quantity == 1)
 				? SerializeString("to ")
@@ -5297,8 +5297,8 @@ QByteArray HtmlWriter::Wrap::pushGiveaway(
 			+ Data::NumberToString(data.quantity)
 			+ "</b> "
 			+ SerializeString((data.quantity > 1)
-				? "FaDianBao Premium Subscriptions"
-				: "FaDianBao Premium Subscription")
+				? "memberships"
+				: "membership")
 			+ " for <b>" + Data::NumberToString(data.months) + "</b> "
 			+ (data.months > 1 ? "months." : "month."));
 	}
@@ -5445,21 +5445,21 @@ QByteArray HtmlWriter::Wrap::pushGiveaway(
 	result.append(popTag());
 
 	result.append(pushDiv("section_body"));
-	const auto prize = [&, singleStar = (data.credits == 1)] {
+	const auto prize = [&, singleCredit = (data.credits == 1)] {
 		if (data.credits && data.winnersCount == 1) {
 			return SerializeString("The winner received ")
 				+ "<b>"
 				+ Data::NumberToString(data.credits)
 				+ "</b>"
-				+ SerializeString(singleStar ? " Star." : " Stars.");
+				+ SerializeString(singleCredit ? " credit." : " credits.");
 		} else if (data.credits && data.winnersCount > 1) {
 			return SerializeString("All winners received ")
 				+ "<b>"
 				+ Data::NumberToString(data.credits)
 				+ "</b>"
-				+ SerializeString(singleStar
-					? " Star in total."
-					: " Stars in total.");
+				+ SerializeString(singleCredit
+					? " credit in total."
+					: " credits in total.");
 		} else if (data.unclaimedCount) {
 			return SerializeString("Some winners couldn't be selected.");
 		} else if (data.winnersCount == 1) {

@@ -1476,6 +1476,7 @@ bool MediaFile::updateSentMedia(const MTPMessageMedia &media) {
 		return false;
 	}
 	const auto owner = &parent()->history()->owner();
+	const auto previousType = _document->type;
 	const auto canonical = owner->documentConvert(_document, *content);
 	if (const auto cover = _videoCover ? data.vvideo_cover() : nullptr) {
 		owner->photoConvert(_videoCover, *cover);
@@ -1486,7 +1487,7 @@ bool MediaFile::updateSentMedia(const MTPMessageMedia &media) {
 		owner->registerDocumentItem(_document, parent());
 		owner->requestItemViewRefresh(parent());
 	}
-	return true;
+	return _document->type == previousType;
 }
 
 std::unique_ptr<HistoryView::Media> MediaFile::createView(

@@ -194,6 +194,11 @@ public:
 		bool archived,
 		Fn<void()> callback);
 
+	void toggleHistoriesArchived(
+		const std::vector<not_null<History*>> &histories,
+		bool archived,
+		Fn<void()> callback = nullptr);
+
 	void requestMessageData(PeerData *peer, MsgId msgId, Fn<void()> done);
 	QString exportDirectMessageLink(
 		not_null<HistoryItem*> item,
@@ -427,7 +432,8 @@ public:
 	void cancelLocalItem(not_null<HistoryItem*> item);
 	void failSendingAlbum(
 		const MessageGroupId &groupId,
-		const MTP::Error *error = nullptr);
+		const MTP::Error *error = nullptr,
+		bool cancelUnprepared = false);
 	void onAlbumTaskRemoved(const std::shared_ptr<SendingAlbum> &album);
 	void registerRetryingAlbum(const std::shared_ptr<SendingAlbum> &album);
 	[[nodiscard]] uint64 nextUploadOrder();
@@ -734,9 +740,7 @@ private:
 	PeerRequests _fullPeerRequests;
 	base::flat_set<not_null<PeerData*>> _requestedPeerSettings;
 
-	base::flat_map<
-		not_null<History*>,
-		std::pair<mtpRequestId,Fn<void()>>> _historyArchivedRequests;
+	base::flat_map<not_null<History*>, mtpRequestId> _historyArchivedRequests;
 
 	base::flat_map<not_null<WebPageData*>, mtpRequestId> _webPagesPending;
 	base::Timer _webPagesTimer;

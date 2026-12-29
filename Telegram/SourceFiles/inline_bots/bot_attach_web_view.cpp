@@ -2483,7 +2483,11 @@ void WebViewInstance::botDownloadFile(
 		_bot->inputUser(),
 		MTP_string(request.name),
 		MTP_string(request.url)
-	)).done([=] {
+	)).done([=](const MTPBool &result) {
+		if (!mtpIsTrue(result)) {
+			done(QString());
+			return;
+		}
 		_panel->showBox(Box(DownloadFileBox, DownloadBoxArgs{
 			.session = _session,
 			.bot = _bot->name(),

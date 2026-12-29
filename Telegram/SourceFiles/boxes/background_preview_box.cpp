@@ -746,7 +746,7 @@ void BackgroundPreviewBox::applyForPeer() {
 	if (forChannel()) {
 		checkLevelForChannel();
 		return;
-	} else if (_fromMessageId || !_forPeer->session().premiumPossible()) {
+	} else if (_fromMessageId || !_forPeer->isUser() || _forPeer->isSelf()) {
 		applyForPeer(false);
 		return;
 	} else if (_forBothOverlay) {
@@ -789,22 +789,14 @@ void BackgroundPreviewBox::applyForPeer() {
 	forMe->setClickedCallback([=] {
 		applyForPeer(false);
 	});
-	using namespace rpl::mappers;
-	const auto forBoth = ::Settings::CreateLockedButton(
+	const auto forBoth = CreateChild<RoundButton>(
 		overlay,
 		tr::lng_background_apply_both(
 			lt_user,
 			rpl::single(_forPeer->shortName())),
-		st::backgroundConfirm,
-		Data::AmPremiumValue(&_forPeer->session()) | rpl::map(!_1));
+		st::backgroundConfirm);
 	forBoth->setClickedCallback([=] {
-		if (_forPeer->session().premium()) {
-			applyForPeer(true);
-		} else {
-			ShowPremiumPreviewBox(
-				_controller->uiShow(),
-				PremiumFeature::Wallpapers);
-		}
+		applyForPeer(true);
 	});
 	const auto cancel = CreateChild<RoundButton>(
 		overlay,

@@ -1391,10 +1391,13 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 	if (files.empty()) {
 		return false;
 	} else if (TargetsDiscardedTopic(session, files.front())) {
-		session->api().failSendingAlbum(MessageGroupId::FromRaw(
-			files.front()->to.peer,
-			album->groupId,
-			album->options.scheduled != 0));
+		session->api().failSendingAlbum(
+			MessageGroupId::FromRaw(
+				files.front()->to.peer,
+				album->groupId,
+				album->options.scheduled != 0),
+			nullptr,
+			true);
 		return true;
 	}
 
@@ -1413,13 +1416,21 @@ void AddConfirmedLocalPlaceholder(const ConfirmedLocalFile &local) {
 	auto notifyHistory = false;
 	for (const auto &local : locals) {
 		session->uploader().prepareLocalMedia(local.file);
-		session->api().sendAction(local.action);
+		if (!album->failed) {
+			session->api().sendAction(local.action);
+		}
 		AddConfirmedLocalPlaceholder(local);
 		notifyHistory = notifyHistory
 			|| (!local.itemToEdit
 				&& !local.file->to.options.welcomeTemplate);
 	}
 	for (const auto &local : locals) {
+		if (album->failed) {
+			session->uploader().registerFailedAlbumItem(
+				local.newId,
+				local.file);
+			continue;
+		}
 		if (!local.itemToEdit && !local.file->to.options.welcomeTemplate) {
 			const auto item = session->data().message(local.newId);
 			if (!item || !item->isSending() || item->hasFailed()) {
@@ -1475,19 +1486,25 @@ void SendConfirmedFile(
 	const auto album = file->album.lock();
 	if (!SanitizeFdbSendOptions(session, history->peer, file->to.options)) {
 		if (album) {
-			session->api().failSendingAlbum(MessageGroupId::FromRaw(
-				history->peer->id,
-				album->groupId,
-				album->options.scheduled != 0));
+			session->api().failSendingAlbum(
+				MessageGroupId::FromRaw(
+					history->peer->id,
+					album->groupId,
+					album->options.scheduled != 0),
+				nullptr,
+				true);
 		}
 		return;
 	}
 	if (album) {
 		if (!SanitizeFdbSendOptions(session, history->peer, album->options)) {
-			session->api().failSendingAlbum(MessageGroupId::FromRaw(
-				history->peer->id,
-				album->groupId,
-				album->options.scheduled != 0));
+			session->api().failSendingAlbum(
+				MessageGroupId::FromRaw(
+					history->peer->id,
+					album->groupId,
+					album->options.scheduled != 0),
+				nullptr,
+				true);
 			return;
 		}
 	}
@@ -1496,12 +1513,26 @@ void SendConfirmedFile(
 	}
 	if (TargetsDiscardedTopic(session, file)) {
 		if (album) {
-			session->api().failSendingAlbum(MessageGroupId::FromRaw(
-				history->peer->id,
-				album->groupId,
-				album->options.scheduled != 0));
+			session->api().failSendingAlbum(
+				MessageGroupId::FromRaw(
+					history->peer->id,
+					album->groupId,
+					album->options.scheduled != 0),
+				nullptr,
+				true);
 		}
 		return;
+	}
+	if (album && album->failed) {
+		const auto hasLiveSibling = ranges::any_of(
+			album->items,
+			[&](const SendingAlbum::Item &part) {
+				return part.msgId
+					&& (session->data().message(part.msgId) != nullptr);
+			});
+		if (!hasLiveSibling) {
+			return;
+		}
 	}
 
 	const auto local = PrepareConfirmedLocalFile(
@@ -1511,6 +1542,17 @@ void SendConfirmedFile(
 			history->peer->starsPerMessageChecked(),
 			file->to.options.starsApproved));
 	session->uploader().prepareLocalMedia(file);
+	if (album && album->failed && !local.itemToEdit && !welcomeTemplate) {
+		AddConfirmedLocalPlaceholder(local);
+		session->uploader().registerFailedAlbumItem(local.newId, file);
+		session->data().sendHistoryChangeNotifications();
+		session->changes().historyUpdated(
+			local.history,
+			(local.action.options.scheduled
+				? Data::HistoryUpdate::Flag::ScheduledSent
+				: Data::HistoryUpdate::Flag::MessageSent));
+		return;
+	}
 	session->api().sendAction(local.action);
 	AddConfirmedLocalPlaceholder(local);
 	session->uploader().upload(local.newId, file);

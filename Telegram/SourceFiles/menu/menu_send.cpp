@@ -514,7 +514,7 @@ void EffectPreview::createLottie() {
 }
 
 bool EffectPreview::canSend() const {
-	return !_effect.premium || _show->session().premium();
+	return true;
 }
 
 void EffectPreview::setupSend(Details details) {
@@ -533,13 +533,10 @@ void EffectPreview::setupSend(Details details) {
 			_actionWithEffect);
 	} else {
 		_premiumPromoLabel->entity()->setClickHandlerFilter([=](auto&&...) {
-			const auto window = _show->resolveWindow();
-			if (window) {
-				if (const auto onstack = _close) {
-					onstack();
-				}
-				ShowPremiumPreviewBox(window, PremiumFeature::Effects);
+			if (const auto onstack = _close) {
+				onstack();
 			}
+			_show->showToast(u"当前消息特效暂不可用"_q);
 			return false;
 		});
 	}

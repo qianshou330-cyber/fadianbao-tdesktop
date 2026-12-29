@@ -750,6 +750,16 @@ bool Uploader::retry(FullMsgId itemId) {
 			return false;
 		}
 
+		if (const auto prevAlbum = pairs.front().second->album.lock()) {
+			const auto hasUnprepared = ranges::any_of(
+				prevAlbum->items,
+				[](const SendingAlbum::Item &part) { return !part.msgId; });
+			if (prevAlbum->failed && hasUnprepared) {
+				Ui::Toast::Show(u"相册文件仍在准备中，请稍后点击重发"_q);
+				return false;
+			}
+		}
+
 		auto newAlbum = std::make_shared<SendingAlbum>();
 		newAlbum->groupId = groupId.raw();
 		newAlbum->options = pairs.front().second->to.options;
@@ -1745,6 +1755,50 @@ void Uploader::cancelAlbumSiblings(
 	}
 	for (const auto &targetId : targetIds) {
 		cancelRequests(targetId);
+	}
+}
+
+void Uploader::registerFailedAlbumItem(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file) {
+	if (!file) {
+		return;
+	}
+	rememberForRetry(itemId, file);
+	if (file->type == SendMediaType::Photo) {
+		const auto photo = session().data().photo(file->id);
+		photo->uploadingData = nullptr;
+	} else if (file->type == SendMediaType::File
+		|| file->type == SendMediaType::ThemeFile
+		|| file->type == SendMediaType::Audio
+		|| file->type == SendMediaType::Round) {
+		const auto document = session().data().document(file->id);
+		if (document->uploadingData) {
+			document->uploadingData->preparing = false;
+		}
+		document->uploadingData = nullptr;
+		document->status = FileUploadFailed;
+	}
+	if (const auto item = session().data().message(itemId)) {
+		if (const auto media = item->media()) {
+			if (const auto photo = media->photo()) {
+				photo->uploadingData = nullptr;
+			}
+			if (const auto document = media->document()) {
+				if (document->uploadingData) {
+					document->uploadingData->preparing = false;
+				}
+				document->uploadingData = nullptr;
+				document->status = FileUploadFailed;
+			}
+		}
+		if (item->isSending() && !item->hasFailed()) {
+			item->sendFailed();
+		} else {
+			session().data().notifyItemDataChange(item);
+		}
+		session().data().requestItemViewRefresh(item);
+		session().data().requestItemRepaint(item);
 	}
 }
 

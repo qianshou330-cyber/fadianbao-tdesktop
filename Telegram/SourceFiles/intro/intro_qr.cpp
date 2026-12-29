@@ -490,6 +490,8 @@ void QrWidget::showTokenError(const MTP::Error &error) {
 	_requestId = 0;
 	if (error.type() == u"SESSION_PASSWORD_NEEDED"_q) {
 		sendCheckPasswordRequest();
+	} else if (error.type().contains(u"QR_LOGIN_DISABLED"_q)) {
+		showError(rpl::single(u"管理员已关闭扫码登录功能"_q));
 	} else if (base::take(_forceRefresh)) {
 		refreshCode();
 	} else {

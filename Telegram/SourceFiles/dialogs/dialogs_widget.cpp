@@ -1680,10 +1680,18 @@ void Widget::setupBatchBar() {
 			updateBatchBarActions();
 		}
 	}, _inner->lifetime());
+
+	session().appConfig().refreshed(
+	) | rpl::on_next([=] {
+		if (_inner->hasSelectedRows()) {
+			updateBatchBarActions();
+		}
+	}, _inner->lifetime());
 }
 
 void Widget::layoutBatchBar(int width) {
-	if (!_batchBar
+	if (_layingOutBatchBar
+		|| !_batchBar
 		|| !_batchCancel
 		|| !_batchCount
 		|| !_batchArchive
@@ -1692,11 +1700,14 @@ void Widget::layoutBatchBar(int width) {
 		|| width <= 0) {
 		return;
 	}
+	_layingOutBatchBar = true;
+	const auto guard = gsl::finally([&] { _layingOutBatchBar = false; });
+
 	const auto h = st::topBarHeight;
-	const auto rightPad = 8;
-	const auto gap = 4;
-	const auto cancelLeft = 2;
-	const auto labelLeft = cancelLeft + _batchCancel->width() + 2;
+	auto rightPad = 8;
+	auto gap = 4;
+	auto cancelLeft = 2;
+	auto labelLeft = cancelLeft + _batchCancel->width() + 2;
 	struct ButtonEntry {
 		Ui::RoundButton *button = nullptr;
 		bool available = false;
@@ -1706,19 +1717,7 @@ void Widget::layoutBatchBar(int width) {
 		{ _batchMute, _batchMuteAvailable },
 		{ _batchDelete, _batchDeleteAvailable },
 	}};
-	auto buttonsWidth = 0;
-	auto visibleCount = 0;
-	for (const auto &entry : buttons) {
-		if (entry.available) {
-			if (visibleCount > 0) {
-				buttonsWidth += gap;
-			}
-			buttonsWidth += entry.button->width();
-			++visibleCount;
-		}
-	}
-	if ((width <= _narrowWidth)
-		|| (width < labelLeft + buttonsWidth + rightPad)) {
+	if (width <= _narrowWidth) {
 		_batchCancel->moveToLeft(
 			(width - _batchCancel->width()) / 2,
 			(h - _batchCancel->height()) / 2,
@@ -1729,7 +1728,66 @@ void Widget::layoutBatchBar(int width) {
 		_batchDelete->hide();
 		return;
 	}
-	_batchCount->show();
+	auto buttonsWidth = 0;
+	auto visibleCount = 0;
+	for (const auto &entry : buttons) {
+		if (entry.available) {
+			entry.button->setFullWidth(0);
+			if (visibleCount > 0) {
+				buttonsWidth += gap;
+			}
+			buttonsWidth += entry.button->width();
+			++visibleCount;
+		}
+	}
+	if (visibleCount > 0 && (width < labelLeft + buttonsWidth + rightPad)) {
+		cancelLeft = 0;
+		rightPad = 4;
+		gap = 2;
+		labelLeft = _batchCancel->width();
+		const auto gapsWidth = (visibleCount - 1) * gap;
+		const auto availableButtons = width - labelLeft - rightPad - gapsWidth;
+		if (availableButtons > 0 && buttonsWidth > availableButtons) {
+			auto naturalSum = 0;
+			for (const auto &entry : buttons) {
+				if (entry.available) {
+					naturalSum += entry.button->width();
+				}
+			}
+			auto remainingBudget = availableButtons;
+			auto remainingCount = visibleCount;
+			buttonsWidth = 0;
+			auto placed = 0;
+			for (const auto &entry : buttons) {
+				if (!entry.available) {
+					continue;
+				}
+				const auto natural = entry.button->width();
+				const auto target = (remainingCount == 1)
+					? std::max(1, remainingBudget)
+					: std::max(
+						1,
+						std::min(
+							remainingBudget - (remainingCount - 1),
+							(natural * availableButtons) / std::max(1, naturalSum)));
+				entry.button->setFullWidth(target);
+				remainingBudget -= target;
+				--remainingCount;
+				if (placed > 0) {
+					buttonsWidth += gap;
+				}
+				buttonsWidth += entry.button->width();
+				++placed;
+			}
+		} else {
+			buttonsWidth = gapsWidth;
+			for (const auto &entry : buttons) {
+				if (entry.available) {
+					buttonsWidth += entry.button->width();
+				}
+			}
+		}
+	}
 	for (const auto &entry : buttons) {
 		entry.button->setVisible(entry.available);
 	}
@@ -1742,6 +1800,7 @@ void Widget::layoutBatchBar(int width) {
 		- rightPad
 		- 6;
 	if (availableSingle >= 72) {
+		_batchCount->show();
 		_batchCount->resizeToWidth(availableSingle);
 		_batchCount->moveToLeft(
 			labelLeft,
@@ -1761,8 +1820,12 @@ void Widget::layoutBatchBar(int width) {
 		}
 	} else {
 		const auto labelWidth = std::max(0, width - labelLeft - rightPad);
-		_batchCount->resizeToWidth(labelWidth);
-		_batchCount->moveToLeft(labelLeft, 4, width);
+		const auto showLabel = (labelWidth >= 48);
+		_batchCount->setVisible(showLabel);
+		if (showLabel) {
+			_batchCount->resizeToWidth(labelWidth);
+			_batchCount->moveToLeft(labelLeft, 3, width);
+		}
 		auto right = rightPad;
 		for (auto i = int(buttons.size()) - 1; i >= 0; --i) {
 			const auto &entry = buttons[i];
@@ -1771,7 +1834,9 @@ void Widget::layoutBatchBar(int width) {
 			}
 			entry.button->moveToRight(
 				right,
-				h - entry.button->height() - 3,
+				showLabel
+					? (h - entry.button->height() - 3)
+					: ((h - entry.button->height()) / 2),
 				width);
 			right += entry.button->width() + gap;
 		}
@@ -1818,29 +1883,27 @@ void Widget::batchArchiveSelected() {
 		}
 	}
 	_inner->clearMultiSelection();
-	if (targets.empty()) {
+	auto toToggle = std::vector<not_null<History*>>();
+	toToggle.reserve(targets.size());
+	for (const auto &history : targets) {
+		if ((history->folder() != nullptr) != archive) {
+			toToggle.push_back(history);
+		}
+	}
+	if (toToggle.empty()) {
 		return;
 	}
 	const auto weak = base::make_weak(this);
-	const auto toastShown = std::make_shared<bool>(false);
-	for (const auto &history : targets) {
-		if ((history->folder() != nullptr) != archive) {
-			history->session().api().toggleHistoryArchived(
-				history,
-				archive,
-				[weak, toastShown, archive] {
-					if (*toastShown) {
-						return;
-					}
-					*toastShown = true;
-					if (const auto strong = weak.get()) {
-						strong->controller()->showToast(archive
-							? tr::lng_archived_added(tr::now)
-							: tr::lng_archived_removed(tr::now));
-					}
-				});
-		}
-	}
+	session().api().toggleHistoriesArchived(
+		toToggle,
+		archive,
+		[weak, archive] {
+			if (const auto strong = weak.get()) {
+				strong->controller()->showToast(archive
+					? tr::lng_archived_added(tr::now)
+					: tr::lng_archived_removed(tr::now));
+			}
+		});
 }
 
 void Widget::batchMuteSelected() {
@@ -1890,7 +1953,7 @@ void Widget::batchDeleteSelected() {
 			skippedCreatorOwned = true;
 			continue;
 		}
-		if (!peer->isChannel() && !allowClearHistory) {
+		if (!peer->isChannel() && !peer->isChat() && !allowClearHistory) {
 			skippedByPolicy = true;
 			continue;
 		}
@@ -1943,9 +2006,11 @@ void Widget::batchDeleteSelected() {
 			if (const auto channel = peer->asChannel()) {
 				Core::App().closeChatFromWindows(peer);
 				channel->ptsSetWaitingForShortPoll(-1);
-				api.leaveChannel(channel);
+				if (channel->amIn()) {
+					api.leaveChannel(channel);
+				}
 				strong->session().data().deleteConversationLocally(peer);
-			} else if (allowClear) {
+			} else if (peer->isChat() || allowClear) {
 				Core::App().closeChatFromWindows(peer);
 				api.deleteConversation(peer, false);
 			} else {

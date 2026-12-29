@@ -2077,14 +2077,7 @@ void WindowHost::Impl::setupEmojiColumn(const ShowWindowDescriptor &descriptor) 
 		if (!IsEmojiDocument(document)) {
 			return;
 		}
-		if (PremiumEmojiForbidden(
-				descriptor.session,
-				descriptor.peer,
-				document)) {
-			ShowPremiumPreviewBox(
-				_show,
-				PremiumFeature::AnimatedEmoji);
-		} else if (_editor) {
+		if (_editor) {
 			_editor->insertCustomEmoji(document);
 		}
 	}, _lifetime);

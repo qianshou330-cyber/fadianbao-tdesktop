@@ -78,6 +78,7 @@ private:
 
 	QPointer<Ui::LinkButton> _fallbackToSms;
 	QPointer<Ui::LinkButton> _toggleMode;
+	QPointer<Ui::LinkButton> _toQr;
 	QPointer<Ui::LinkButton> _toSignup;
 
 	rpl::variable<bool> _smsMode = false;
@@ -88,6 +89,7 @@ private:
 	bool _sentCodeByApp = false;
 	bool _canFallbackToSms = false;
 	bool _allowUserRegister = true;
+	bool _allowQrLogin = true;
 	int _smsCooldownSeconds = 0;
 
 	mtpRequestId _appConfigRequest = 0;

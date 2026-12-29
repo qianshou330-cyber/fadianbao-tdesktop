@@ -3293,11 +3293,11 @@ void InnerWidget::mousePressReleased(
 			const auto toggleMultiSelect = (_state == WidgetState::Default)
 				&& pressed
 				&& (pressed == _selected)
+				&& !pressedRightButton
+				&& !pressedTopicJump
 				&& isRowSelectable(pressed->key())
 				&& (hasSelectedRows()
-					|| ((modifiers & Qt::ControlModifier)
-						&& !pressedRightButton
-						&& !pressedTopicJump));
+					|| (modifiers & Qt::ShiftModifier));
 			if (toggleMultiSelect) {
 				toggleRowSelection(pressed->key());
 			} else if (pressedRightButton && (pressed || filteredPressed >= 0)) {
@@ -4225,6 +4225,9 @@ rpl::producer<int> InnerWidget::selectedCountValue() const {
 InnerWidget::BatchActionsState InnerWidget::batchActionsState() const {
 	auto result = BatchActionsState();
 	const auto &notify = session().data().notifySettings();
+	const auto allowClearHistory = session().appConfig().get<bool>(
+		u"fdb_allow_clear_history"_q,
+		true);
 	for (const auto &key : _checkedKeys) {
 		const auto history = key.history();
 		if (!history) {
@@ -4239,7 +4242,10 @@ InnerWidget::BatchActionsState InnerWidget::batchActionsState() const {
 		}
 		if (!peer->isSelf()) {
 			result.muteAvailable = true;
-			if (!IsCreatorOwned(peer)) {
+			if (!IsCreatorOwned(peer)
+				&& (peer->isChannel()
+					|| peer->isChat()
+					|| allowClearHistory)) {
 				result.deleteAvailable = true;
 			}
 			if (!notify.isMuted(peer)) {

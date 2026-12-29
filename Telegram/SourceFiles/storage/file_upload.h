@@ -78,6 +78,9 @@ public:
 	void cancelAlbumSiblings(
 		const MessageGroupId &groupId,
 		const std::vector<FullMsgId> &itemIds);
+	void registerFailedAlbumItem(
+		FullMsgId itemId,
+		const std::shared_ptr<FilePrepareResult> &file);
 	void onAlbumSettled();
 
 	[[nodiscard]] bool canRetry(FullMsgId itemId) const;

@@ -332,15 +332,7 @@ void TranscribeButton::paint(
 }
 
 bool TranscribeButton::hasLock() const {
-	if (!_summarize) {
-		return false;
-	}
-	const auto session = &_item->history()->session();
-	if (session->premium()) {
-		return false;
-	}
-	const auto transcribes = &session->api().transcribes();
-	return transcribes->summary(_item).premiumRequired;
+	return false;
 }
 
 void TranscribeButton::setOpened(bool opened, Fn<void()> update) {
@@ -374,25 +366,33 @@ ClickHandlerPtr TranscribeButton::link() {
 			return;
 		}
 		auto &transcribes = session->api().transcribes();
+		const auto my = context.other.value<ClickHandlerContext>();
 		if (!summarize) {
 			if (!session->appConfig().get<bool>(
 					u"fdb_allow_voice_transcription"_q,
 					false)) {
+				if (const auto controller = my.sessionWindow.get()) {
+					controller->showToast(u"管理员已关闭语音转文字功能"_q);
+				}
 				return;
 			}
 			return transcribes.toggle(item);
 		}
-		if (session->premium()) {
-			return transcribes.toggleSummary(item);
-		}
-		const auto my = context.other.value<ClickHandlerContext>();
-		if (hasLock()) {
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_ai_tools"_q,
+				false)) {
 			if (const auto controller = my.sessionWindow.get()) {
-				Settings::ShowPremium(controller, u"summary"_q);
+				controller->showToast(u"管理员已关闭 AI 摘要功能"_q);
 			}
-		} else {
-			transcribes.toggleSummary(item);
+			return;
 		}
+		if (transcribes.summary(item).premiumRequired) {
+			if (const auto controller = my.sessionWindow.get()) {
+				controller->showToast(u"AI 摘要请求过于频繁，请稍后再试"_q);
+			}
+			return;
+		}
+		transcribes.toggleSummary(item);
 	});
 	return _link;
 }

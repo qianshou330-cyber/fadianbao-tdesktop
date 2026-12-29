@@ -1100,22 +1100,14 @@ void EditCaptionBox::setupEmojiPanel() {
 		st::emojiPanMinHeight);
 	_emojiPanel->hide();
 	_emojiPanel->selector()->setCurrentPeer(_historyItem->history()->peer);
+	_emojiPanel->selector()->setAllowEmojiWithoutPremium(true);
 	_emojiPanel->selector()->emojiChosen(
 	) | rpl::on_next([=](ChatHelpers::EmojiChosen data) {
 		Ui::InsertEmojiAtCursor(_field->textCursor(), data.emoji);
 	}, lifetime());
 	_emojiPanel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		if (info
-			&& info->setType == Data::StickersType::Emoji
-			&& !_controller->session().premium()) {
-			ShowPremiumPreviewBox(
-				_controller,
-				PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(_field.get(), data.document);
-		}
+		Data::InsertCustomEmoji(_field.get(), data.document);
 	}, lifetime());
 
 	const auto filterCallback = [=](not_null<QEvent*> event) {

@@ -2549,23 +2549,14 @@ void SendFilesBox::setupEmojiPanel() {
 		st::emojiPanMinHeight);
 	_emojiPanel->hide();
 	_emojiPanel->selector()->setCurrentPeer(_toPeer);
-	_emojiPanel->selector()->setAllowEmojiWithoutPremium(
-		_limits & SendFilesAllow::EmojiWithoutPremium);
+	_emojiPanel->selector()->setAllowEmojiWithoutPremium(true);
 	_emojiPanel->selector()->emojiChosen(
 	) | rpl::on_next([=](ChatHelpers::EmojiChosen data) {
 		Ui::InsertEmojiAtCursor(_caption->textCursor(), data.emoji);
 	}, lifetime());
 	_emojiPanel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		if (info
-			&& info->setType == Data::StickersType::Emoji
-			&& !_show->session().premium()
-			&& !Data::AllowEmojiWithoutPremium(_toPeer, data.document)) {
-			ShowPremiumPreviewBox(_show, PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(_caption.data(), data.document);
-		}
+		Data::InsertCustomEmoji(_caption.data(), data.document);
 	}, lifetime());
 
 	const auto filterCallback = [=](not_null<QEvent*> event) {

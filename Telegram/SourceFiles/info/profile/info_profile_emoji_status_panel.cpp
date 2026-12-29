@@ -317,7 +317,7 @@ bool EmojiStatusPanel::filter(
 		not_null<Window::SessionController*> controller,
 		EmojiStatusId chosenId) const {
 	if (chosenId && !controller->session().premium()) {
-		ShowPremiumPreviewBox(controller, PremiumFeature::EmojiStatus);
+		controller->showToast(u"当前服务器暂不支持设置状态表情"_q);
 		return false;
 	}
 	return true;

@@ -9,9 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "boxes/abstract_box.h"
 #include "core/application.h"
+#include "intro/intro_qr.h"
 #include "intro/intro_signup.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_app_config.h"
 #include "mtproto/mtp_instance.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
@@ -194,9 +196,18 @@ PhoneWidget::PhoneWidget(
 
 	setTitleText(rpl::single(u"登录发电报"_q));
 	setErrorCentered(true);
+	_allowQrLogin = account->appConfig().get<bool>(u"fdb_allow_qr_login"_q, true);
 	setupModeLinks();
 	updateSmsButtonState();
 	applyModeState();
+
+	account->appConfig().value(
+	) | rpl::on_next([=] {
+		_allowQrLogin = account->appConfig().get<bool>(
+			u"fdb_allow_qr_login"_q,
+			true);
+		applyRegistrationConfig();
+	}, lifetime());
 }
 
 void PhoneWidget::finishInit() {
@@ -227,6 +238,10 @@ void PhoneWidget::finishInit() {
 						&& val.type() == mtpc_jsonBool) {
 						_allowUserRegister = mtpIsTrue(
 							val.c_jsonBool().vvalue());
+					} else if (key == u"fdb_allow_qr_login"_q
+						&& val.type() == mtpc_jsonBool) {
+						_allowQrLogin = mtpIsTrue(
+							val.c_jsonBool().vvalue());
 					} else if (key == u"fdb_login_logo_tgs_url"_q) {
 						hasLoginLogoTgsUrl = true;
 						if (val.type() == mtpc_jsonString) {
@@ -254,6 +269,9 @@ void PhoneWidget::applyRegistrationConfig() {
 		: u"邀请码（选填）"_q;
 	_invitePlaceholder = ph;
 	_smsInvite->setAccessibleName(ph);
+	if (_toQr) {
+		_toQr->setVisible(_allowQrLogin);
+	}
 	if (_toSignup) {
 		_toSignup->setVisible(_allowUserRegister);
 	}
@@ -314,6 +332,27 @@ void PhoneWidget::setupModeLinks() {
 		_smsMode = !_smsMode.current();
 		applyModeState();
 		setInnerFocus();
+	});
+
+	const auto toQr = Ui::CreateChild<Ui::LinkButton>(
+		this,
+		u"使用手机扫码登录"_q);
+	toQr->setAccessibleName(u"使用手机扫码登录"_q);
+	_toQr = toQr;
+	toQr->setVisible(_allowQrLogin);
+
+	toQr->widthValue(
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
+	}, toQr->lifetime());
+
+	toQr->setClickedCallback([=] {
+		if (!_allowQrLogin) {
+			showError(rpl::single(u"管理员已关闭扫码登录功能"_q));
+			return;
+		}
+		hideError();
+		goNextOrBack<QrWidget>();
 	});
 
 	const auto toSignup = Ui::CreateChild<Ui::LinkButton>(
@@ -461,23 +500,39 @@ void PhoneWidget::updateControlsGeometry() {
 		+ st::introNextTop
 		+ st::introNextButton.height;
 	const auto showFallback = sms && _sentCodeByApp && _canFallbackToSms;
+	auto linkTop = linksBaseTop + style::ConvertScale(showFallback ? 10 : 12);
+	const auto linkStep = style::ConvertScale(showFallback ? 23 : 25);
 	if (_fallbackToSms) {
 		_fallbackToSms->setVisible(showFallback);
 		if (showFallback) {
 			_fallbackToSms->moveToLeft(
 				(width() - _fallbackToSms->width()) / 2,
-				linksBaseTop + style::ConvertScale(12));
+				linkTop);
+			linkTop += linkStep;
 		}
 	}
 	if (_toggleMode) {
 		_toggleMode->moveToLeft(
 			(width() - _toggleMode->width()) / 2,
-			linksBaseTop + style::ConvertScale(showFallback ? 38 : 14));
+			linkTop);
+		linkTop += linkStep;
+	}
+	if (_toQr) {
+		_toQr->setVisible(_allowQrLogin);
+		if (_allowQrLogin) {
+			_toQr->moveToLeft(
+				(width() - _toQr->width()) / 2,
+				linkTop);
+			linkTop += linkStep;
+		}
 	}
 	if (_toSignup) {
-		_toSignup->moveToLeft(
-			(width() - _toSignup->width()) / 2,
-			linksBaseTop + style::ConvertScale(showFallback ? 64 : 40));
+		_toSignup->setVisible(_allowUserRegister);
+		if (_allowUserRegister) {
+			_toSignup->moveToLeft(
+				(width() - _toSignup->width()) / 2,
+				linkTop);
+		}
 	}
 }
 

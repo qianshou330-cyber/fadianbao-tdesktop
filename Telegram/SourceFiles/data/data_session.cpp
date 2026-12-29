@@ -4202,6 +4202,9 @@ not_null<DocumentData*> Session::documentConvert(
 			existing = i->second.get();
 			existing->status = FileReady;
 			existing->uploadingData = nullptr;
+			if (existing->isGifv() && data.type() == mtpc_document) {
+				existing->type = FileDocument;
+			}
 			documentApplyFields(existing, data);
 			const auto j = _documents.find(oldId);
 			if (j != _documents.end() && j->second.get() == original) {
@@ -4217,6 +4220,9 @@ not_null<DocumentData*> Session::documentConvert(
 	}
 	original->status = FileReady;
 	original->uploadingData = nullptr;
+	if (original->isGifv() && data.type() == mtpc_document) {
+		original->type = FileDocument;
+	}
 	documentApplyFields(original, data);
 	const auto canonical = not_null(existing ? existing : original.get());
 	if (idChanged) {

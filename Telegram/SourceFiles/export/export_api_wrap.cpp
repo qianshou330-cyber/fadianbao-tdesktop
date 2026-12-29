@@ -937,9 +937,8 @@ void ApiWrap::requestProfileMusicCount() {
 void ApiWrap::requestSplitRanges() {
 	Expects(_startProcess != nullptr);
 
-	mainRequest(MTPmessages_GetSplitRanges(
-	)).done([=](const MTPVector<MTPMessageRange> &result) {
-		_splits = result.v;
+	const auto applySplits = [=](QVector<MTPMessageRange> splits) {
+		_splits = std::move(splits);
 		if (_splits.empty()) {
 			_splits.push_back(MTP_messageRange(
 				MTP_int(1),
@@ -950,6 +949,16 @@ void ApiWrap::requestSplitRanges() {
 			: 0;
 
 		sendNextStartRequest();
+	};
+	mainRequest(MTPmessages_GetSplitRanges(
+	)).done([=](const MTPVector<MTPMessageRange> &result) {
+		applySplits(result.v);
+	}).fail([=](const MTP::Error &error) {
+		if (error.type().startsWith(u"METHOD_NOT_IMPLEMENTED"_q)) {
+			applySplits({});
+			return true;
+		}
+		return false;
 	}).send();
 }
 

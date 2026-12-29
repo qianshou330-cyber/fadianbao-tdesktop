@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_authorizations.h"
 #include "api/api_chat_participants.h"
+#include "api/api_filter_updates.h"
 #include "api/api_global_privacy.h"
 #include "api/api_news_feed.h"
 #include "api/api_ringtones.h"
@@ -551,6 +552,25 @@ void Updates::stateDone(const MTPupdates_State &state) {
 	_ptsWaiter.setRequesting(false);
 
 	session().api().requestDialogs();
+
+	// A dropped message would wait for a later gap or never be fetched again.
+	if (const auto dropped = base::take(_droppedBeforeState)) {
+		const auto owner = &session().data();
+		for (const auto &[peerId, pts] : *dropped) {
+			const auto history = owner->historyLoaded(peerId);
+			if (!history
+				|| !history->inChatList()
+				|| !history->peer->isLoaded()) {
+				continue;
+			} else if (const auto channel = history->peer->asChannel()) {
+				if (channel->pts() < pts) {
+					getChannelDifference(channel);
+				}
+			} else if (pts <= d.vpts().v) {
+				owner->histories().requestDialogEntry(history);
+			}
+		}
+	}
 	updateOnline();
 }
 
@@ -988,6 +1008,9 @@ void Updates::mtpUpdateReceived(const MTPUpdates &updates) {
 		applyUpdates(updates);
 	} else {
 		applyGroupCallParticipantUpdates(updates);
+		if (_droppedBeforeState) {
+			rememberDroppedMessages(updates);
+		}
 	}
 }
 
@@ -1055,6 +1078,31 @@ void Updates::applyGroupCallParticipantUpdates(const MTPUpdates &updates) {
 			feedUpdate(data.vupdate());
 		}
 	}, [](const auto &) {
+	});
+}
+
+void Updates::rememberDroppedMessages(const MTPUpdates &updates) {
+	auto &dropped = *_droppedBeforeState;
+	const auto remember = [&](PeerId peerId, const MTPint &pts) {
+		accumulate_max(dropped[peerId], pts.v);
+	};
+	updates.match([&](const MTPDupdateShortMessage &data) {
+		remember(peerFromUser(data.vuser_id()), data.vpts());
+	}, [&](const MTPDupdateShortChatMessage &data) {
+		remember(peerFromChat(data.vchat_id()), data.vpts());
+	}, [](const auto &) {
+	});
+	ForEachUpdate(updates, [&](const MTPUpdate &update) {
+		update.match([&](const auto &data) {
+			using Data = decltype(data);
+			if constexpr (MTPDupdateNewMessage::Is<Data>()
+				|| MTPDupdateNewChannelMessage::Is<Data>()) {
+				const auto &message = data.vmessage();
+				if (message.type() != mtpc_messageEmpty) {
+					remember(PeerFromMessage(message), data.vpts());
+				}
+			}
+		});
 	});
 }
 
@@ -1635,7 +1683,13 @@ void Updates::applyUpdates(
 		session().data().processChats(d.vchats());
 		feedUpdateVector(d.vupdates());
 
-		setState(0, d.vdate().v, _updatesQts, d.vseq().v);
+		// Only updates with seq move the date getDifference continues from.
+		if (const auto seq = d.vseq().v) {
+			const auto date = requestingDifference()
+				? _updatesDate
+				: d.vdate().v;
+			setState(0, date, _updatesQts, seq);
+		}
 	} break;
 
 	case mtpc_updatesCombined: {
@@ -1655,14 +1709,17 @@ void Updates::applyUpdates(
 		session().data().processChats(d.vchats());
 		feedUpdateVector(d.vupdates());
 
-		setState(0, d.vdate().v, _updatesQts, d.vseq().v);
+		if (const auto seq = d.vseq().v) {
+			const auto date = requestingDifference()
+				? _updatesDate
+				: d.vdate().v;
+			setState(0, date, _updatesQts, seq);
+		}
 	} break;
 
 	case mtpc_updateShort: {
 		const auto &d = updates.c_updateShort();
 		feedUpdate(d.vupdate());
-
-		setState(0, d.vdate().v, _updatesQts, _updatesSeq);
 	} break;
 
 	case mtpc_updateShortMessage: {
@@ -1674,10 +1731,7 @@ void Updates::applyUpdates(
 			return getDifference();
 		}
 		_session->data().fillMessagePeers(d);
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updateShortChatMessage: {
@@ -1689,10 +1743,7 @@ void Updates::applyUpdates(
 			return getDifference();
 		}
 		_session->data().fillMessagePeers(d);
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updateShortSentMessage: {
@@ -1723,10 +1774,7 @@ void Updates::applyUpdates(
 			}
 		}
 
-		if (updateAndApply(d.vpts().v, d.vpts_count().v, updates)) {
-			// Update date as well.
-			setState(0, d.vdate().v, _updatesQts, _updatesSeq);
-		}
+		updateAndApply(d.vpts().v, d.vpts_count().v, updates);
 	} break;
 
 	case mtpc_updatesTooLong: {

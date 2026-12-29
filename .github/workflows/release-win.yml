@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release semver (e.g. 4.0.31)'
+        description: 'Release semver (e.g. 4.0.32)'
         required: false
-        default: '4.0.31'
+        default: '4.0.32'
       libs_release_tag:
         description: 'GitHub Release tag containing prebuilt Windows x64 Release libraries'
         required: false
@@ -102,7 +102,7 @@ jobs:
             if [[ "${GITHUB_REF_NAME}" == v* ]]; then
               VER="${GITHUB_REF_NAME#v}"
             else
-              VER="4.0.31"
+              VER="4.0.32"
             fi
           fi
           LIBS_TAG="${{ inputs.libs_release_tag }}"
@@ -643,10 +643,10 @@ jobs:
             [ -f "$f" ] && ASSETS+=("$f")
           done
           cat << 'EOF' > "$STAGE/RELEASE_NOTES.md"
-          基于官方桌面端 v7.5.1 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.31：
-          - 全新社群与效率能力对齐：完整接入群/频道新成员专属欢迎消息、群成员自定义标签、严格二步验证群主主动转让、超级投票扩展与真实投票时间戳、免付费墙周期重复与静默定时消息、群管清理指定成员表情回应、动态时区日期格式、群通话实时弹幕评论、建议好友填写生日以及私服可控 AI 摘要与写作工具（全面受服务端策略开关实时热控）
-          - 桌面端实用效率增强：新增会话列表多选批量归档/静音/删除顶部操作栏、策略受控的论坛整群与单话题历史记录导出、省电模式「暂停动态头像」独立开关、1v1 共享屏幕附带系统/应用声音（支持 Windows 进程排除回环采集，静音时自动暂停、取消静音后恢复），以及语音录制消除首帧静音与淡入截断问题
-          - 完整保留既有相册超 10 项混发保序与整组失败重发修复，并同步对齐 `Telegram.rc` / `Updater.rc` 至 `4.0.31.0`
+          基于官方桌面端 v7.5.1–v7.5.4 (C++/Qt 6 + Layer 236) 深度定制编译的原生 Windows 桌面端 v4.0.32：
+          - 核心体验与策略闭环修复：论坛与话题聊天记录导出新增 `messages.getSplitRanges` 单段容错降级；会话多选切换为 `Shift+左键` 并完整还原 `Ctrl+左键` 新窗口打开会话；优化 260px 窄左侧栏批量操作栏布局并合入单 RPC 批量归档；修复关闭清历史策略时退出基础群与批量删除权限联动；恢复受 `fdb_allow_qr_login` 控制的扫码登录入口；彻底清理 12 处无响应付费墙拦截并解锁服务端已支持的自定义表情/回应/双人壁纸/消息特效
+          - 官方 v7.5.2–v7.5.4 稳定性与引擎上游补丁全量合入：修复登录审核提示切号/联系人菜单/分组列表 3 处 UAF 崩溃、冷启动丢消息与 `getDifference` 日期错乱、发出视频卡在 GIF 态、本地负 ID 泄漏进批量转发、替换媒体破坏历史断层、MTProto 请求顺序与锁竞争、FFmpeg 停止阻塞 UI 死锁、循环视频内存暴涨、切走聊天麦克风未释放、小程序拒绝下载未取消，以及闰年 2 月 29 日年龄与导出 HTML 时区偏移
+          - 优化相册早期失败重发流程（保留未预处理兄弟任务避免重发丢图），清理导出 HTML/JSON 残留文案，并同步对齐 `Telegram.rc` / `Updater.rc` 至 `4.0.32.0`
           EOF
           sed -i 's/^          //' "$STAGE/RELEASE_NOTES.md"
           gh release create "$TAG" "${ASSETS[@]}" \

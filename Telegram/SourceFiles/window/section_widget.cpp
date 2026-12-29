@@ -647,28 +647,20 @@ bool ShowReactPremiumError(
 		not_null<SessionController*> controller,
 		not_null<HistoryItem*> item,
 		const Data::ReactionId &id) {
+	Q_UNUSED(id);
 	if (item->reactionsAreTags()) {
 		if (controller->session().appConfig().get<bool>(
 				u"fdb_allow_saved_messages"_q,
 				true)) {
 			return false;
 		}
+		controller->showToast(u"管理员已关闭收藏夹功能"_q);
 		return true;
 	} else if (!item->canReact()) {
 		ShowReactRestrictionToast(controller);
 		return true;
-	} else if (controller->session().premium()
-		|| ranges::contains(
-			item->reactions(),
-			id,
-			&Data::MessageReaction::id)
-		|| item->history()->peer->isBroadcast()) {
-		return false;
-	} else if (!id.custom()) {
-		return false;
 	}
-	ShowPremiumPreviewBox(controller, PremiumFeature::InfiniteReactions);
-	return true;
+	return false;
 }
 
 } // namespace Window

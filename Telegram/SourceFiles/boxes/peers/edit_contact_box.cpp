@@ -541,22 +541,14 @@ void Controller::setupNotesField() {
 		st::emojiPanMinHeight);
 	_emojiPanel->hide();
 	_emojiPanel->selector()->setCurrentPeer(_window->session().user());
+	_emojiPanel->selector()->setAllowEmojiWithoutPremium(true);
 	_emojiPanel->selector()->emojiChosen(
 	) | rpl::on_next([=](ChatHelpers::EmojiChosen data) {
 		Ui::InsertEmojiAtCursor(_notesField->textCursor(), data.emoji);
 	}, _notesField->lifetime());
 	_emojiPanel->selector()->customEmojiChosen(
 	) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-		const auto info = data.document->sticker();
-		if (info
-			&& info->setType == Data::StickersType::Emoji
-			&& !_window->session().premium()) {
-			ShowPremiumPreviewBox(
-				_window,
-				PremiumFeature::AnimatedEmoji);
-		} else {
-			Data::InsertCustomEmoji(_notesField, data.document);
-		}
+		Data::InsertCustomEmoji(_notesField, data.document);
 	}, _notesField->lifetime());
 
 	const auto emojiButton = Ui::AddEmojiToggleToField(

@@ -155,9 +155,14 @@ Widget::Widget(
 	case EnterPoint::Phone:
 		appendStep(new PhoneWidget(this, _account, getData()));
 		break;
-	case EnterPoint::Qr:
-		appendStep(new PhoneWidget(this, _account, getData()));
-		break;
+	case EnterPoint::Qr: {
+		const auto allowQr = _account->appConfig().get<bool>(
+			u"fdb_allow_qr_login"_q,
+			true);
+		appendStep(allowQr
+			? static_cast<Step*>(new QrWidget(this, _account, getData()))
+			: static_cast<Step*>(new PhoneWidget(this, _account, getData())));
+	} break;
 	default: Unexpected("Enter point in Intro::Widget::Widget.");
 	}
 

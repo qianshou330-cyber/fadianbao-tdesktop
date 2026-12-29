@@ -1648,7 +1648,7 @@ QByteArray SerializeMessage(
 	const auto pushPrice = [&](CreditsAmount price) {
 		push("price_amount_whole", NumberToString(price.whole()));
 		push("price_amount_nano", NumberToString(price.nano()));
-		push("price_currency", price.ton() ? "TON" : "Stars");
+		push("price_currency", "credits");
 	};
 	const auto pushTTL = [&](
 			const QByteArray &label = "self_destruct_period_seconds") {
