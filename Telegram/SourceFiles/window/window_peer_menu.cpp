@@ -1126,6 +1126,9 @@ void Filler::addExportChat() {
 	if (!_peer || _sublist) {
 		return;
 	}
+	if (!_topic && !_peer->isForum()) {
+		return;
+	}
 	const auto &cfg = _peer->session().appConfig();
 	if (!cfg.get<bool>(u"fdb_allow_media_download"_q, true)
 		|| cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
