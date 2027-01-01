@@ -259,6 +259,8 @@ private:
 	void openContextGif(FullMsgId itemId);
 	void copyContextText(FullMsgId itemId);
 	void copySelectedText();
+	[[nodiscard]] bool hasCopyRestriction() const;
+	bool showCopyRestriction();
 	TextForMimeData getSelectedText() const;
 	void suggestRestrictParticipant(
 		not_null<PeerData*> participant,

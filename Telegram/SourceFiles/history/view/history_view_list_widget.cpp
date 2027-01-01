@@ -153,6 +153,31 @@ constexpr auto kSendingLandingCheckDelay = crl::time(100);
 		|| (context == Context::WelcomeMessages);
 }
 
+[[nodiscard]] CopyRestrictionType ResolveEffectiveCopyRestrictionType(
+		not_null<const Main::Session*> session,
+		CopyRestrictionType delegateType,
+		HistoryItem *item) {
+	if (delegateType != CopyRestrictionType::None) {
+		return delegateType;
+	}
+	const auto peer = item ? item->history()->peer.get() : nullptr;
+	const auto globalProtect = session->appConfig().get<bool>(
+		u"fdb_global_protect_content"_q,
+		false);
+	if (!globalProtect
+		&& (!item || (!item->forbidsForward() && peer->allowsForwarding()))) {
+		return CopyRestrictionType::None;
+	}
+	if (!peer) {
+		return CopyRestrictionType::User;
+	}
+	return peer->isBroadcast()
+		? CopyRestrictionType::Channel
+		: peer->isUser()
+		? CopyRestrictionType::User
+		: CopyRestrictionType::Group;
+}
+
 [[nodiscard]] bool HasWithheldInlineKeyboard(not_null<HistoryItem*> item) {
 	if (!item->hideInlineKeyboard()) {
 		return false;
@@ -2451,23 +2476,33 @@ bool ListWidget::isEmpty() const {
 }
 
 bool ListWidget::hasCopyRestriction(HistoryItem *item) const {
-	return _delegate->listCopyRestrictionType(item)
-		!= CopyRestrictionType::None;
+	return ResolveEffectiveCopyRestrictionType(
+		&session(),
+		_delegate->listCopyRestrictionType(item),
+		item) != CopyRestrictionType::None;
 }
 
 bool ListWidget::hasCopyMediaRestriction(not_null<HistoryItem*> item) const {
-	return _delegate->listCopyMediaRestrictionType(item)
-		!= CopyRestrictionType::None;
+	return ResolveEffectiveCopyRestrictionType(
+		&session(),
+		_delegate->listCopyMediaRestrictionType(item),
+		item.get()) != CopyRestrictionType::None;
 }
 
 bool ListWidget::showCopyRestriction(HistoryItem *item) {
 	return Tgw::ShowCopyRestriction(
-		_delegate->listCopyRestrictionType(item),
+		ResolveEffectiveCopyRestrictionType(
+			&session(),
+			_delegate->listCopyRestrictionType(item),
+			item),
 		[=] { return _delegate->listUiShow(); });
 }
 
 bool ListWidget::showCopyMediaRestriction(not_null<HistoryItem*> item) {
-	const auto type = _delegate->listCopyMediaRestrictionType(item);
+	const auto type = ResolveEffectiveCopyRestrictionType(
+		&session(),
+		_delegate->listCopyMediaRestrictionType(item),
+		item.get());
 	if (type == CopyRestrictionType::None) {
 		return false;
 	}
@@ -2484,14 +2519,17 @@ bool ListWidget::hasCopyRestrictionForSelected() const {
 		return true;
 	}
 	if (_selected.empty()) {
-		if ((_selectedTextItem && _selectedTextItem->forbidsForward())
+		if ((_selectedTextItem
+				&& (_selectedTextItem->forbidsForward()
+					|| !_selectedTextItem->history()->peer->allowsForwarding()))
 			|| _widgetSelection->copyRestricted()) {
 			return true;
 		}
 	}
 	for (const auto &[itemId, selection] : _selected) {
 		if (const auto item = session().data().message(itemId)) {
-			if (item->forbidsForward()) {
+			if (item->forbidsForward()
+				|| !item->history()->peer->allowsForwarding()) {
 				return true;
 			}
 		}
@@ -2500,6 +2538,9 @@ bool ListWidget::hasCopyRestrictionForSelected() const {
 }
 
 bool ListWidget::showCopyRestrictionForSelected() {
+	if (showCopyRestriction()) {
+		return true;
+	}
 	if (_selected.empty()) {
 		if ((_selectedTextItem && showCopyRestriction(_selectedTextItem))
 			|| Tgw::ListSelection::ShowRestriction(this)) {
@@ -6007,10 +6048,13 @@ std::unique_ptr<QMimeData> ListWidget::prepareDrag() {
 		if (uponSelected) {
 			return getSelectedText();
 		} else if (pressedHandler) {
-			//if (!sel.isEmpty() && sel.at(0) != '/' && sel.at(0) != '@' && sel.at(0) != '#') {
-			//	urls.push_back(QUrl::fromEncoded(sel.toUtf8())); // Google Chrome crashes in Mac OS X O_o
-			//}
-			return TextForMimeData::Simple(pressedHandler->dragText());
+			const auto item = _pressItemExact ? _pressItemExact : pressedItem;
+			if (!hasCopyRestriction(item)) {
+				//if (!sel.isEmpty() && sel.at(0) != '/' && sel.at(0) != '@' && sel.at(0) != '#') {
+				//	urls.push_back(QUrl::fromEncoded(sel.toUtf8())); // Google Chrome crashes in Mac OS X O_o
+				//}
+				return TextForMimeData::Simple(pressedHandler->dragText());
+			}
 		}
 		return TextForMimeData();
 	}();

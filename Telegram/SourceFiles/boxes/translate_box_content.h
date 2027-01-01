@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "spellcheck/platform/platform_language.h"
 #include "ui/widgets/buttons.h"
+#include "ui/click_handler.h"
 #include "ui/rp_widget.h"
 
 namespace Ui::Text {
@@ -49,6 +50,7 @@ struct TranslateBoxContentArgs {
 	TextWithEntities text;
 	bool hasCopyRestriction = false;
 	Text::MarkedContext textContext;
+	Fn<bool(const ClickHandlerPtr &, Qt::MouseButton)> clickHandlerFilter;
 	rpl::producer<LanguageId> to;
 	Fn<void()> chooseTo;
 	Fn<void(LanguageId, Fn<void(TranslateBoxContentResult)>)> request;

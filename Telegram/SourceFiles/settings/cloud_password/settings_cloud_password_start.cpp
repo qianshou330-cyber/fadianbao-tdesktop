@@ -30,7 +30,12 @@ public:
 };
 
 rpl::producer<QString> Start::title() {
-	return tr::lng_settings_cloud_password_start_title();
+	return tr::lng_settings_cloud_password_start_title(
+	) | rpl::map([](const QString &value) {
+		return (value == u"修改登录密码"_q)
+			? u"两步验证"_q
+			: value;
+	});
 }
 
 void Start::setupContent() {

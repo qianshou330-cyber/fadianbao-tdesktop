@@ -197,10 +197,20 @@ void Input::setupContent() {
 			= tr::lng_settings_suggestion_password_step_input_about();
 	} else if (isCheck) {
 		descriptor.title = tr::lng_settings_cloud_password_check_subtitle();
-		descriptor.about = tr::lng_settings_cloud_password_manage_about1();
+		descriptor.about = tr::lng_settings_cloud_password_manage_about1(
+		) | rpl::map([](const QString &value) {
+			return value.contains(u"登录密码保护"_q)
+				? u"您的账号已开启两步验证保护，需要输入附加密码以验证身份。"_q
+				: value;
+		}) | rpl::type_erased;
 	} else if (hasPassword) {
 		descriptor.title
-			= tr::lng_settings_cloud_password_manage_password_change();
+			= tr::lng_settings_cloud_password_manage_password_change(
+			) | rpl::map([](const QString &value) {
+				return (value == u"修改登录密码"_q)
+					? u"更改云端密码"_q
+					: value;
+			});
 	}
 	if (isCheck) {
 		descriptor.placeholder = tr::lng_cloud_password_enter_old();

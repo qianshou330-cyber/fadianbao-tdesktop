@@ -1109,34 +1109,8 @@ void EditMessagesPrivacyBox(
 		chargeWrap->toggleOn(group->value() | rpl::map(_1 == kOptionCharge));
 		chargeWrap->finishAnimating();
 	}
-	using WeakToast = base::weak_ptr<Ui::Toast::Instance>;
-	const auto toast = std::make_shared<WeakToast>();
 	const auto showToast = [=] {
-		auto link = tr::link(
-			tr::semibold(
-				tr::lng_messages_privacy_premium_link(tr::now)));
-		(*toast) = controller->showToast({
-			.text = tr::lng_messages_privacy_premium(
-				tr::now,
-				lt_link,
-				link,
-				tr::marked),
-			.filter = crl::guard(&controller->session(), [=](
-					const ClickHandlerPtr &,
-					Qt::MouseButton button) {
-				if (button == Qt::LeftButton) {
-					if (const auto strong = toast->get()) {
-						strong->hideAnimated();
-						(*toast) = nullptr;
-						Settings::ShowPremium(
-							controller,
-							u"noncontact_peers_require_premium"_q);
-						return true;
-					}
-				}
-				return false;
-			}),
-		});
+		controller->showToast(u"当前版本暂不支持此隐私限制选项"_q);
 	};
 
 	if (!allowed()) {
@@ -1156,18 +1130,9 @@ void EditMessagesPrivacyBox(
 		});
 
 		Ui::AddSkip(inner);
-		Settings::AddButtonWithIcon(
+		Ui::AddDividerText(
 			inner,
-			tr::lng_messages_privacy_premium_button(),
-			st::messagePrivacySubscribe,
-			{ .icon = &st::menuBlueIconPremium }
-		)->setClickedCallback([=] {
-			Settings::ShowPremium(
-				controller,
-				u"noncontact_peers_require_premium"_q);
-		});
-		Ui::AddSkip(inner);
-		Ui::AddDividerText(inner, tr::lng_messages_privacy_premium_about());
+			rpl::single(u"当前版本暂不支持此隐私限制选项"_q));
 		box->addButton(tr::lng_about_done(), [=] {
 			box->closeBox();
 		});

@@ -107,6 +107,7 @@ namespace {
 
 constexpr auto kQuestionLimit = 255;
 constexpr auto kMaxOptionsCount = PollData::kMaxOptions;
+constexpr auto kLegacyMaxOptionsCount = 10;
 constexpr auto kOptionLimit = 100;
 constexpr auto kWarnQuestionLimit = 80;
 constexpr auto kWarnOptionLimit = 30;
@@ -114,6 +115,20 @@ constexpr auto kSolutionLimit = 200;
 constexpr auto kWarnSolutionLimit = 60;
 constexpr auto kErrorLimit = 99;
 constexpr auto kMediaUploadMaxAge = 45 * 60 * crl::time(1000);
+
+[[nodiscard]] bool PollExtensionsAllowed(not_null<Main::Session*> session) {
+	return session->appConfig().get<bool>(
+		u"fdb_allow_poll_extensions"_q,
+		true);
+}
+
+[[nodiscard]] int EffectivePollOptionsLimit(
+		not_null<Main::Session*> session) {
+	const auto limit = session->appConfig().pollOptionsLimit();
+	return PollExtensionsAllowed(session)
+		? limit
+		: std::min(limit, kLegacyMaxOptionsCount);
+}
 
 using PollMediaState = PollMediaUpload::PollMediaState;
 using PollMediaButton = PollMediaUpload::PollMediaButton;
@@ -148,12 +163,18 @@ public:
 		FieldDropCallback fieldDropCallback,
 		WidgetDropCallback widgetDropCallback);
 
+	[[nodiscard]] int optionsLimit() const;
 	[[nodiscard]] bool hasOptions() const;
 	[[nodiscard]] bool isValid() const;
+	[[nodiscard]] bool exceedsLimit() const;
 	[[nodiscard]] bool hasCorrect() const;
 	[[nodiscard]] bool hasUploadingMedia() const;
 	bool refreshStaleMedia(crl::time threshold);
-	[[nodiscard]] std::vector<PollAnswer> toPollAnswers() const;
+	void refreshLimit();
+	void clearAllMedia(
+		const Fn<void(std::shared_ptr<PollMediaState>)> &clear);
+	[[nodiscard]] std::vector<PollAnswer> toPollAnswers(
+		bool allowExtensions) const;
 	void focusFirst();
 	void focusLast();
 
@@ -213,12 +234,17 @@ private:
 		[[nodiscard]] not_null<Ui::InputField*> field() const;
 		[[nodiscard]] not_null<Ui::RpWidget*> wrapWidget() const;
 
-		[[nodiscard]] PollAnswer toPollAnswer(int index) const;
+		[[nodiscard]] PollAnswer toPollAnswer(
+			int index,
+			bool allowExtensions) const;
+		[[nodiscard]] std::shared_ptr<PollMediaState> media() const {
+			return _media;
+		}
 
 		[[nodiscard]] Ui::RpWidget *handleWidget() const;
 
 	private:
-		void createAttach();
+		void createAttach(not_null<Main::Session*> session);
 		void createWarning();
 		void createHandle();
 		void updateFieldGeometry();
@@ -448,7 +474,7 @@ Options::Option::Option(
 	}, _field->lifetime());
 
 	createShadow();
-	createAttach();
+	createAttach(session);
 	createWarning();
 	createHandle();
 	enableChooseCorrect(group);
@@ -488,13 +514,19 @@ void Options::Option::destroyShadow() {
 	_shadow = nullptr;
 }
 
-void Options::Option::createAttach() {
+void Options::Option::createAttach(not_null<Main::Session*> session) {
 	const auto field = Option::field();
 	const auto attach = Ui::CreateChild<PollMediaButton>(
 		field.get(),
 		st::pollAttach,
 		_media);
-	attach->show();
+	rpl::single(rpl::empty) | rpl::then(
+		session->appConfig().refreshed()
+	) | rpl::map([=] {
+		return PollExtensionsAllowed(session);
+	}) | rpl::distinct_until_changed() | rpl::on_next([=](bool allowed) {
+		attach->setVisible(allowed);
+	}, attach->lifetime());
 	field->sizeValue(
 	) | rpl::on_next([=](QSize size) {
 		attach->moveToRight(
@@ -741,7 +773,9 @@ void Options::Option::showAddIcon(bool show) {
 	}
 }
 
-PollAnswer Options::Option::toPollAnswer(int index) const {
+PollAnswer Options::Option::toPollAnswer(
+		int index,
+		bool allowExtensions) const {
 	Expects(index >= 0 && index < kMaxOptionsCount);
 
 	const auto text = field()->getTextWithTags();
@@ -753,7 +787,9 @@ PollAnswer Options::Option::toPollAnswer(int index) const {
 		},
 		QByteArray(1, ('0' + index)),
 	};
-	result.media = _media->media;
+	if (allowExtensions) {
+		result.media = _media->media;
+	}
 	TextUtilities::Trim(result.text);
 	result.correct = _correct ? _correct->entity()->Checkbox::checked() : false;
 	return result;
@@ -785,9 +821,12 @@ Options::Options(
 	checkLastOption();
 }
 
+int Options::optionsLimit() const {
+	return EffectivePollOptionsLimit(&_controller->session());
+}
+
 bool Options::full() const {
-	const auto limit = _controller->session().appConfig().pollOptionsLimit();
-	return (_list.size() >= limit);
+	return (int(_list.size()) >= optionsLimit());
 }
 
 bool Options::hasOptions() const {
@@ -796,6 +835,10 @@ bool Options::hasOptions() const {
 
 bool Options::isValid() const {
 	return _isValid;
+}
+
+bool Options::exceedsLimit() const {
+	return (ranges::count_if(_list, &Option::isGood) > optionsLimit());
 }
 
 bool Options::hasCorrect() const {
@@ -814,6 +857,23 @@ bool Options::refreshStaleMedia(crl::time threshold) {
 		}
 	}
 	return refreshed;
+}
+
+void Options::refreshLimit() {
+	validateState();
+	if (!_list.empty()) {
+		_list.back()->showAddIcon(!full() && _list.back()->isEmpty());
+	}
+}
+
+void Options::clearAllMedia(
+		const Fn<void(std::shared_ptr<PollMediaState>)> &clear) {
+	if (!clear) {
+		return;
+	}
+	for (const auto &option : _list) {
+		clear(option->media());
+	}
 }
 
 not_null<Ui::RpWidget*> Options::layoutWidget() const {
@@ -852,18 +912,20 @@ void Options::Option::destroy(FnMut<void()> done) {
 		std::move(done));
 }
 
-std::vector<PollAnswer> Options::toPollAnswers() const {
+std::vector<PollAnswer> Options::toPollAnswers(bool allowExtensions) const {
 	auto result = std::vector<PollAnswer>();
-	result.reserve(_list.size());
+	const auto limit = optionsLimit();
+	result.reserve(std::min(int(_list.size()), limit));
 	auto counter = int(0);
-	const auto makeAnswer = [&](const std::unique_ptr<Option> &option) {
-		return option->toPollAnswer(counter++);
-	};
-	ranges::copy(
-		_list
-		| ranges::views::filter(&Option::isGood)
-		| ranges::views::transform(makeAnswer),
-		ranges::back_inserter(result));
+	for (const auto &option : _list) {
+		if (!option->isGood()) {
+			continue;
+		}
+		if (counter >= limit) {
+			break;
+		}
+		result.push_back(option->toPollAnswer(counter++, allowExtensions));
+	}
 	return result;
 }
 
@@ -1046,7 +1108,6 @@ void Options::insertOption(
 
 void Options::initOptionField(not_null<Ui::InputField*> field) {
 	if (const auto emojiPanel = _emojiPanel) {
-		const auto isPremium = _controller->session().user()->isPremium();
 		const auto emojiToggle = Ui::AddEmojiToggleToField(
 			field,
 			_box,
@@ -1066,14 +1127,12 @@ void Options::initOptionField(not_null<Ui::InputField*> field) {
 					Ui::InsertEmojiAtCursor(field->textCursor(), data.emoji);
 				}
 			}, _emojiPanelLifetime);
-			if (isPremium) {
-				emojiPanel->selector()->customEmojiChosen(
-				) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-					if (field->hasFocus()) {
-						Data::InsertCustomEmoji(field, data.document);
-					}
-				}, _emojiPanelLifetime);
-			}
+			emojiPanel->selector()->customEmojiChosen(
+			) | rpl::on_next([=](ChatHelpers::FileChosen data) {
+				if (field->hasFocus()) {
+					Data::InsertCustomEmoji(field, data.document);
+				}
+			}, _emojiPanelLifetime);
 		}, emojiToggle->lifetime());
 	}
 	DisableFieldMarkdown(field);
@@ -1169,8 +1228,11 @@ void Options::removeDestroyed(not_null<Option*> option) {
 
 void Options::validateState() {
 	checkLastOption();
-	_hasOptions = (ranges::count_if(_list, &Option::isGood) > 0);
-	_isValid = _hasOptions && ranges::none_of(_list, &Option::isTooLong);
+	const auto goodCount = ranges::count_if(_list, &Option::isGood);
+	_hasOptions = (goodCount > 0);
+	_isValid = _hasOptions
+		&& (goodCount <= optionsLimit())
+		&& ranges::none_of(_list, &Option::isTooLong);
 	_hasCorrect = ranges::any_of(_list, &Option::isCorrect);
 
 	const auto lastEmpty = !_list.empty() && _list.back()->isEmpty();
@@ -1200,6 +1262,20 @@ int Options::findLayoutPosition(not_null<Option*> option) const {
 
 void Options::checkLastOption() {
 	removeEmptyTail();
+	const auto limit = optionsLimit();
+	if (int(_list.size()) > limit
+		&& !_list.empty()
+		&& _list.back()->isEmpty()) {
+		const auto hadFocus = _list.back()->hasFocus();
+		destroy(std::move(_list.back()));
+		_list.pop_back();
+		if (!_list.empty()) {
+			fixAfterErase();
+			if (hadFocus) {
+				_list.back()->setFocus();
+			}
+		}
+	}
 	addEmptyOption();
 }
 
@@ -1361,7 +1437,6 @@ not_null<Ui::InputField*> CreatePollBox::setupQuestion(
 	using namespace Settings;
 
 	const auto session = &_controller->session();
-	const auto isPremium = session->user()->isPremium();
 	Ui::AddSubsectionTitle(container, tr::lng_polls_create_question());
 
 	const auto question = container->add(
@@ -1398,6 +1473,7 @@ not_null<Ui::InputField*> CreatePollBox::setupQuestion(
 			st::emojiPanMinHeight);
 		emojiPanel->hide();
 		emojiPanel->selector()->setCurrentPeer(session->user());
+		emojiPanel->selector()->setAllowEmojiWithoutPremium(true);
 
 		const auto emojiToggle = Ui::AddEmojiToggleToField(
 			question,
@@ -1412,14 +1488,12 @@ not_null<Ui::InputField*> CreatePollBox::setupQuestion(
 				Ui::InsertEmojiAtCursor(question->textCursor(), data.emoji);
 			}
 		}, emojiToggle->lifetime());
-		if (isPremium) {
-			emojiPanel->selector()->customEmojiChosen(
-			) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-				if (question->hasFocus()) {
-					Data::InsertCustomEmoji(question, data.document);
-				}
-			}, emojiToggle->lifetime());
-		}
+		emojiPanel->selector()->customEmojiChosen(
+		) | rpl::on_next([=](ChatHelpers::FileChosen data) {
+			if (question->hasFocus()) {
+				Data::InsertCustomEmoji(question, data.document);
+			}
+		}, emojiToggle->lifetime());
 	}
 	DisableFieldMarkdown(question);
 
@@ -1451,7 +1525,6 @@ not_null<Ui::InputField*> CreatePollBox::setupQuestion(
 not_null<Ui::InputField*> CreatePollBox::setupDescription(
 		not_null<Ui::VerticalLayout*> container) {
 	const auto session = &_controller->session();
-	const auto isPremium = session->user()->isPremium();
 	const auto description = container->add(
 		object_ptr<Ui::InputField>(
 			container,
@@ -1487,14 +1560,12 @@ not_null<Ui::InputField*> CreatePollBox::setupDescription(
 						data.emoji);
 				}
 			}, emojiToggle->lifetime());
-			if (isPremium) {
-				emojiPanel->selector()->customEmojiChosen(
-				) | rpl::on_next([=](ChatHelpers::FileChosen data) {
-					if (description->hasFocus()) {
-						Data::InsertCustomEmoji(description, data.document);
-					}
-				}, emojiToggle->lifetime());
-			}
+			emojiPanel->selector()->customEmojiChosen(
+			) | rpl::on_next([=](ChatHelpers::FileChosen data) {
+				if (description->hasFocus()) {
+					Data::InsertCustomEmoji(description, data.document);
+				}
+			}, emojiToggle->lifetime());
 		}, emojiToggle->lifetime());
 	}
 
@@ -1619,6 +1690,15 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 
 	auto result = object_ptr<Ui::VerticalLayout>(this);
 	const auto container = result.data();
+
+	const auto pollExtensionsAllowed = [=] {
+		return PollExtensionsAllowed(&_controller->session());
+	};
+	auto pollExtensionsValue = [=] {
+		return rpl::single(rpl::empty) | rpl::then(
+			_controller->session().appConfig().refreshed()
+		) | rpl::map(pollExtensionsAllowed) | rpl::distinct_until_changed();
+	};
 
 	const auto updateMedia = [=](
 			const std::shared_ptr<PollMediaState> &media) {
@@ -2281,6 +2361,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			ApplyDropFn apply) {
 		widget->setAcceptDrops(true);
 		base::install_event_filter(widget, [=](not_null<QEvent*> event) {
+			if (!pollExtensionsAllowed()) {
+				return base::EventFilterResult::Continue;
+			}
 			const auto type = event->type();
 			if (type != QEvent::DragEnter
 				&& type != QEvent::DragMove
@@ -2307,6 +2390,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		field->setMimeDataHook([=](
 				not_null<const QMimeData*> data,
 				Ui::InputField::MimeAction action) {
+			if (!pollExtensionsAllowed()) {
+				return false;
+			}
 			if (action == Ui::InputField::MimeAction::Check) {
 				return validate(data);
 			} else if (action == Ui::InputField::MimeAction::Insert) {
@@ -2382,6 +2468,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 					state->options->handlePaste(field, list);
 				}
 				return true;
+			}
+			if (!pollExtensionsAllowed()) {
+				return false;
 			}
 			if (action == MimeAction::Check) {
 				return validatePhotoOrVideo(data);
@@ -2654,6 +2743,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			std::shared_ptr<PollMediaState> media,
 			bool allowDocuments = false,
 			bool allowStickers = true) {
+		if (!pollExtensionsAllowed()) {
+			return;
+		}
 		if (HistoryView::ShowPollMediaPreview(_controller, media, {
 			.choosePhotoOrVideo = [=] { choosePhotoOrVideo(media); },
 			.chooseDocument = [=] { chooseDocument(media); },
@@ -2725,7 +2817,9 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			field,
 			st::pollAttach,
 			media);
-		button->show();
+		pollExtensionsValue() | rpl::on_next([=](bool allowed) {
+			button->setVisible(allowed);
+		}, button->lifetime());
 		installDropToField(field, media, validateFile, applyFileDrop);
 		installDropToWidget(button, media, validateFile, applyFileDrop);
 		field->sizeValue(
@@ -2745,8 +2839,14 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 	};
 
 	const auto question = setupQuestion(container);
-	const auto description = setupDescription(container);
+	const auto descriptionWrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto description = setupDescription(descriptionWrap->entity());
 	addMediaButton(description, state->descriptionMedia);
+	descriptionWrap->toggleOn(pollExtensionsValue());
+	descriptionWrap->finishAnimating();
 	Ui::AddDivider(container);
 	Ui::AddSkip(container);
 	container->add(
@@ -2765,12 +2865,14 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		installPhotoDropToField,
 		installPhotoDropToWidget);
 	const auto options = state->options.get();
-	auto limit = options->usedCount() | rpl::after_next([=](int count) {
-		setCloseByEscape(!count);
-		setCloseByOutsideClick(!count);
-	}) | rpl::map([=](int count) {
-		const auto appConfig = &_controller->session().appConfig();
-		const auto max = appConfig->pollOptionsLimit();
+	auto limit = rpl::combine(
+		options->usedCount() | rpl::after_next([=](int count) {
+			setCloseByEscape(!count);
+			setCloseByOutsideClick(!count);
+		}),
+		pollExtensionsValue()
+	) | rpl::map([=](int count, bool) {
+		const auto max = EffectivePollOptionsLimit(&_controller->session());
 		return (count < max)
 			? tr::lng_polls_create_limit(tr::now, lt_count, max - count)
 			: tr::lng_polls_create_maximum(tr::now);
@@ -2826,16 +2928,6 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		rpl::single(!!(_chosen & PollData::Flag::MultiChoice))
 			| rpl::then(state->multipleForceOff.events()),
 		st::detailedSettingsButtonStyle);
-	const auto pollExtensionsAllowed = [=] {
-		return _controller->session().appConfig().get<bool>(
-			u"fdb_allow_poll_extensions"_q,
-			true);
-	};
-	auto pollExtensionsValue = [=] {
-		return rpl::single(rpl::empty) | rpl::then(
-			_controller->session().appConfig().refreshed()
-		) | rpl::map(pollExtensionsAllowed) | rpl::distinct_until_changed();
-	};
 	const auto initialExtensionsAllowed = pollExtensionsAllowed();
 	const auto extensionsWrap = container->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
@@ -3126,7 +3218,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			state->revotingForceOff.fire(true);
 			state->shuffleForceOff.fire(false);
 			state->hideResultsForceOff.fire(false);
+			clearMedia(state->descriptionMedia);
+			clearMedia(state->solutionMedia);
+			options->clearAllMedia(clearMedia);
 		}
+		options->refreshLimit();
 	}, lifetime());
 
 	const auto solution = setupSolution(
@@ -3137,7 +3233,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 	question->tabbed(
 	) | rpl::on_next([=](not_null<TabbedRequest*> request) {
 		if (!request->backward) {
-			description->setFocus();
+			if (pollExtensionsAllowed()) {
+				description->setFocus();
+			} else {
+				options->focusFirst();
+			}
 		} else if (quiz->toggled()) {
 			solution->setFocus();
 		} else {
@@ -3149,7 +3249,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 	options->tabbed(
 	) | rpl::on_next([=](bool backward) {
 		if (backward) {
-			description->setFocus();
+			if (pollExtensionsAllowed()) {
+				description->setFocus();
+			} else {
+				question->setFocus();
+			}
 		} else if (quiz->toggled()) {
 			solution->setFocus();
 		} else {
@@ -3229,7 +3333,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 	question->submits(
 	) | rpl::on_next([=] {
 		if (isValidQuestion()) {
-			description->setFocus();
+			if (pollExtensionsAllowed()) {
+				description->setFocus();
+			} else {
+				options->focusFirst();
+			}
 		}
 	}, question->lifetime());
 
@@ -3243,15 +3351,18 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 	};
 
 	const auto collectResult = [=] {
+		const auto allowExtensions = pollExtensionsAllowed();
 		const auto textWithTags = question->getTextWithTags();
-		const auto descriptionWithTags = description->getTextWithTags();
+		const auto descriptionWithTags = allowExtensions
+			? description->getTextWithTags()
+			: TextWithTags();
 		using Flag = PollData::Flag;
 		auto result = PollData(&_controller->session().data(), id);
 		result.question.text = textWithTags.text;
 		result.question.entities = TextUtilities::ConvertTextTagsToEntities(
 			textWithTags.tags);
 		TextUtilities::Trim(result.question);
-		result.answers = options->toPollAnswers();
+		result.answers = options->toPollAnswers(allowExtensions);
 		const auto solutionWithTags = quiz->toggled()
 			? solution->getTextWithAppliedMarkdown()
 			: TextWithTags();
@@ -3259,9 +3370,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			solutionWithTags.text,
 			TextUtilities::ConvertTextTagsToEntities(solutionWithTags.tags)
 		};
-		result.attachedMedia = state->descriptionMedia->media;
-		if (quiz->toggled()) {
-			result.solutionMedia = state->solutionMedia->media;
+		if (allowExtensions) {
+			result.attachedMedia = state->descriptionMedia->media;
+			if (quiz->toggled()) {
+				result.solutionMedia = state->solutionMedia->media;
+			}
 		}
 		if (duration->toggled()) {
 			const auto closeDate = state->closeDate.current();
@@ -3278,7 +3391,6 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		const auto multiChoice = multiple->toggled();
 		const auto subscribersOnly = (restrictToSubscribers
 			&& restrictToSubscribers->toggled());
-		const auto allowExtensions = pollExtensionsAllowed();
 		const auto hideResultsEnabled = allowExtensions
 			&& duration->toggled()
 			&& hideResults->toggled();
@@ -3303,11 +3415,13 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 			| (hideResultsEnabled
 				? Flag::HideResultsUntilClose
 				: Flag(0)));
-		auto text = TextWithEntities{
-			descriptionWithTags.text,
-			TextUtilities::ConvertTextTagsToEntities(
-				descriptionWithTags.tags),
-		};
+		auto text = allowExtensions
+			? TextWithEntities{
+				descriptionWithTags.text,
+				TextUtilities::ConvertTextTagsToEntities(
+					descriptionWithTags.tags),
+			}
+			: TextWithEntities();
 		TextUtilities::Trim(text);
 		return Result{
 			std::move(result),
@@ -3324,6 +3438,7 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		if (!options->hasOptions()) {
 			state->error |= Error::Options;
 		} else if (!options->isValid()) {
+			state->error &= ~Error::Options;
 			state->error |= Error::Other;
 		} else {
 			state->error &= ~(Error::Options | Error::Other);
@@ -3339,9 +3454,10 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		} else {
 			state->error &= ~Error::Solution;
 		}
-		if (state->descriptionMedia->uploading
-			|| (quiz->toggled() && state->solutionMedia->uploading)
-			|| options->hasUploadingMedia()) {
+		if (pollExtensionsAllowed()
+			&& (state->descriptionMedia->uploading
+				|| (quiz->toggled() && state->solutionMedia->uploading)
+				|| options->hasUploadingMedia())) {
 			state->error |= Error::Media;
 		} else {
 			state->error &= ~Error::Media;
@@ -3401,12 +3517,14 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 				refreshedAny = true;
 			}
 		};
-		tryRefresh(state->descriptionMedia);
-		if (quiz->toggled()) {
-			tryRefresh(state->solutionMedia);
-		}
-		if (options->refreshStaleMedia(kStaleTimeout)) {
-			refreshedAny = true;
+		if (pollExtensionsAllowed()) {
+			tryRefresh(state->descriptionMedia);
+			if (quiz->toggled()) {
+				tryRefresh(state->solutionMedia);
+			}
+			if (options->refreshStaleMedia(kStaleTimeout)) {
+				refreshedAny = true;
+			}
 		}
 		if (refreshedAny) {
 			collectError();
@@ -3422,6 +3540,11 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 		} else if (state->error & Error::Options) {
 			showError(tr::lng_polls_choose_answers);
 			options->focusFirst();
+		} else if ((state->error & Error::Other) && options->exceedsLimit()) {
+			uiShow()->showToast(
+				u"当前最多支持 %1 个投票选项，请删减超出选项后再创建"_q
+					.arg(options->optionsLimit()));
+			scrollToWidget(options->layoutWidget());
 		} else if (state->error & Error::Correct) {
 			showError(tr::lng_polls_choose_correct);
 			scrollToWidget(options->layoutWidget());
@@ -3453,7 +3576,7 @@ object_ptr<Ui::RpWidget> CreatePollBox::setupContent() {
 
 	options->backspaceInFront(
 	) | rpl::on_next([=] {
-		FocusAtEnd(description);
+		FocusAtEnd(pollExtensionsAllowed() ? description : question);
 	}, lifetime());
 
 	const auto isNormal = (_sendType == Api::SendType::Normal);

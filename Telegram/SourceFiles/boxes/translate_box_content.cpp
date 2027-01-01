@@ -104,6 +104,12 @@ void TranslateBoxContent(
 	const auto text = std::move(args.text);
 	const auto hasCopyRestriction = args.hasCopyRestriction;
 	const auto textContext = std::move(args.textContext);
+	auto clickHandlerFilter = args.clickHandlerFilter
+		? std::move(args.clickHandlerFilter)
+		: hasCopyRestriction
+		? Fn<bool(const ClickHandlerPtr &, Qt::MouseButton)>(
+			[](const ClickHandlerPtr &, Qt::MouseButton) { return false; })
+		: nullptr;
 	const auto chooseTo = std::make_shared<Fn<void()>>(
 		std::move(args.chooseTo));
 	const auto request = std::make_shared<
@@ -137,6 +143,10 @@ void TranslateBoxContent(
 		if (hasCopyRestriction) {
 			original->entity()->setContextMenuHook([](auto&&) {
 			});
+		}
+		if (clickHandlerFilter) {
+			original->entity()->setClickHandlerFilter(
+				FlatLabel::ClickHandlerFilter(clickHandlerFilter));
 		}
 		original->entity()->setAnimationsPausedCallback(animationsPaused);
 		original->entity()->setMarkedText(text, textContext);
@@ -188,6 +198,14 @@ void TranslateBoxContent(
 		box,
 		object_ptr<FlatLabel>(box, stLabel)));
 	translated->entity()->setSelectable(!hasCopyRestriction);
+	if (hasCopyRestriction) {
+		translated->entity()->setContextMenuHook([](auto&&) {
+		});
+	}
+	if (clickHandlerFilter) {
+		translated->entity()->setClickHandlerFilter(
+			std::move(clickHandlerFilter));
+	}
 	translated->entity()->setAnimationsPausedCallback(animationsPaused);
 	if (!hasCopyRestriction) {
 		SetupSelectingScroll(translated->entity(), [=](int pixels) {

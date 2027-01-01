@@ -75,7 +75,12 @@ private:
 };
 
 rpl::producer<QString> Manage::title() {
-	return tr::lng_settings_cloud_password_start_title();
+	return tr::lng_settings_cloud_password_start_title(
+	) | rpl::map([](const QString &value) {
+		return (value == u"修改登录密码"_q)
+			? u"两步验证"_q
+			: value;
+	});
 }
 
 rpl::producer<std::vector<Type>> Manage::removeTypes() {
@@ -136,13 +141,23 @@ void Manage::setupContent() {
 		.lottie = u"cloud_password/intro"_q,
 		.showFinished = showFinishes(),
 		.about = tr::lng_settings_cloud_password_manage_about1(
-			TextWithEntities::Simple),
+		) | rpl::map([](const QString &value) {
+			return TextWithEntities::Simple(
+				value.contains(u"登录密码保护"_q)
+					? u"您的账号已开启两步验证保护，需要输入附加密码以验证身份。"_q
+					: value);
+		}),
 	});
 
 	Ui::AddSkip(content);
 	const auto changePasswordButton = AddButtonWithIcon(
 		content,
-		tr::lng_settings_cloud_password_manage_password_change(),
+		tr::lng_settings_cloud_password_manage_password_change(
+		) | rpl::map([](const QString &value) {
+			return (value == u"修改登录密码"_q)
+				? u"更改云端密码"_q
+				: value;
+		}),
 		st::settingsButton,
 		{ &st::menuIconPermissions });
 	_changePasswordButton = changePasswordButton;

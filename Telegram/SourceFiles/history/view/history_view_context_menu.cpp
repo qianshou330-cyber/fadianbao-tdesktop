@@ -134,6 +134,19 @@ constexpr auto kRescheduleLimit = 20;
 constexpr auto kTagNameLimit = 12;
 constexpr auto kPublicPostLinkToastDuration = 4 * crl::time(1000);
 
+[[nodiscard]] bool IsCopyRestrictedForItem(
+		not_null<Main::Session*> session,
+		HistoryItem *item) {
+	if (session->appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false)) {
+		return true;
+	}
+	return item
+		&& (item->forbidsForward()
+			|| !item->history()->peer->allowsForwarding());
+}
+
 class RevertAction final : public Ui::Menu::ItemBase {
 public:
 	RevertAction(
@@ -521,10 +534,24 @@ void AddDocumentActions(
 		}
 	}
 	AddSaveDocumentAction(menu, item, document, list);
-	AddCopyFilename(
-		menu,
-		document,
-		[=] { return list->showCopyRestrictionForSelected(); });
+	if (!list->hasCopyRestriction(item)
+		&& !IsCopyRestrictedForItem(session, item)) {
+		const auto itemId = item ? item->fullId() : FullMsgId();
+		const auto owner = &session->data();
+		AddCopyFilename(
+			menu,
+			document,
+			[weak = base::make_weak(list.get()), owner, itemId] {
+				const auto strong = weak.get();
+				if (!strong) {
+					return true;
+				}
+				const auto current = itemId ? owner->message(itemId) : nullptr;
+				return strong->showCopyRestriction(current)
+					|| strong->showCopyRestrictionForSelected()
+					|| IsCopyRestrictedForItem(&owner->session(), current);
+			});
+	}
 }
 
 void AddPostLinkAction(
@@ -1455,8 +1482,10 @@ void AddMessageActions(
 
 void AddCopyLinkAction(
 		not_null<Ui::PopupMenu*> menu,
-		const ClickHandlerPtr &link) {
-	if (!link) {
+		const ClickHandlerPtr &link,
+		bool hasCopyRestriction,
+		Fn<bool()> showCopyRestriction = nullptr) {
+	if (!link || hasCopyRestriction) {
 		return;
 	}
 	const auto action = link->copyToClipboardContextItemText();
@@ -1466,7 +1495,11 @@ void AddCopyLinkAction(
 	const auto text = link->copyToClipboardText();
 	menu->addAction(
 		action,
-		[=] { QGuiApplication::clipboard()->setText(text); },
+		[text, show = std::move(showCopyRestriction)] {
+			if (!show || !show()) {
+				QGuiApplication::clipboard()->setText(text);
+			}
+		},
 		&st::menuIconCopy);
 }
 
@@ -1856,15 +1889,63 @@ void FillContextMenuItems(
 	}
 	AddTodoListAction(result, request, list);
 
+	const auto hasCopyRestrictionForSelected = [&] {
+		if (list->hasCopyRestrictionForSelected()
+			|| IsCopyRestrictedForItem(&list->session(), item)) {
+			return true;
+		}
+		for (const auto &selected : request.selectedItems) {
+			if (IsCopyRestrictedForItem(
+					&list->session(),
+					list->session().data().message(selected.msgId))) {
+				return true;
+			}
+		}
+		return false;
+	}();
 	if ((request.overSelection || (item && list->hasWidgetSelection(item)))
-		&& !list->hasCopyRestrictionForSelected()
+		&& !hasCopyRestrictionForSelected
 		&& !list->getSelectedText().empty()) {
 		const auto text = request.selectedItems.empty()
 			? tr::lng_context_copy_selected(tr::now)
 			: tr::lng_context_copy_selected_items(tr::now);
-		result->addAction(text, [=] {
-			list->copySelectedText();
-			list->clearSelected();
+		auto selectedIds = std::vector<FullMsgId>();
+		selectedIds.reserve(request.selectedItems.size());
+		for (const auto &selected : request.selectedItems) {
+			selectedIds.push_back(selected.msgId);
+		}
+		result->addAction(text, [
+			weak = base::make_weak(list.get()),
+			owner = &list->session().data(),
+			itemId,
+			selectedIds = std::move(selectedIds)] {
+			const auto strong = weak.get();
+			if (!strong || strong->showCopyRestrictionForSelected()) {
+				return;
+			}
+			const auto checkRestricted = [&](FullMsgId id) {
+				const auto current = id ? owner->message(id) : nullptr;
+				if (!IsCopyRestrictedForItem(&owner->session(), current)) {
+					return false;
+				}
+				ShowCopyRestrictionForContext({
+					.itemId = id,
+					.sessionWindow = base::make_weak(
+						strong->controller().get()),
+					.show = strong->controller()->uiShow(),
+				});
+				return true;
+			};
+			if (checkRestricted(itemId)) {
+				return;
+			}
+			for (const auto &selectedId : selectedIds) {
+				if (checkRestricted(selectedId)) {
+					return;
+				}
+			}
+			strong->copySelectedText();
+			strong->clearSelected();
 		}, &st::menuIconCopy);
 	}
 	if (request.overSelection
@@ -1881,7 +1962,10 @@ void FillContextMenuItems(
 					item->history()->peer,
 					MsgId(),
 					list->getSelectedText().rich,
-					list->hasCopyRestrictionForSelected()));
+					list->hasCopyRestrictionForSelected()
+						|| IsCopyRestrictedForItem(
+							&item->history()->session(),
+							item)));
 			}
 		}, &st::menuIconTranslate);
 	}
@@ -1932,10 +2016,26 @@ void FillContextMenuItems(
 					tr::lng_info_share_contact(tr::now),
 					share);
 			}
-			const auto phone = contact->phoneNumber;
-			result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-				QGuiApplication::clipboard()->setText(phone);
-			}, &st::menuIconCopy);
+			if (!list->hasCopyRestriction(view->data())
+				&& !IsCopyRestrictedForItem(&owner->session(), view->data())) {
+				const auto phone = contact->phoneNumber;
+				result->addAction(tr::lng_profile_copy_phone(tr::now), [
+					weak = base::make_weak(list.get()),
+					owner,
+					itemId,
+					phone] {
+					const auto strong = weak.get();
+					const auto current = itemId
+						? owner->message(itemId)
+						: nullptr;
+					if (!strong
+						|| strong->showCopyRestriction(current)
+						|| IsCopyRestrictedForItem(&owner->session(), current)) {
+						return;
+					}
+					QGuiApplication::clipboard()->setText(phone);
+				}, &st::menuIconCopy);
+			}
 		} else if (itemMedia && itemMedia->gift()) {
 			AddGiftMessageAction(result, view->data(), list->controller());
 		}
@@ -1952,22 +2052,41 @@ void FillContextMenuItems(
 			AddDocumentActions(result, document, view->data(), list);
 		}
 		if (!link && (view->hasVisibleText() || mediaHasTextForCopy)) {
-			if (!list->hasCopyRestriction(view->data())) {
+			if (!list->hasCopyRestriction(view->data())
+				&& !IsCopyRestrictedForItem(&owner->session(), view->data())) {
 				const auto asGroup = (request.pointState != PointState::GroupPart);
-				result->addAction(tr::lng_context_copy_text(tr::now), [=] {
+				result->addAction(tr::lng_context_copy_text(tr::now), [
+					weak = base::make_weak(list.get()),
+					owner,
+					itemId,
+					asGroup] {
+					const auto strong = weak.get();
+					if (!strong) {
+						return;
+					}
 					if (const auto item = owner->message(itemId)) {
-						if (!list->showCopyRestriction(item)) {
-							if (asGroup) {
-								if (const auto group = owner->groups().find(item)) {
-									TextUtilities::SetClipboardText(HistoryGroupText(group));
-									return;
-								}
-							}
-							Iv::SetRichBlocksClipboard(
-								HistoryItemText(item),
-								HistoryItemRichBlocks(item),
-								&item->history()->session());
+						if (strong->showCopyRestriction(item)) {
+							return;
 						}
+						if (IsCopyRestrictedForItem(&owner->session(), item)) {
+							ShowCopyRestrictionForContext({
+								.itemId = item->fullId(),
+								.sessionWindow = base::make_weak(
+									strong->controller().get()),
+								.show = strong->controller()->uiShow(),
+							});
+							return;
+						}
+						if (asGroup) {
+							if (const auto group = owner->groups().find(item)) {
+								TextUtilities::SetClipboardText(HistoryGroupText(group));
+								return;
+							}
+						}
+						Iv::SetRichBlocksClipboard(
+							HistoryItemText(item),
+							HistoryItemRichBlocks(item),
+							&item->history()->session());
 					}
 				}, &st::menuIconCopy);
 			}
@@ -1992,7 +2111,10 @@ void FillContextMenuItems(
 								? MsgId()
 								: item->fullId().msg,
 							translate,
-							list->hasCopyRestriction(item)));
+							list->hasCopyRestriction(item)
+								|| IsCopyRestrictedForItem(
+									&item->history()->session(),
+									item)));
 					}
 				}, &st::menuIconTranslate);
 			}
@@ -2000,7 +2122,22 @@ void FillContextMenuItems(
 		Tgw::AddLogAction(result, view, list->controller()->uiShow());
 	}
 
-	AddCopyLinkAction(result, link);
+	AddCopyLinkAction(
+		result,
+		link,
+		list->hasCopyRestriction(item)
+			|| IsCopyRestrictedForItem(&list->session(), item),
+		[weak = base::make_weak(list.get()),
+			owner = &list->session().data(),
+			itemId] {
+			const auto strong = weak.get();
+			if (!strong) {
+				return true;
+			}
+			const auto current = itemId ? owner->message(itemId) : nullptr;
+			return strong->showCopyRestriction(current)
+				|| IsCopyRestrictedForItem(&owner->session(), current);
+		});
 	AddMessageActions(result, request, list);
 
 	const auto wasAmount = result->items().size();
@@ -2200,13 +2337,20 @@ void FillPollOptionPage(
 	if (!a) {
 		return;
 	}
-	auto text = a->text;
-	menu->addAction(
-		tr::lng_context_copy_poll_option(tr::now),
-		[text = TextForMimeData::Rich(std::move(text))] {
-			TextUtilities::SetClipboardText(text);
-		},
-		&st::menuIconCopy);
+	if (!IsCopyRestrictedForItem(&item->history()->session(), item)) {
+		auto text = a->text;
+		menu->addAction(
+			tr::lng_context_copy_poll_option(tr::now),
+			[owner, itemId, text = TextForMimeData::Rich(std::move(text))] {
+				if (IsCopyRestrictedForItem(
+						&owner->session(),
+						owner->message(itemId))) {
+					return;
+				}
+				TextUtilities::SetClipboardText(text);
+			},
+			&st::menuIconCopy);
+	}
 	if (item->hasDirectLink()) {
 		const auto link = item->history()->session().api()
 			.exportDirectMessageLink(item, false);
@@ -2460,7 +2604,9 @@ void AddPollActions(
 						item->history()->peer,
 						MsgId(),
 						std::move(text),
-						item->forbidsForward()));
+						IsCopyRestrictedForItem(
+							&item->history()->session(),
+							item)));
 				}
 			}, &st::menuIconTranslate);
 		}

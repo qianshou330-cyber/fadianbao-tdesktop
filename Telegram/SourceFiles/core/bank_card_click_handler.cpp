@@ -198,13 +198,29 @@ void BankCardClickHandler::onClick(ClickContext context) const {
 	if (!controller) {
 		return;
 	}
+	if (ShowCopyRestrictionForContext(my)) {
+		return;
+	}
 	const auto menu = Ui::CreateChild<Ui::PopupMenu>(
 		controller->content(),
 		st::popupMenuWithIcons);
 
 	const auto bankCard = _text;
+	auto safeMy = my;
+	if (safeMy.peer) {
+		if (!safeMy.itemId.peer) {
+			safeMy.itemId.peer = safeMy.peer->id;
+		} else if (safeMy.itemId.peer != safeMy.peer->id
+			&& !safeMy.exactItemId.peer) {
+			safeMy.exactItemId.peer = safeMy.peer->id;
+		}
+	}
+	safeMy.peer = nullptr;
 
-	const auto copy = [bankCard, show = controller->uiShow()] {
+	const auto copy = [bankCard, show = controller->uiShow(), safeMy] {
+		if (ShowCopyRestrictionForContext(safeMy)) {
+			return;
+		}
 		TextUtilities::SetClipboardText(
 			TextForMimeData::Simple(bankCard));
 		show->showToast({

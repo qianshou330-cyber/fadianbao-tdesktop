@@ -7,14 +7,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
 
+#include "base/random.h"
 #include "boxes/abstract_box.h"
 #include "core/application.h"
+#include "core/core_cloud_password.h"
+#include "core/update_checker.h"
+#include "intro/intro_password_check.h"
 #include "intro/intro_qr.h"
 #include "intro/intro_signup.h"
+#include "intro/intro_widget.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "mtproto/mtp_instance.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "ui/widgets/buttons.h"
@@ -818,6 +824,7 @@ void PhoneWidget::submit() {
 			_smsPhoneCodeHash = phoneCodeHash;
 		}
 		api().instance().setUserPhone(phone);
+		getData()->pwdState = Core::CloudPasswordState();
 		_sentRequest = api().request(MTPauth_SignIn(
 			MTP_flags(MTPauth_SignIn::Flag::f_phone_code),
 			MTP_string(phone),
@@ -851,6 +858,7 @@ void PhoneWidget::submit() {
 	hideError();
 
 	api().instance().setUserPhone(username);
+	getData()->pwdState = Core::CloudPasswordState();
 	_sentRequest = api().request(MTPauth_SignIn(
 		MTP_flags(MTPauth_SignIn::Flag::f_phone_code),
 		MTP_string(username),
@@ -872,6 +880,10 @@ void PhoneWidget::loginSubmitDone(const MTPauth_Authorization &result) {
 void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 	_sentRequest = 0;
 	const auto &err = error.type();
+	if (err == u"SESSION_PASSWORD_NEEDED"_q) {
+		sendCheckPasswordRequest();
+		return;
+	}
 	const auto sms = _smsMode.current();
 	if (err == u"PHONE_CODE_INVALID"_q || err == u"PASSWORD_HASH_INVALID"_q) {
 		if (sms) {
@@ -922,6 +934,42 @@ void PhoneWidget::loginSubmitFail(const MTP::Error &error) {
 	} else if (!MTP::IgnoreError(error)) {
 		showError(rpl::single(u"登录失败，请检查网络连接后重试"_q));
 	}
+}
+
+void PhoneWidget::sendCheckPasswordRequest() {
+	_sentRequest = api().request(MTPaccount_GetPassword(
+	)).done([=](const MTPaccount_Password &result) {
+		_sentRequest = 0;
+		result.match([&](const MTPDaccount_password &data) {
+			base::RandomAddSeed(bytes::make_span(data.vsecure_random().v));
+			getData()->pwdState = Core::ParseCloudPasswordState(data);
+			if (!data.vcurrent_algo() || !data.vsrp_id() || !data.vsrp_B()) {
+				LOG(("API Error: No current password received on login."));
+				showError(rpl::single(u"获取两步验证状态失败，请重试"_q));
+				return;
+			} else if (!getData()->pwdState.hasPassword
+				|| getData()->pwdState.mtp.unknownAlgorithm) {
+				const auto callback = [=](Fn<void()> &&close) {
+					Core::UpdateApplication();
+					close();
+				};
+				Ui::show(Ui::MakeConfirmBox({
+					.text = tr::lng_passport_app_out_of_date(),
+					.confirmed = callback,
+					.confirmText = tr::lng_menu_update(),
+				}));
+				return;
+			}
+			goNext<PasswordCheckWidget>();
+		});
+	}).fail([=](const MTP::Error &error) {
+		_sentRequest = 0;
+		if (MTP::IsFloodError(error)) {
+			showError(rpl::single(u"请求过于频繁，请稍后再试"_q));
+		} else if (!MTP::IgnoreError(error)) {
+			showError(rpl::single(u"获取两步验证状态失败，请重试"_q));
+		}
+	}).handleFloodErrors().send();
 }
 
 void PhoneWidget::selectCountry(const QString &country) {

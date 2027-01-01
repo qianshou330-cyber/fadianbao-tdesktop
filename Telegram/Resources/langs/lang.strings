@@ -2065,7 +2065,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_manage_peer_reactions_max_about" = "Limit the number of different reactions that can be added to a post, including already published ones.";
 
 "lng_manage_peer_reactions_paid" = "Enable Paid Reactions";
-"lng_manage_peer_reactions_paid_about" = "Switch this on to let your subscribers react to posts with FaDianBao Stars, which you will be able to withdraw as Credits. {link}";
+"lng_manage_peer_reactions_paid_about" = "This feature is not available in this private deployment. {link}";
 "lng_manage_peer_reactions_paid_link" = "Learn more >";
 
 "lng_manage_peer_antispam" = "Aggressive Anti-Spam";
@@ -3577,14 +3577,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_business_about_sponsored_link" = "FaDianBao Ad Platform {emoji}";
 "lng_business_about_sponsored_url" = "https://aiwl2027.com";
 
-"lng_credits_summary_title" = "FaDianBao Stars";
-"lng_credits_summary_about" = "Buy Stars to unlock content and services in miniapps on FaDianBao.";
+"lng_credits_summary_title" = "Account Balance";
+"lng_credits_summary_about" = "Account balance features are disabled in this private deployment.";
 "lng_credits_currency_summary_title" = "Account Balance";
-"lng_credits_currency_summary_about" = "Offer Credits to submit post suggestions to channels on FaDianBao.";
+"lng_credits_currency_summary_about" = "Account balance features are disabled in this private deployment.";
 "lng_credits_currency_summary_in_button" = "Top-up via account settings";
-"lng_credits_currency_summary_in_subtitle" = "You can top-up your Credits balance via account settings.";
+"lng_credits_currency_summary_in_subtitle" = "Account balance top-ups are disabled in this private deployment.";
 "lng_credits_currency_withdraw_title" = "Withdraw {amount}";
-"lng_credits_currency_withdraw_text" = "The Credits will go to your self-custodial wallet ({menu} {arrow} {money}).";
+"lng_credits_currency_withdraw_text" = "Account balance withdrawals are disabled in this deployment ({menu} {arrow} {money}).";
 "lng_credits_currency_withdraw_button" = "Withdraw";
 "lng_credits_currency_withdraw_sent" = "{amount} Sent";
 "lng_credits_currency_withdraw_sent_path" = "Check {menu} {arrow} {money}";
@@ -3733,15 +3733,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_credits_small_balance_for_message" = "Buy **Stars** to send messages to {user}.";
 "lng_credits_small_balance_for_messages" = "Buy **Stars** to send messages.";
 "lng_credits_small_balance_for_suggest" = "Buy **Stars** to suggest post to {channel}.";
-"lng_credits_small_balance_for_offer" = "Buy **Stars** to offer for this gift.";
-"lng_credits_small_balance_for_search" = "Buy **Stars** to search through public posts.";
-"lng_credits_small_balance_fallback" = "Buy **Stars** to unlock content and services on FaDianBao.";
-"lng_credits_purchase_blocked" = "Sorry, you can't purchase this item with FaDianBao Stars.";
-"lng_credits_topup_disabled" = "Sorry, you don't have enough FaDianBao Stars on your balance.";
-"lng_credits_enough" = "You have enough stars at the moment. {link}";
-"lng_credits_enough_link" = "Buy anyway";
+"lng_credits_small_balance_for_offer" = "This feature is disabled in this private deployment.";
+"lng_credits_small_balance_for_search" = "This feature is disabled in this private deployment.";
+"lng_credits_small_balance_fallback" = "This feature is disabled in this private deployment.";
+"lng_credits_purchase_blocked" = "Purchases are disabled in this private deployment.";
+"lng_credits_topup_disabled" = "Top-ups are disabled in this private deployment.";
+"lng_credits_enough" = "This feature is disabled in this private deployment. {link}";
+"lng_credits_enough_link" = "Learn more";
 
-"lng_credits_gift_title" = "Gift FaDianBao Stars";
+"lng_credits_gift_title" = "Feature Unavailable";
 
 "lng_location_title" = "Location";
 "lng_location_about" = "Display the location of your business on your account.";

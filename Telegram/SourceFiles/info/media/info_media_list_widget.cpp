@@ -92,6 +92,25 @@ namespace {
 
 constexpr auto kMediaCountForSearch = 10;
 
+[[nodiscard]] bool IsCopyRestrictedForMediaItem(
+		not_null<AbstractController*> controller,
+		HistoryItem *item) {
+	const auto &cfg = controller->session().appConfig();
+	if (cfg.get<bool>(u"fdb_global_protect_content"_q, false)) {
+		return true;
+	}
+	if (item
+		&& (item->forbidsForward()
+			|| !item->history()->peer->allowsForwarding())) {
+		return true;
+	}
+	if (const auto keyPeer = controller->key().peer();
+			keyPeer && !keyPeer->allowsForwarding()) {
+		return true;
+	}
+	return false;
+}
+
 } // namespace
 
 struct ListWidget::DateBadge {
@@ -1611,13 +1630,19 @@ void ListWidget::showContextMenu(
 			}
 		}
 	} else if (link && !lnkPhoto) {
-		const auto actionText = link->copyToClipboardContextItemText();
+		const auto actionText = !IsCopyRestrictedForMediaItem(_controller, item)
+			? link->copyToClipboardContextItemText()
+			: QString();
 		if (!actionText.isEmpty()) {
 			_contextMenu->addAction(
 				actionText,
-				[text = link->copyToClipboardText()] {
-					QGuiApplication::clipboard()->setText(text);
-				},
+				crl::guard(this, [this, globalId, text = link->copyToClipboardText()] {
+					if (!IsCopyRestrictedForMediaItem(
+							_controller,
+							MessageByGlobalId(globalId))) {
+						QGuiApplication::clipboard()->setText(text);
+					}
+				}),
 				&st::menuIconCopy);
 		}
 	}
@@ -2562,14 +2587,9 @@ void ListWidget::performDrag() {
 		pressedHandler->property(
 			kDocumentLinkMediaProperty).toULongLong());
 	if (document) {
-		const auto peer = (_controller->isDownloads() && _pressState.item)
-			? _pressState.item->history()->peer.get()
-			: _controller->key().peer();
-		if ((peer && !peer->allowsForwarding())
+		if (IsCopyRestrictedForMediaItem(_controller, _pressState.item)
 			|| document->forbidsFileSave()
-			|| (_pressState.item
-				&& (_pressState.item->forbidsForward()
-					|| _pressState.item->forbidsSaving()))) {
+			|| (_pressState.item && _pressState.item->forbidsSaving())) {
 			return;
 		}
 		const auto filepath = document->filepath(true);
@@ -2585,6 +2605,9 @@ void ListWidget::performDrag() {
 			}
 		}
 	} else {
+		if (IsCopyRestrictedForMediaItem(_controller, _pressState.item)) {
+			return;
+		}
 		const auto text = pressedHandler->dragText();
 		if (text.isEmpty()) {
 			return;
@@ -2660,15 +2683,20 @@ void ListWidget::mouseActionFinish(
 	if (activated) {
 		mouseActionCancel();
 		const auto found = findItemByItem(pressState.item);
-		const auto fullId = found
-			? found->layout->getItem()->fullId()
+		const auto foundItem = found ? found->layout->getItem() : nullptr;
+		const auto fullId = foundItem
+			? foundItem->fullId()
 			: FullMsgId();
+		const auto contextPeer = foundItem
+			? foundItem->history()->peer.get()
+			: _controller->key().peer();
 		ActivateClickHandler(window(), activated, {
 			button,
 			QVariant::fromValue(ClickHandlerContext{
 				.itemId = fullId,
 				.sessionWindow = base::make_weak(
 					_controller->parentController()),
+				.peer = contextPeer,
 			})
 		});
 		return;

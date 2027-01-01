@@ -391,6 +391,7 @@ void SelectFutureOwnerbox(
 			struct State {
 				base::unique_qptr<Dialogs::SearchEmpty> noLists;
 				rpl::event_stream<> selectionChanges;
+				std::unique_ptr<ChannelOwnershipTransfer> transfer;
 			};
 			const auto state = selectBox->lifetime().make_state<State>();
 			const auto uncheckOtherList = [=](
@@ -498,9 +499,13 @@ void SelectFutureOwnerbox(
 					if (selected.empty()) {
 						return selectBox->closeBox();
 					}
+					if (state->transfer) {
+						return;
+					}
 					if (const auto user = selected.front()->asUser()) {
-						auto &lifetime = selectBox->lifetime();
-						lifetime.make_state<ChannelOwnershipTransfer>(
+						state->transfer = std::make_unique<
+							ChannelOwnershipTransfer
+						>(
 							peer,
 							user,
 							selectBox->uiShow(),
@@ -509,7 +514,11 @@ void SelectFutureOwnerbox(
 								const auto leave = leaveChat;
 								show->hideLayer();
 								leave();
-							})->start();
+							},
+							crl::guard(selectBox, [=] {
+								state->transfer = nullptr;
+							}));
+						state->transfer->start();
 					}
 				});
 				selectBox->addButton(std::move(button));

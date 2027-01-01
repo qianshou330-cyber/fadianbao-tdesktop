@@ -10,11 +10,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/weak_ptr.h"
 #include "boxes/translate_box_content.h"
 #include "core/application.h"
+#include "core/bank_card_click_handler.h"
 #include "core/click_handler_types.h"
 #include "core/core_settings.h"
+#include "core/phone_click_handler.h"
 #include "core/ui_integration.h"
 #include "data/data_msg_id.h"
 #include "data/data_peer.h"
+#include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
@@ -26,13 +29,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lang/translate_provider.h"
+#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mtproto/sender.h"
 #include "spellcheck/platform/platform_language.h"
 #include "ui/boxes/choose_language_box.h"
 #include "ui/effects/loading_element.h"
 #include "ui/layers/generic_box.h"
+#include "ui/layers/show.h"
+#include "ui/text/text_extended_data.h"
 #include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/multi_select.h"
 #include "ui/widgets/selecting_scroll.h"
@@ -154,12 +161,67 @@ void ActivateRichTranslateLink(
 	}
 }
 
+[[nodiscard]] Fn<bool(const ClickHandlerPtr &, Qt::MouseButton)>
+MakeTranslateClickHandlerFilter(
+		not_null<GenericBox*> box,
+		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
+		MsgId msgId,
+		bool hasCopyRestriction) {
+	auto clickHandlerContext = ClickHandlerContext();
+	if (IsServerMsgId(msgId)) {
+		clickHandlerContext.itemId = FullMsgId(peer->id, msgId);
+	} else {
+		clickHandlerContext.itemId.peer = peer->id;
+	}
+	clickHandlerContext.sessionWindow = base::make_weak(
+		session->tryResolveWindow(peer));
+	clickHandlerContext.show = box->uiShow();
+	const auto fallbackNoCopyText = peer->isBroadcast()
+		? tr::lng_error_nocopy_channel(tr::now)
+		: peer->isUser()
+		? tr::lng_error_nocopy_user(tr::now)
+		: tr::lng_error_nocopy_group(tr::now);
+	return [=](const ClickHandlerPtr &handler, Qt::MouseButton button) {
+		if (!handler) {
+			return false;
+		}
+		const auto restricted = hasCopyRestriction
+			|| IsCopyRestrictedForContext(clickHandlerContext);
+		if (restricted) {
+			const auto isCopyOrExportHandler
+				= (dynamic_cast<MonospaceClickHandler*>(handler.get()) != nullptr)
+				|| (dynamic_cast<Ui::Text::PreClickHandler*>(handler.get()) != nullptr)
+				|| (dynamic_cast<FormattedDateClickHandler*>(handler.get()) != nullptr)
+				|| (dynamic_cast<PhoneClickHandler*>(handler.get()) != nullptr)
+				|| (dynamic_cast<BankCardClickHandler*>(handler.get()) != nullptr);
+			if (isCopyOrExportHandler) {
+				if (!ShowCopyRestrictionForContext(clickHandlerContext)) {
+					box->uiShow()->showToast(fallbackNoCopyText);
+				}
+				return false;
+			}
+			if (dynamic_cast<HiddenUrlClickHandler*>(handler.get()) != nullptr
+				&& !IsCopyRestrictedForContext(clickHandlerContext)) {
+				box->uiShow()->showToast(fallbackNoCopyText);
+				return false;
+			}
+		}
+		ActivateClickHandler(box.get(), handler, ClickContext{
+			.button = button,
+			.other = QVariant::fromValue(clickHandlerContext),
+		});
+		return false;
+	};
+}
+
 void SetupRichArticleBody(
 		not_null<GenericBox*> box,
 		not_null<Iv::Markdown::MarkdownDocumentWidget*> body,
 		not_null<Main::Session*> session,
 		not_null<PeerData*> peer,
-		FullMsgId itemId) {
+		FullMsgId itemId,
+		bool hasCopyRestriction) {
 	auto clickHandlerContext = ClickHandlerContext();
 	clickHandlerContext.itemId = itemId;
 	clickHandlerContext.sessionWindow = base::make_weak(
@@ -180,9 +242,11 @@ void SetupRichArticleBody(
 	style::PaletteChanged() | rpl::on_next([=] {
 		body->refreshPalette();
 	}, body->lifetime());
-	SetupSelectingScroll(body, [=](int pixels) {
-		box->scrollToY(box->scrollTop() + pixels);
-	});
+	if (!hasCopyRestriction) {
+		SetupSelectingScroll(body, [=](int pixels) {
+			box->scrollToY(box->scrollTop() + pixels);
+		});
+	}
 }
 
 bool ShowRichArticlePage(
@@ -291,6 +355,13 @@ bool ShowRichArticlePage(
 		summary->entity()->setContextMenuHook([](auto&&) {
 		});
 	}
+	summary->entity()->setClickHandlerFilter(
+		MakeTranslateClickHandlerFilter(
+			box,
+			session,
+			peer,
+			msgId,
+			hasCopyRestriction));
 	summary->entity()->setAnimationsPausedCallback(animationsPaused);
 	summary->entity()->setMarkedText(summaryText, textContext);
 	summary->setMinimalHeight(lineHeight);
@@ -314,7 +385,13 @@ bool ShowRichArticlePage(
 			std::move(originalBody)),
 		style::margins());
 	original->hide(anim::type::instant);
-	SetupRichArticleBody(box, original->entity(), session, peer, itemId);
+	SetupRichArticleBody(
+		box,
+		original->entity(),
+		session,
+		peer,
+		itemId,
+		hasCopyRestriction);
 
 	show->entity()->clicks() | rpl::on_next([=] {
 		show->hide(anim::type::instant);
@@ -346,7 +423,13 @@ bool ShowRichArticlePage(
 			object_ptr<Iv::Markdown::MarkdownDocumentWidget>(box)),
 		style::margins());
 	translated->hide(anim::type::instant);
-	SetupRichArticleBody(box, translated->entity(), session, peer, itemId);
+	SetupRichArticleBody(
+		box,
+		translated->entity(),
+		session,
+		peer,
+		itemId,
+		hasCopyRestriction);
 
 	const auto error = box->addRow(object_ptr<SlideWrap<FlatLabel>>(
 		box,
@@ -388,6 +471,12 @@ bool ShowRichArticlePage(
 	};
 	const auto send = [=](LanguageId id) {
 		state->api.request(base::take(state->requestId)).cancel();
+		if (!session->appConfig().get<bool>(
+				u"fdb_allow_message_translate"_q,
+				true)) {
+			showError();
+			return;
+		}
 		loading->show(anim::type::instant);
 		translated->hide(anim::type::instant);
 		error->hide(anim::type::instant);
@@ -452,6 +541,65 @@ void TranslateBox(
 		MsgId msgId,
 		TextWithEntities text,
 		bool hasCopyRestriction) {
+	const auto session = &peer->session();
+	const auto translateAllowed = [=] {
+		return session->appConfig().get<bool>(
+			u"fdb_allow_message_translate"_q,
+			true);
+	};
+	if (!translateAllowed()) {
+		box->setWidth(st::boxWideWidth);
+		crl::on_main(box, [=] {
+			box->uiShow()->showToast(u"管理员已关闭消息翻译功能"_q);
+			box->closeBox();
+		});
+		return;
+	}
+	const auto effectiveCopyRestriction = hasCopyRestriction
+		|| session->appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false)
+		|| (IsServerMsgId(msgId) && [&] {
+			if (const auto item = peer->owner().message(peer->id, msgId)) {
+				return item->forbidsForward()
+					|| !item->history()->peer->allowsForwarding();
+			}
+			return !peer->allowsForwarding();
+		}());
+	const auto closedByPolicy = std::make_shared<bool>(false);
+	session->appConfig().refreshed(
+	) | rpl::on_next(crl::guard(box, [=] {
+		if (*closedByPolicy) {
+			return;
+		}
+		if (!translateAllowed()) {
+			*closedByPolicy = true;
+			box->uiShow()->showToast(u"管理员已关闭消息翻译功能"_q);
+			box->closeBox();
+		} else if (!effectiveCopyRestriction
+			&& session->appConfig().get<bool>(
+				u"fdb_global_protect_content"_q,
+				false)) {
+			*closedByPolicy = true;
+			box->uiShow()->showToast(u"内容保护已开启，无法复制翻译内容"_q);
+			box->closeBox();
+		}
+	}), box->lifetime());
+	if (!effectiveCopyRestriction) {
+		Data::AllowsForwardingValue(
+			peer
+		) | rpl::skip(1) | rpl::filter([](bool allowed) {
+			return !allowed;
+		}) | rpl::on_next(crl::guard(box, [=] {
+			if (*closedByPolicy) {
+				return;
+			}
+			*closedByPolicy = true;
+			box->uiShow()->showToast(u"内容保护已开启，无法复制翻译内容"_q);
+			box->closeBox();
+		}), box->lifetime());
+	}
+
 	struct State {
 		State(not_null<Main::Session*> session)
 		: provider(CreateTranslateProvider(session)) {
@@ -460,7 +608,7 @@ void TranslateBox(
 		std::unique_ptr<TranslateProvider> provider;
 		rpl::variable<LanguageId> to;
 	};
-	const auto state = box->lifetime().make_state<State>(&peer->session());
+	const auto state = box->lifetime().make_state<State>(session);
 	if (IsServerMsgId(msgId) && state->provider->supportsMessageId()) {
 		if (const auto item = peer->owner().message(peer->id, msgId)) {
 			if (const auto page = item->richPage()) {
@@ -470,7 +618,7 @@ void TranslateBox(
 						msgId,
 						page,
 						text,
-						hasCopyRestriction)) {
+						effectiveCopyRestriction)) {
 					return;
 				}
 			}
@@ -486,8 +634,14 @@ void TranslateBox(
 
 	TranslateBoxContent(box, {
 		.text = request->text,
-		.hasCopyRestriction = hasCopyRestriction,
-		.textContext = Core::TextContext({ .session = &peer->session() }),
+		.hasCopyRestriction = effectiveCopyRestriction,
+		.textContext = Core::TextContext({ .session = session }),
+		.clickHandlerFilter = MakeTranslateClickHandlerFilter(
+			box,
+			session,
+			peer,
+			msgId,
+			effectiveCopyRestriction),
 		.to = state->to.value(),
 		.chooseTo = [=] {
 			box->uiShow()->showBox(ChooseTranslateToBox(
@@ -497,6 +651,12 @@ void TranslateBox(
 		.request = [=](
 				LanguageId to,
 				Fn<void(TranslateBoxContentResult)> done) {
+			if (!translateAllowed()) {
+				done(TranslateBoxContentResult{
+					.error = TranslateBoxContentError::Unknown,
+				});
+				return;
+			}
 			state->provider->request(
 				*request,
 				to,

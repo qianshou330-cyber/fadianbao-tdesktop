@@ -15,11 +15,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_document.h"
 #include "data/data_message_reaction_id.h"
 #include "data/data_message_reactions.h"
-#include "data/data_peer_values.h"
 #include "data/data_session.h"
-#include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "settings/sections/settings_premium.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/peer_qr_surface.h"
 #include "ui/text/text.h"
@@ -177,13 +174,11 @@ void AddInitial(
 		state->docToReaction.emplace(document, id);
 		state->reactionToDoc.emplace(id, document);
 	};
-	const auto premium = session->premium();
 	const auto possible = Data::LookupPossibleReactions(session);
 	auto listed = std::vector<DocumentId>();
 	for (const auto &reaction : possible.recent) {
 		const auto &id = reaction->id;
-		if (!id.paid()
-			&& (premium || (!id.custom() && !reaction->premium))) {
+		if (!id.paid()) {
 			const auto document = reaction->selectAnimation->id;
 			remember(id, document);
 			listed.push_back(document);
@@ -203,11 +198,6 @@ void AddInitial(
 	};
 	for (const auto &id : state->initial) {
 		addInitial(id);
-	}
-	if (!premium) {
-		for (const auto &key : state->picks) {
-			addInitial(ParseKey(key));
-		}
 	}
 	for (const auto document : listed) {
 		if (!ranges::contains(result, document)) {
@@ -270,20 +260,13 @@ void ApplyPicks(
 }
 
 [[nodiscard]] bool CanChooseKey(
-		not_null<Main::Session*> session,
 		not_null<const PickerState*> state,
 		const QString &key) {
-	if (ranges::contains(state->picks, key) || session->premium()) {
+	if (ranges::contains(state->picks, key)) {
 		return true;
 	}
 	const auto id = ParseKey(key);
-	if (id.empty() || id.paid() || id.custom()) {
-		return false;
-	}
-	const auto &all = session->data().reactions().list(
-		Data::Reactions::Type::All);
-	const auto i = ranges::find(all, id, &Data::Reaction::id);
-	return (i != end(all)) && !i->premium;
+	return !id.empty() && !id.paid();
 }
 
 [[nodiscard]] float64 PopProgress(crl::time shownAt, crl::time now) {
@@ -534,7 +517,7 @@ QrEmojiPicker CreateQrEmojiPicker(
 			.level = Window::GifPauseReason::Layer,
 			.mode = Selector::Mode::FullReactions,
 			.customTextColor = [=] { return pickerStyle->ink.color()->c; },
-			.features = { .allCustomEmojiPremium = true },
+			.features = { .allCustomEmojiPremium = false },
 		});
 	// WHY: the selector's children keep references into pan until
 	// ~QWidget deletes them; this connection is released only in
@@ -543,7 +526,7 @@ QrEmojiPicker CreateQrEmojiPicker(
 	const auto state = selector->lifetime().make_state<PickerState>();
 	state->picks = picks;
 	AddInitial(session, state, picks);
-	selector->setAllowEmojiWithoutPremium(false);
+	selector->setAllowEmojiWithoutPremium(true);
 	selector->setRoundRadius(st::emojiPanRadius - st::lineWidth);
 	selector->setDropDown(true);
 	selector->setMarkedCustomPainter([=](
@@ -585,9 +568,6 @@ QrEmojiPicker CreateQrEmojiPicker(
 		reactions->defaultUpdates(),
 		reactions->favoriteUpdates()
 	) | rpl::on_next(refresh, selector->lifetime());
-	Data::AmPremiumValue(
-		session
-	) | rpl::skip(1) | rpl::on_next(refresh, selector->lifetime());
 
 	const auto strip = Ui::CreateChild<PicksStrip>(
 		selector,
@@ -612,19 +592,7 @@ QrEmojiPicker CreateQrEmojiPicker(
 	}) | rpl::filter([](const QString &key) {
 		return !key.isEmpty();
 	}) | rpl::filter([=](const QString &key) {
-		if (CanChooseKey(session, state, key)) {
-			return true;
-		}
-		Settings::ShowPremiumPromoToast(
-			show,
-			tr::lng_animated_emoji_subscribe(
-				tr::now,
-				lt_link,
-				tr::link(
-					tr::bold(tr::lng_animated_emoji_subscribe_link(tr::now))),
-				tr::marked),
-			u"animated_emoji"_q);
-		return false;
+		return CanChooseKey(state, key);
 	}) | rpl::before_next([=](const QString &key) {
 		state->clicked.emplace(key);
 	});

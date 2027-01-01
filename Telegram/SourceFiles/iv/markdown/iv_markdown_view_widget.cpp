@@ -67,6 +67,15 @@ namespace {
 		|| (link.kind == PreparedLinkKind::ToggleBlockquote);
 }
 
+[[nodiscard]] bool IsMarkdownCopyRestricted(const QVariant &context) {
+	return IsCopyRestrictedForContext(context.value<ClickHandlerContext>());
+}
+
+bool ShowMarkdownCopyRestriction(const QVariant &context) {
+	return ShowCopyRestrictionForContext(
+		context.value<ClickHandlerContext>());
+}
+
 void EnsureBlockquotePaintCache(
 		std::unique_ptr<Ui::Text::QuotePaintCache> &cache,
 		const style::color &color) {
@@ -523,7 +532,9 @@ void MarkdownDocumentWidget::visibleTopBottomUpdated(
 
 void MarkdownDocumentWidget::keyPressEvent(QKeyEvent *e) {
 	if (e == QKeySequence::Copy && !selectionForCopy().empty()) {
-		copySelectedText();
+		if (!ShowMarkdownCopyRestriction(clickHandlerContext())) {
+			copySelectedText();
+		}
 		return;
 	}
 	Ui::RpWidget::keyPressEvent(e);
@@ -545,18 +556,19 @@ void MarkdownDocumentWidget::contextMenuEvent(QContextMenuEvent *e) {
 		&& ((e->reason() != QContextMenuEvent::Mouse)
 			|| selectionContains(selection, state));
 	const auto link = state.preparedLink;
+	const auto forbidCopy = IsMarkdownCopyRestricted(clickHandlerContext());
 
 	_contextMenu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	if (uponSelection) {
+	if (uponSelection && !forbidCopy) {
 		_contextMenu->addAction(
 			Ui::Integration::Instance().phraseContextCopySelected(),
 			[=] { copySelectedText(); },
 			&st::menuIconCopy);
 	}
 
-	if (link) {
+	if (link && !forbidCopy) {
 		const auto handler = CreatePreparedLinkHandler(*link);
 		const auto copyText = handler ? handler->copyToClipboardText() : QString();
 		const auto copyLabel = handler
@@ -565,17 +577,21 @@ void MarkdownDocumentWidget::contextMenuEvent(QContextMenuEvent *e) {
 		if (!copyText.isEmpty() && !copyLabel.isEmpty()) {
 			_contextMenu->addAction(
 				copyLabel,
-				[text = copyText] {
-					QGuiApplication::clipboard()->setText(text);
-				},
+				crl::guard(this, [=, text = copyText] {
+					if (!ShowMarkdownCopyRestriction(clickHandlerContext())) {
+						QGuiApplication::clipboard()->setText(text);
+					}
+				}),
 				&st::menuIconCopy);
 		}
-	} else if (!state.buttonUrl.isEmpty()) {
+	} else if (!state.buttonUrl.isEmpty() && !forbidCopy) {
 		_contextMenu->addAction(
 			tr::lng_context_copy_link(tr::now),
-			[url = state.buttonUrl] {
-				QGuiApplication::clipboard()->setText(url);
-			},
+			crl::guard(this, [=, url = state.buttonUrl] {
+				if (!ShowMarkdownCopyRestriction(clickHandlerContext())) {
+					QGuiApplication::clipboard()->setText(url);
+				}
+			}),
 			&st::menuIconCopy);
 	}
 
@@ -1037,6 +1053,9 @@ void MarkdownDocumentWidget::showToast(const QString &text) const {
 }
 
 void MarkdownDocumentWidget::copySelectedText() {
+	if (ShowMarkdownCopyRestriction(clickHandlerContext())) {
+		return;
+	}
 	const auto text = getSelectedText();
 	if (text.empty()) {
 		return;
@@ -1053,6 +1072,9 @@ void MarkdownDocumentWidget::copySelectedText() {
 void MarkdownDocumentWidget::copyCodeBlock(
 		const MarkdownArticleHitTestResult &state) {
 	if (!_article) {
+		return;
+	}
+	if (ShowMarkdownCopyRestriction(clickHandlerContext())) {
 		return;
 	}
 	auto text = _article->textForContext(state);
@@ -1469,7 +1491,7 @@ void MarkdownDocumentWidget::dragActionStart(
 		_dragAction = PrepareDrag;
 		return;
 	}
-	if (!state.valid()) {
+	if (!state.valid() || IsMarkdownCopyRestricted(clickHandlerContext())) {
 		clearSelection();
 		return;
 	}
@@ -1576,12 +1598,16 @@ MarkdownArticleHitTestResult MarkdownDocumentWidget::dragActionFinish(
 			}
 			_activateLink(*state.preparedLink, button);
 		} else {
-			auto clickHandlerContext = this->clickHandlerContext();
+			const auto rawContext = this->clickHandlerContext();
+			auto clickHandlerContext = rawContext;
 			const auto monospace = std::dynamic_pointer_cast<MonospaceClickHandler>(
 				activated);
 			const auto pre = dynamic_cast<Ui::Text::PreClickHandler*>(
 				activated.get());
 			if (monospace || pre) {
+				if (ShowMarkdownCopyRestriction(rawContext)) {
+					return state;
+				}
 				clickHandlerContext = viewerToastClickHandlerContext();
 			}
 			if (monospace) {
@@ -1605,7 +1631,8 @@ MarkdownArticleHitTestResult MarkdownDocumentWidget::dragActionFinish(
 		return state;
 	}
 	if (QGuiApplication::clipboard()->supportsSelection()
-		&& !_selection.empty()) {
+		&& !_selection.empty()
+		&& !IsMarkdownCopyRestricted(clickHandlerContext())) {
 		if (const auto text = getSelectedText(); !text.empty()) {
 			TextUtilities::SetClipboardText(text, QClipboard::Selection);
 		}

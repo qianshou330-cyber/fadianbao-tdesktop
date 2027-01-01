@@ -296,6 +296,17 @@ void PhoneClickHandler::onClick(ClickContext context) const {
 		st::popupMenuWithIcons);
 
 	const auto phone = _text;
+	const auto copyRestricted = IsCopyRestrictedForContext(my);
+	auto safeMy = my;
+	if (safeMy.peer) {
+		if (!safeMy.itemId.peer) {
+			safeMy.itemId.peer = safeMy.peer->id;
+		} else if (safeMy.itemId.peer != safeMy.peer->id
+			&& !safeMy.exactItemId.peer) {
+			safeMy.exactItemId.peer = safeMy.peer->id;
+		}
+	}
+	safeMy.peer = nullptr;
 
 #if 0
 	const auto maybeContact = [&]() -> PeerData* {
@@ -313,10 +324,15 @@ void PhoneClickHandler::onClick(ClickContext context) const {
 	}();
 #endif
 
-	menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-		TextUtilities::SetClipboardText(
-			TextForMimeData::Simple(phone.trimmed()));
-	}, &st::menuIconCopy);
+	if (!copyRestricted) {
+		menu->addAction(tr::lng_profile_copy_phone(tr::now), [phone, safeMy] {
+			if (ShowCopyRestrictionForContext(safeMy)) {
+				return;
+			}
+			TextUtilities::SetClipboardText(
+				TextForMimeData::Simple(phone.trimmed()));
+		}, &st::menuIconCopy);
+	}
 
 	auto resolvePhoneAction = base::make_unique_q<ResolvePhoneAction>(
 		menu->menu(),
@@ -338,7 +354,9 @@ void PhoneClickHandler::onClick(ClickContext context) const {
 			&st::menuIconInvite);
 	}
 
-	menu->addSeparator(&st::popupMenuExpandedSeparator.menu.separator);
+	if (!menu->empty()) {
+		menu->addSeparator(&st::popupMenuExpandedSeparator.menu.separator);
+	}
 
 	menu->addAction(std::move(resolvePhoneAction));
 

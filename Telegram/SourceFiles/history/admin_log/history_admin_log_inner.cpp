@@ -2178,7 +2178,27 @@ TextForMimeData InnerWidget::getSelectedText() const {
 		: TextForMimeData();
 }
 
+bool InnerWidget::hasCopyRestriction() const {
+	return !_channel->allowsForwarding()
+		|| session().appConfig().get<bool>(
+			u"fdb_global_protect_content"_q,
+			false);
+}
+
+bool InnerWidget::showCopyRestriction() {
+	if (!hasCopyRestriction()) {
+		return false;
+	}
+	_controller->showToast(_channel->isBroadcast()
+		? tr::lng_error_nocopy_channel(tr::now)
+		: tr::lng_error_nocopy_group(tr::now));
+	return true;
+}
+
 bool InnerWidget::canCopySelected() const {
+	if (hasCopyRestriction()) {
+		return false;
+	}
 	return (_selectedItem && !_selectedTextSelection.empty())
 		|| _widgetSelection->has();
 }
@@ -2186,10 +2206,19 @@ bool InnerWidget::canCopySelected() const {
 void InnerWidget::keyPressEvent(QKeyEvent *e) {
 	if (e->key() == Qt::Key_Escape || e->key() == Qt::Key_Back) {
 		_cancelSignal.fire({});
-	} else if (e == QKeySequence::Copy && canCopySelected()) {
-		copySelectedText();
+	} else if (e == QKeySequence::Copy) {
+		if (canCopySelected()) {
+			copySelectedText();
+		} else if ((_selectedItem && !_selectedTextSelection.empty())
+			|| _widgetSelection->has()) {
+			showCopyRestriction();
+		} else {
+			e->ignore();
+		}
 #ifdef Q_OS_MACOS
-	} else if (e->key() == Qt::Key_E && e->modifiers().testFlag(Qt::ControlModifier)) {
+	} else if (e->key() == Qt::Key_E
+		&& e->modifiers().testFlag(Qt::ControlModifier)
+		&& !showCopyRestriction()) {
 		TextUtilities::SetClipboardText(getSelectedText(), QClipboard::FindBuffer);
 #endif // Q_OS_MACOS
 	} else {
@@ -2286,11 +2315,12 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 		? link->property(kPeerLinkPeerIdProperty).toULongLong()
 		: 0);
 	const auto &policyCfg = session().appConfig();
-	const auto forbidCopy = policyCfg.get<bool>(
-		u"fdb_global_protect_content"_q,
-		false);
+	const auto forbidCopy = hasCopyRestriction();
 	const auto forbidMediaSave = forbidCopy
 		|| !policyCfg.get<bool>(u"fdb_allow_media_download"_q, true);
+	const auto allowTranslate = policyCfg.get<bool>(
+		u"fdb_allow_message_translate"_q,
+		true);
 	if (lnkPhoto || lnkDocument) {
 		if (isUponSelected > 0 && !forbidCopy) {
 			_menu->addAction(tr::lng_context_copy_selected(tr::now), [=] {
@@ -2354,10 +2384,15 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					}), &st::menuIconDownload);
 				}
 
-				HistoryView::AddCopyFilename(
-					_menu,
-					lnkDocument,
-					[] { return false; });
+				if (!forbidCopy) {
+					HistoryView::AddCopyFilename(
+						_menu,
+						lnkDocument,
+						[weak = base::make_weak(this)] {
+							const auto strong = weak.get();
+							return !strong || strong->showCopyRestriction();
+						});
+				}
 
 				if (lnkDocument->hasAttachedStickers()) {
 					const auto controller = _controller;
@@ -2400,7 +2435,9 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					[this] { copySelectedText(); },
 					&st::menuIconCopy);
 			}
-			if (item && !Ui::SkipTranslate(getSelectedText().rich)) {
+			if (allowTranslate
+				&& item
+				&& !Ui::SkipTranslate(getSelectedText().rich)) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
 					_controller->show(Box(
@@ -2408,7 +2445,7 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						peer,
 						MsgId(),
 						getSelectedText().rich,
-						false));
+						hasCopyRestriction()));
 				}, &st::menuIconTranslate);
 			}
 		} else {
@@ -2436,7 +2473,9 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						copyContextText(itemId);
 					}, &st::menuIconCopy);
 				}
-				if (!item->isService() && !Ui::SkipTranslate(item->originalText())) {
+				if (allowTranslate
+					&& !item->isService()
+					&& !Ui::SkipTranslate(item->originalText())) {
 					const auto peer = item->history()->peer;
 					_menu->addAction(tr::lng_context_translate({}), [=] {
 						_controller->show(Box(
@@ -2444,21 +2483,23 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							peer,
 							MsgId(),
 							item->originalText(),
-							false));
+							hasCopyRestriction()));
 					}, &st::menuIconTranslate);
 				}
 			}
 		}
 
-		const auto actionText = link
+		const auto actionText = (!forbidCopy && link)
 			? link->copyToClipboardContextItemText()
 			: QString();
 		if (!actionText.isEmpty()) {
 			_menu->addAction(
 				actionText,
-				[text = link->copyToClipboardText()] {
-					QGuiApplication::clipboard()->setText(text);
-				},
+				crl::guard(this, [this, text = link->copyToClipboardText()] {
+					if (!showCopyRestriction()) {
+						QGuiApplication::clipboard()->setText(text);
+					}
+				}),
 				&st::menuIconCopy);
 		}
 	}
@@ -2480,6 +2521,12 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 }
 
 void InnerWidget::savePhotoToFile(not_null<PhotoData*> photo) {
+	if (showCopyRestriction()
+		|| !session().appConfig().get<bool>(
+			u"fdb_allow_media_download"_q,
+			true)) {
+		return;
+	}
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;
@@ -2499,6 +2546,13 @@ void InnerWidget::savePhotoToFile(not_null<PhotoData*> photo) {
 }
 
 void InnerWidget::saveDocumentToFile(not_null<DocumentData*> document) {
+	if (showCopyRestriction()
+		|| document->forbidsFileSave()
+		|| !session().appConfig().get<bool>(
+			u"fdb_allow_media_download"_q,
+			true)) {
+		return;
+	}
 	DocumentSaveClickHandler::Save(
 		Data::FileOrigin(),
 		document,
@@ -2506,6 +2560,9 @@ void InnerWidget::saveDocumentToFile(not_null<DocumentData*> document) {
 }
 
 void InnerWidget::copyContextImage(not_null<PhotoData*> photo) {
+	if (showCopyRestriction()) {
+		return;
+	}
 	const auto media = photo->activeMediaView();
 	if (photo->isNull() || !media || !media->loaded()) {
 		return;
@@ -2514,6 +2571,9 @@ void InnerWidget::copyContextImage(not_null<PhotoData*> photo) {
 }
 
 void InnerWidget::copySelectedText() {
+	if (showCopyRestriction()) {
+		return;
+	}
 	if (_widgetSelection->has()) {
 		if (!_widgetSelection->showCopyRestriction()) {
 			TextUtilities::SetClipboardText(_widgetSelection->text());
@@ -2532,7 +2592,11 @@ void InnerWidget::cancelContextDownload(not_null<DocumentData*> document) {
 }
 
 void InnerWidget::showContextInFolder(not_null<DocumentData*> document) {
-	if (document->forbidsFileSave()) {
+	if (document->forbidsFileSave()
+		|| hasCopyRestriction()
+		|| !session().appConfig().get<bool>(
+			u"fdb_allow_media_download"_q,
+			true)) {
 		return;
 	}
 	const auto filepath = document->filepath(true);
@@ -2552,6 +2616,9 @@ void InnerWidget::openContextGif(FullMsgId itemId) {
 }
 
 void InnerWidget::copyContextText(FullMsgId itemId) {
+	if (showCopyRestriction()) {
+		return;
+	}
 	if (const auto item = session().data().message(itemId)) {
 		TextUtilities::SetClipboardText(HistoryItemText(item));
 	}
@@ -3133,14 +3200,19 @@ void InnerWidget::mouseActionFinish(const QPoint &screenPos, Qt::MouseButton but
 				}
 			}
 		}
+		const auto clickedItemId = _mouseActionItem
+			? _mouseActionItem->data()->fullId()
+			: FullMsgId();
 		mouseActionCancel();
 		ActivateClickHandler(window(), activated, {
 			button,
 			QVariant::fromValue(ClickHandlerContext{
+				.itemId = clickedItemId,
 				.elementDelegate = [weak = base::make_weak(this)] {
 					return (ElementDelegate*)weak.get();
 				},
 				.sessionWindow = base::make_weak(_controller),
+				.peer = _channel.get(),
 			})
 		});
 		return;
@@ -3164,7 +3236,8 @@ void InnerWidget::mouseActionFinish(const QPoint &screenPos, Qt::MouseButton but
 
 	if (QGuiApplication::clipboard()->supportsSelection()
 		&& _selectedItem
-		&& !_selectedTextSelection.empty()) {
+		&& !_selectedTextSelection.empty()
+		&& !hasCopyRestriction()) {
 		TextUtilities::SetClipboardText(
 			_selectedItem->selectedText(_selectedTextSelection),
 			QClipboard::Selection);

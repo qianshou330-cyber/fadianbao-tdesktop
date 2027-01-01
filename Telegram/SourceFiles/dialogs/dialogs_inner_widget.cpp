@@ -2672,7 +2672,7 @@ void InnerWidget::mousePressEvent(QMouseEvent *e) {
 	} else if (!alt
 		&& isUserpicPress()
 		&& !hasSelectedRows()
-		&& !(e->modifiers() & Qt::ControlModifier)) {
+		&& !(e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier))) {
 		scheduleChatPreview(e->globalPos());
 	}
 

@@ -62,6 +62,7 @@ private:
 	void updateSmsButtonState();
 	void loginSubmitDone(const MTPauth_Authorization &result);
 	void loginSubmitFail(const MTP::Error &error);
+	void sendCheckPasswordRequest();
 
 	object_ptr<Ui::RpWidget> _brandLogo;
 	object_ptr<Ui::InputField> _username;

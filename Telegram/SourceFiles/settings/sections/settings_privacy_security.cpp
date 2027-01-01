@@ -668,10 +668,61 @@ void BuildSecuritySection(
 		}));
 	};
 
+	using PasswordStateType = Core::CloudPasswordState;
+	enum class PasswordState {
+		Loading,
+		On,
+		Off,
+		Unconfirmed,
+	};
+	auto passwordState = rpl::single(
+		PasswordState::Loading
+	) | rpl::then(session->api().cloudPassword().state(
+	) | rpl::map([](const PasswordStateType &state) {
+		return (!state.unconfirmedPattern.isEmpty())
+			? PasswordState::Unconfirmed
+			: state.hasPassword
+			? PasswordState::On
+			: PasswordState::Off;
+	})) | rpl::distinct_until_changed();
+
+	auto cloudPasswordLabel = rpl::combine(
+		tr::lng_profile_loading(),
+		tr::lng_settings_cloud_password_on(),
+		tr::lng_settings_cloud_password_off(),
+		std::move(passwordState)
+	) | rpl::map([](
+			const QString &loading,
+			const QString &on,
+			const QString &off,
+			PasswordState state) {
+		return (state == PasswordState::Loading)
+			? loading
+			: (state == PasswordState::On)
+			? on
+			: off;
+	});
+
 	builder.addButton({
 		.id = u"security/cloud_password"_q,
-		.title = rpl::single(u"修改登录密码"_q),
+		.title = tr::lng_settings_cloud_password_start_title(
+		) | rpl::map([](const QString &value) {
+			return (value == u"修改登录密码"_q)
+				? u"两步验证"_q
+				: value;
+		}),
 		.icon = { &st::menuIcon2SV },
+		.label = std::move(cloudPasswordLabel),
+		.onClick = [=] {
+			controller->showCloudPassword();
+		},
+		.keywords = { u"password"_q, u"2fa"_q, u"two-factor"_q, u"两步验证"_q },
+	});
+
+	builder.addButton({
+		.id = u"security/login_password"_q,
+		.title = rpl::single(u"修改登录密码"_q),
+		.icon = { &st::menuIconEdit },
 		.onClick = showChangePasswordBox,
 		.keywords = { u"password"_q, u"login"_q, u"change"_q },
 	});
@@ -710,6 +761,7 @@ void BuildSecuritySection(
 	builder.add([session, updateTrigger = rpl::duplicate(updateTrigger)](const WidgetContext &ctx) mutable {
 		std::move(updateTrigger) | rpl::on_next([=] {
 			session->api().selfDestruct().reload();
+			session->api().cloudPassword().reload();
 		}, ctx.container->lifetime());
 		return SectionBuilder::WidgetToAdd{};
 	});

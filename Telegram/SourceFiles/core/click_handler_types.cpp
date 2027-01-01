@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/file_utilities.h"
 #include "core/local_url_handlers.h"
 #include "data/data_game.h"
+#include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_types.h"
 #include "data/data_user.h"
@@ -38,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_send.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/layers/show.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/popup_menu.h"
@@ -297,10 +299,15 @@ void SearchByHashtag(ClickContext context, const QString &tag) {
 	Core::App().hideMediaView();
 
 	auto &data = controller->session().data();
+	const auto item = my.itemId
+		? data.message(my.itemId)
+		: nullptr;
 	const auto inPeer = my.peer
 		? my.peer
-		: my.itemId
-		? data.message(my.itemId)->history()->peer.get()
+		: item
+		? item->history()->peer.get()
+		: my.itemId.peer
+		? data.peerLoaded(my.itemId.peer)
 		: nullptr;
 	controller->content()->searchMessages(
 		tag + ' ',
@@ -396,6 +403,73 @@ void DoneSetReminder(std::shared_ptr<ChatHelpers::Show> show) {
 	});
 };
 
+struct CopyRestrictionContextInfo {
+	bool restricted = false;
+	PeerData *peer = nullptr;
+};
+
+[[nodiscard]] CopyRestrictionContextInfo ResolveCopyRestrictionForContext(
+		const ClickHandlerContext &my) {
+	const auto window = my.sessionWindow.get();
+	const auto &domain = Core::App().domain();
+	const auto account = window
+		? &window->session().account()
+		: my.peer
+		? &my.peer->session().account()
+		: domain.started()
+		? &domain.active()
+		: nullptr;
+	const auto session = window
+		? &window->session()
+		: my.peer
+		? &my.peer->session()
+		: (account && account->sessionExists())
+		? &account->session()
+		: nullptr;
+	if (!session) {
+		return {};
+	}
+	auto resolvedPeer = my.peer;
+	auto restricted = session->appConfig().get<bool>(
+		u"fdb_global_protect_content"_q,
+		false);
+	const auto inspectItem = [&](FullMsgId id) {
+		if (id) {
+			if (const auto item = session->data().message(id)) {
+				const auto peer = item->history()->peer.get();
+				if (!resolvedPeer) {
+					resolvedPeer = peer;
+				}
+				if (item->forbidsForward() || !peer->allowsForwarding()) {
+					restricted = true;
+				}
+				return;
+			}
+		}
+		if (id.peer) {
+			if (const auto peer = session->data().peerLoaded(id.peer)) {
+				if (!resolvedPeer) {
+					resolvedPeer = peer;
+				}
+				if (!peer->allowsForwarding()) {
+					restricted = true;
+				}
+			}
+		}
+	};
+	inspectItem(my.exactItemId);
+	if (my.itemId != my.exactItemId) {
+		inspectItem(my.itemId);
+	}
+	if (my.peer && !my.peer->allowsForwarding()) {
+		restricted = true;
+	}
+	return {
+		.restricted = restricted,
+		.peer = resolvedPeer,
+	};
+}
+
 } // namespace
 
 bool UrlRequiresConfirmation(
@@ -437,6 +511,32 @@ QString UrlWithoutWebAuthTokens(const QString &url) {
 			fragment->isEmpty() ? QString() : *fragment);
 	}
 	return QString::fromUtf8(parsed.toEncoded());
+}
+
+bool IsCopyRestrictedForContext(const ClickHandlerContext &context) {
+	return ResolveCopyRestrictionForContext(context).restricted;
+}
+
+bool ShowCopyRestrictionForContext(const ClickHandlerContext &context) {
+	const auto info = ResolveCopyRestrictionForContext(context);
+	if (!info.restricted) {
+		return false;
+	}
+	const auto text = info.peer
+		? (info.peer->isBroadcast()
+			? tr::lng_error_nocopy_channel(tr::now)
+			: info.peer->isUser()
+			? tr::lng_error_nocopy_user(tr::now)
+			: tr::lng_error_nocopy_group(tr::now))
+		: tr::lng_error_nocopy_user(tr::now);
+	if (const auto window = context.sessionWindow.get()) {
+		window->showToast(text);
+	} else if (context.show && context.show->valid()) {
+		context.show->showToast(text);
+	} else if (const auto active = Core::App().activeWindow()) {
+		active->showToast(text);
+	}
+	return true;
 }
 
 QString HiddenUrlClickHandler::copyToClipboardText() const {
@@ -611,37 +711,55 @@ void HiddenUrlClickHandler::Open(QString url, QVariant context) {
 					};
 					url->setColors(*colors);
 				}
-				url->setContextMenuHook([=](
-						Ui::FlatLabel::ContextMenuRequest request) {
-					const auto copyContextText = [=] {
-						TextUtilities::SetClipboardText(
-							TextForMimeData::Simple(displayUrl));
-					};
-					if (request.fullSelection) {
-						request.menu->addAction(
-							tr::lng_context_copy_link(tr::now),
-							copyContextText);
-					} else if (request.uponSelection
-						&& !request.fullSelection) {
-						const auto selection = request.selection;
-						const auto copySelectedText = [=] {
-							TextUtilities::SetClipboardText(
-								TextForMimeData::Simple(
-									displayUrl.mid(
-										selection.from,
-										selection.to - selection.from)));
-						};
-						request.menu->addAction(
-							tr::lng_context_copy_selected(tr::now),
-							copySelectedText);
-					} else if (request.selection.empty()) {
-						request.menu->addAction(
-							tr::lng_context_copy_link(tr::now),
-							copyContextText);
+				if (IsCopyRestrictedForContext(my)) {
+					url->setContextMenuHook([](auto&&) {
+					});
+					url->setSelectable(false);
+				} else {
+					auto safeContext = my;
+					if (safeContext.peer && !safeContext.itemId.peer) {
+						safeContext.itemId.peer = safeContext.peer->id;
 					}
-				});
-				url->setSelectable(true);
-				url->setContextCopyText(tr::lng_context_copy_link(tr::now));
+					safeContext.peer = nullptr;
+					url->setContextMenuHook([=](
+							Ui::FlatLabel::ContextMenuRequest request) {
+						if (IsCopyRestrictedForContext(safeContext)) {
+							return;
+						}
+						const auto copyContextText = [=] {
+							if (!ShowCopyRestrictionForContext(safeContext)) {
+								TextUtilities::SetClipboardText(
+									TextForMimeData::Simple(displayUrl));
+							}
+						};
+						if (request.fullSelection) {
+							request.menu->addAction(
+								tr::lng_context_copy_link(tr::now),
+								copyContextText);
+						} else if (request.uponSelection
+							&& !request.fullSelection) {
+							const auto selection = request.selection;
+							const auto copySelectedText = [=] {
+								if (!ShowCopyRestrictionForContext(safeContext)) {
+									TextUtilities::SetClipboardText(
+										TextForMimeData::Simple(
+											displayUrl.mid(
+												selection.from,
+												selection.to - selection.from)));
+								}
+							};
+							request.menu->addAction(
+								tr::lng_context_copy_selected(tr::now),
+								copySelectedText);
+						} else if (request.selection.empty()) {
+							request.menu->addAction(
+								tr::lng_context_copy_link(tr::now),
+								copyContextText);
+						}
+					});
+					url->setSelectable(true);
+					url->setContextCopyText(tr::lng_context_copy_link(tr::now));
+				}
 				if (marked) {
 					box->addSkip(st.style.lineHeight);
 					box->addRow(object_ptr<Ui::FlatLabel>(
@@ -847,10 +965,15 @@ void BotCommandClickHandler::onClick(ClickContext context) const {
 		delegate->elementSendBotCommand(_cmd, my.itemId);
 	} else if (const auto controller = my.sessionWindow.get()) {
 		auto &data = controller->session().data();
+		const auto item = my.itemId
+			? data.message(my.itemId)
+			: nullptr;
 		const auto peer = my.peer
 			? my.peer
-			: my.itemId
-			? data.message(my.itemId)->history()->peer.get()
+			: item
+			? item->history()->peer.get()
+			: my.itemId.peer
+			? data.peerLoaded(my.itemId.peer)
 			: nullptr;
 		// Can't find context.
 		if (!peer) {
@@ -861,7 +984,7 @@ void BotCommandClickHandler::onClick(ClickContext context) const {
 		controller->content()->sendBotCommand({
 			.peer = peer,
 			.command = _cmd,
-			.context = my.itemId,
+			.context = item ? my.itemId : FullMsgId(),
 		});
 	}
 }
@@ -883,6 +1006,9 @@ void MonospaceClickHandler::onClick(ClickContext context) const {
 		return;
 	}
 	const auto my = context.other.value<ClickHandlerContext>();
+	if (ShowCopyRestrictionForContext(my)) {
+		return;
+	}
 	if (const auto controller = my.sessionWindow.get()) {
 		controller->showToast({
 			.text = { tr::lng_text_copied(tr::now) },
@@ -917,16 +1043,27 @@ void FormattedDateClickHandler::onClick(ClickContext context) const {
 	if (!controller) {
 		return;
 	}
+	if (ShowCopyRestrictionForContext(my)) {
+		return;
+	}
 	const auto menu = Ui::CreateChild<Ui::PopupMenu>(
 		controller->content(),
 		st::popupMenuWithIcons);
 
 	const auto date = _date;
 	const auto show = controller->uiShow();
+	auto safeMy = my;
+	if (safeMy.peer && !safeMy.itemId.peer) {
+		safeMy.itemId.peer = safeMy.peer->id;
+	}
+	safeMy.peer = nullptr;
 
 	menu->addAction(
 		tr::lng_context_copy_date(tr::now),
-		[date, show] {
+		[date, show, safeMy] {
+			if (ShowCopyRestrictionForContext(safeMy)) {
+				return;
+			}
 			const auto text = QLocale().toString(
 				base::unixtime::parse(date),
 				QLocale::LongFormat);
@@ -946,16 +1083,27 @@ void FormattedDateClickHandler::onClick(ClickContext context) const {
 	const auto messageText = item ? item->originalText().text : QString();
 	menu->addAction(
 		tr::lng_context_add_to_calendar(tr::now),
-		[date, messageText] { ExportToCalendar(date, messageText); },
+		[date, messageText, safeMy] {
+			if (ShowCopyRestrictionForContext(safeMy)) {
+				return;
+			}
+			ExportToCalendar(date, messageText);
+		},
 		&st::menuIconSchedule);
 
 	const auto canForward = item
 		&& !item->forbidsForward()
-		&& item->history()->peer->allowsForwarding();
+		&& item->history()->peer->allowsForwarding()
+		&& controller->session().appConfig().get<bool>(
+			u"fdb_allow_forward_messages"_q,
+			true);
 	if (canForward) {
 		menu->addAction(
 			tr::lng_context_set_reminder(tr::now),
-			[date, itemId, show] {
+			[date, itemId, show, safeMy] {
+				if (ShowCopyRestrictionForContext(safeMy)) {
+					return;
+				}
 				const auto session = &show->session();
 				if (!session->data().message(itemId)) {
 					return;
@@ -972,7 +1120,12 @@ void FormattedDateClickHandler::onClick(ClickContext context) const {
 					SendMenu::Details{ .type = SendMenu::Type::Reminder },
 					[=](Api::SendOptions options) {
 						const auto item = session->data().message(itemId);
-						if (!item) {
+						if (!item
+							|| item->forbidsForward()
+							|| !item->history()->peer->allowsForwarding()
+							|| !session->appConfig().get<bool>(
+								u"fdb_allow_forward_messages"_q,
+								true)) {
 							return;
 						}
 						auto action = Api::SendAction(history, options);

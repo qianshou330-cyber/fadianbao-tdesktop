@@ -2417,6 +2417,9 @@ std::unique_ptr<QMimeData> HistoryInner::prepareDrag() {
 		if (uponSelected) {
 			return getSelectedText();
 		} else if (pressedHandler) {
+			if (hasCopyRestriction(_mouseActionItem)) {
+				return TextForMimeData();
+			}
 			//if (!sel.isEmpty() && sel.at(0) != '/' && sel.at(0) != '@' && sel.at(0) != '#') {
 			//	urls.push_back(QUrl::fromEncoded(sel.toUtf8())); // Google Chrome crashes in Mac OS X O_o
 			//}
@@ -3237,7 +3240,10 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			HistoryView::AddCopyFilename(
 				_menu,
 				document,
-				[=] { return showCopyRestrictionForSelected(); });
+				[=] {
+					return showCopyRestriction(session->data().message(itemId))
+						|| showCopyRestrictionForSelected();
+				});
 		}
 		if (document->hasAttachedStickers()) {
 			_menu->addAction(tr::lng_context_attached_stickers(tr::now), [=] {
@@ -3499,7 +3505,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					},
 					&st::menuIconCopy);
 			}
-			if (item && !Ui::SkipTranslate(selectedText.rich)) {
+			if (item
+				&& session->appConfig().get<bool>(
+					u"fdb_allow_message_translate"_q,
+					true)
+				&& !Ui::SkipTranslate(selectedText.rich)) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
 					_controller->show(Box(
@@ -3666,7 +3676,11 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 					},
 					&st::menuIconCopy);
 			}
-			if (item && !Ui::SkipTranslate(selectedText.rich)) {
+			if (item
+				&& session->appConfig().get<bool>(
+					u"fdb_allow_message_translate"_q,
+					true)
+				&& !Ui::SkipTranslate(selectedText.rich)) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
 					_controller->show(Box(
@@ -3737,10 +3751,17 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							!pollOptionLink.isEmpty(),
 							canViewMessageStats(item));
 					} else if (const auto contact = media->sharedContact()) {
-						const auto phone = contact->phoneNumber;
-						_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-							QGuiApplication::clipboard()->setText(phone);
-						}, &st::menuIconCopy);
+						if (!hasCopyRestriction(item)) {
+							const auto phone = contact->phoneNumber;
+							_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+								if (!showCopyRestriction(
+										itemId
+											? session->data().message(itemId)
+											: nullptr)) {
+									QGuiApplication::clipboard()->setText(phone);
+								}
+							}, &st::menuIconCopy);
+						}
 					} else if (media->gift()) {
 						HistoryView::AddGiftMessageAction(
 							_menu,
@@ -3782,6 +3803,9 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 								.append(item->originalText()))
 							: item->originalText();
 						if (!translate.text.isEmpty()
+							&& session->appConfig().get<bool>(
+								u"fdb_allow_message_translate"_q,
+								true)
 							&& !Ui::SkipTranslate(translate)) {
 							_menu->addAction(tr::lng_context_translate(tr::now), [=] {
 								_controller->show(Box(
@@ -3800,12 +3824,19 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 			}
 		}
 		if (!actionText.isEmpty()) {
-			_menu->addAction(
-				actionText,
-				[text = link->copyToClipboardText()] {
-					QGuiApplication::clipboard()->setText(text);
-				},
-				&st::menuIconCopy);
+			if (!hasCopyRestriction(item)) {
+				_menu->addAction(
+					actionText,
+					[=, text = link->copyToClipboardText()] {
+						if (!showCopyRestriction(
+								itemId
+									? session->data().message(itemId)
+									: nullptr)) {
+							QGuiApplication::clipboard()->setText(text);
+						}
+					},
+					&st::menuIconCopy);
+			}
 		} else if (item
 			&& item->hasDirectLink()
 			&& isUponSelected != 2

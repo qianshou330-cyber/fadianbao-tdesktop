@@ -540,6 +540,9 @@ void ActivateBotButton(ClickHandlerContext context, BotButtonLookup lookup) {
 	} break;
 
 	case ButtonType::CopyText: {
+		if (ShowCopyRestrictionForContext(context)) {
+			break;
+		}
 		const auto text = QString::fromUtf8(button->data);
 		if (!text.isEmpty()) {
 			QGuiApplication::clipboard()->setText(text);

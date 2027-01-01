@@ -229,11 +229,16 @@ void PanelController::showSettings() {
 void PanelController::showError(const ApiErrorState &error) {
 	LOG(("Export Info: API Error '%1'.").arg(error.data.type()));
 
-	if (error.data.type() == u"TAKEOUT_INVALID"_q) {
+	const auto &type = error.data.type();
+	if (type == u"TAKEOUT_INVALID"_q) {
 		showError(tr::lng_export_invalid(tr::now));
-	} else if (error.data.type().startsWith(u"TAKEOUT_INIT_DELAY_"_q)) {
+	} else if (type == u"TAKEOUT_DISABLED_BY_ADMIN"_q) {
+		showError(u"管理员已关闭聊天记录导出功能"_q);
+	} else if (type == u"CHAT_FORWARDS_RESTRICTED"_q) {
+		showError(u"当前会话已开启内容保护，无法导出受保护内容"_q);
+	} else if (type.startsWith(u"TAKEOUT_INIT_DELAY_"_q)) {
 		const auto seconds = std::max(base::StringViewMid(
-			error.data.type(),
+			type,
 			u"TAKEOUT_INIT_DELAY_"_q.size()).toInt(), 1);
 		const auto now = QDateTime::currentDateTime();
 		const auto when = now.addSecs(seconds);
@@ -256,15 +261,14 @@ void PanelController::showError(const ApiErrorState &error) {
 
 		_session->data().suggestStartExport(_settings->availableAt);
 	} else {
-		showCriticalError("API Error happened :(\n"
-			+ QString::number(error.data.code()) + ": " + error.data.type()
-			+ "\n" + error.data.description());
+		showCriticalError(u"导出失败，服务器返回错误，请稍后重试。\n（%1: %2）"_q
+			.arg(error.data.code())
+			.arg(type));
 	}
 }
 
 void PanelController::showError(const OutputErrorState &error) {
-	showCriticalError("Disk Error happened :(\n"
-		"Could not write path:\n" + error.path);
+	showCriticalError(u"磁盘写入失败，无法写入路径：\n%1"_q.arg(error.path));
 }
 
 void PanelController::showCriticalError(const QString &text) {

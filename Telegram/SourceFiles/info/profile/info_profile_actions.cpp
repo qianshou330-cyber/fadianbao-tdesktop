@@ -1522,13 +1522,20 @@ BlockPart DetailsFiller::makeInfo() {
 					}
 				}
 			}
-			if (Ui::SkipTranslate(selected ? full : about)) {
+			if (!peer->session().appConfig().get<bool>(
+					u"fdb_allow_message_translate"_q,
+					true)
+				|| Ui::SkipTranslate(selected ? full : about)) {
 				return;
 			}
 			auto item = (selected
 				? tr::lng_context_translate_selected
 				: tr::lng_context_translate)(tr::now);
 			request.menu->addAction(std::move(item), [=] {
+				const auto hasCopyRestriction
+					= peer->session().appConfig().get<bool>(
+						u"fdb_global_protect_content"_q,
+						false);
 				controller->window().show(Box(
 					Ui::TranslateBox,
 					peer,
@@ -1539,7 +1546,7 @@ BlockPart DetailsFiller::makeInfo() {
 							request.selection.from,
 							request.selection.to - request.selection.from)
 						: about),
-					false));
+					hasCopyRestriction));
 			});
 		});
 	};

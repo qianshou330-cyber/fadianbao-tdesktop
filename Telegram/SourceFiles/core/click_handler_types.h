@@ -76,6 +76,10 @@ struct ClickHandlerContext {
 };
 Q_DECLARE_METATYPE(ClickHandlerContext);
 
+[[nodiscard]] bool IsCopyRestrictedForContext(
+	const ClickHandlerContext &context);
+bool ShowCopyRestrictionForContext(const ClickHandlerContext &context);
+
 class PhoneClickHandler;
 
 class HiddenUrlClickHandler : public UrlClickHandler {

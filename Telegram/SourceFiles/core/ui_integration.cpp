@@ -544,6 +544,9 @@ bool UiIntegration::handleUrlClick(
 
 bool UiIntegration::copyPreOnClick(const QVariant &context) {
 	const auto my = context.value<ClickHandlerContext>();
+	if (ShowCopyRestrictionForContext(my)) {
+		return false;
+	}
 	if (const auto window = my.sessionWindow.get()) {
 		window->showToast({
 			.text = { tr::lng_code_copied(tr::now) },
