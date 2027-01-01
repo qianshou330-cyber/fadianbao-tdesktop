@@ -2683,7 +2683,7 @@ void ListWidget::mouseActionFinish(
 	if (activated) {
 		mouseActionCancel();
 		const auto found = findItemByItem(pressState.item);
-		const auto foundItem = found ? found->layout->getItem() : nullptr;
+		const auto foundItem = found ? found->layout->getItem().get() : nullptr;
 		const auto fullId = foundItem
 			? foundItem->fullId()
 			: FullMsgId();
